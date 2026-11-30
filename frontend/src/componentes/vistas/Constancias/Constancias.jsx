@@ -68,7 +68,7 @@ const moduloPunto = {
 const estadoPunto = {
   'Constancia Emitida': 'bg-blue-600',
   'Apto para Constancia': 'bg-emerald-500',
-  'Horas Incompletas': 'bg-amber-500',
+  'Horas Incompletas': 'bg-blue-500',
 };
 
 const OPC_MODULO = [
@@ -226,61 +226,6 @@ const extraerArreglo = (payload) => {
   return [];
 };
 
-const estaCumplidoYListoParaConstancia = (item) => {
-  if (!item || typeof item !== 'object') return false;
-
-  const estadoRaw = String(item.estado || item.estado_constancia || item.estado_efsrt || '').toLowerCase();
-  const constanciaEmitida =
-    tieneConstanciaYaEmitida(item) ||
-    estadoRaw.includes('culminad');
-
-  const marcadoListo = Boolean(
-    item.listo_para_constancia ||
-      item.apto_constancia ||
-      estadoRaw.includes('listo') ||
-      estadoRaw.includes('apto') ||
-      estadoRaw.includes('verificad') ||
-      estadoRaw.includes('validad') ||
-      estadoRaw.includes('aprob') ||
-      estadoRaw.includes('complet') ||
-      estadoRaw.includes('egresad')
-  );
-
-  const notaNumerica = Number(
-    item.nota ??
-      item.nota_final ??
-      item.promedio ??
-      item.promedio_final ??
-      item.calificacion ??
-      NaN
-  );
-  const tieneNotaAprobatoria = !Number.isNaN(notaNumerica) && notaNumerica >= 13;
-
-  const evidenciasArr = Array.isArray(item.evidencias)
-    ? item.evidencias
-    : Array.isArray(item.documentos)
-    ? item.documentos
-    : Array.isArray(item.entregables)
-    ? item.entregables
-    : [];
-  const cantidadEvidencias = Number(
-    item.total_evidencias ?? item.evidencias_count ?? item.nro_evidencias ?? evidenciasArr.length ?? 0
-  );
-
-  const horasNum = Number(
-    item.hrs ?? item.horas_acumuladas ?? item.horas_completadas ?? item.horas_efsrt ?? item.horas ?? 0
-  );
-  const metaHoras = Number(item.horas_requeridas ?? HORAS_META) || HORAS_META;
-  const horasCumplidas = horasNum >= metaHoras;
-
-  return (
-    constanciaEmitida ||
-    marcadoListo ||
-    horasCumplidas ||
-    (Boolean(item.verificado_docente) && (tieneNotaAprobatoria || cantidadEvidencias > 0))
-  );
-};
-
 const normalizarRegistro = (raw, idx = 0, expedientesMap = new Map(), estudiantesMap = new Map()) => {
   const estObj = raw.estudiante && typeof raw.estudiante === 'object' ? raw.estudiante : {};
   const expObj = raw.expediente && typeof raw.expediente === 'object' ? raw.expediente : {};
@@ -342,9 +287,9 @@ const normalizarRegistro = (raw, idx = 0, expedientesMap = new Map(), estudiante
       ? `#EXP-${idExpediente}`
       : `#EXP-M${modResuelto.id}-${String(idEstudiante).padStart(4, '0')}`);
 
-  const horasRequeridas = Number(
+  const horasRequeridas = Math.max(HORAS_META, Number(
     combinado.horas_requeridas ?? expObj.horas_requeridas ?? expMatch.horas_requeridas ?? HORAS_META
-  ) || HORAS_META;
+  ) || HORAS_META);
 
   const horasRaw = Number(
     combinado.hrs ??
@@ -379,12 +324,7 @@ const normalizarRegistro = (raw, idx = 0, expedientesMap = new Map(), estudiante
       NaN
   );
 
-  const aptoFlag =
-    !emitidaFlag &&
-    (Boolean(combinado.listo_para_constancia) ||
-      horasRaw >= horasRequeridas ||
-      estMatch.estado === 'Egresado' ||
-      (Boolean(combinado.verificado_docente) && !Number.isNaN(notaNum) && notaNum >= 13));
+  const aptoFlag = !emitidaFlag && horasRaw >= Math.max(HORAS_META, horasRequeridas);
 
   const estadoNormalizado = emitidaFlag
     ? 'Constancia Emitida'
@@ -431,7 +371,7 @@ const normalizarRegistro = (raw, idx = 0, expedientesMap = new Map(), estudiante
       expMatch.estado_portafolio ||
       'Conforme',
     horas_requeridas: horasRequeridas,
-    hrs: horasRaw > 0 ? horasRaw : emitidaFlag || aptoFlag ? horasRequeridas : 0,
+    hrs: horasRaw,
     estado: estadoNormalizado,
     fecha_emision:
       combinado.fecha_emision ||
@@ -445,10 +385,10 @@ const normalizarRegistro = (raw, idx = 0, expedientesMap = new Map(), estudiante
 };
 
 const calcular = (e) => {
-  const meta = Number(e.horas_requeridas) || HORAS_META;
+  const meta = Math.max(HORAS_META, Number(e.horas_requeridas) || HORAS_META);
   const horas = Number(e.hrs) || 0;
   const emitida = tieneConstanciaYaEmitida(e) || e.estado === 'Constancia Emitida';
-  const completas = horas >= meta || emitida || Boolean(e.listo_para_constancia);
+  const completas = horas >= meta || emitida;
   const apto = completas && !emitida;
   const estadoVisual = emitida ? 'Constancia Emitida' : apto ? 'Apto para Constancia' : 'Horas Incompletas';
   const pct = Math.min(100, Math.round((horas / meta) * 100));
@@ -499,76 +439,6 @@ const dentroDeRango = (e, desde, hasta) => {
   let hi = hasta;
   if (lo && hi && lo > hi) [lo, hi] = [hi, lo];
   return (!lo || f >= lo) && (!hi || f <= hi);
-};
-
-/* ───── Impresión masiva ───── */
-const NOMBRE_INSTITUCION = 'IESTP "Andrés Avelino Cáceres Dorregaray"';
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
-
-const fechaLarga = (iso) => {
-  if (!iso) return '';
-  const [a, m, d] = iso.split('-');
-  return `${Number(d)} de ${MESES[Number(m) - 1]} de ${a}`;
-};
-
-const esc = (s) =>
-  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-
-const generarHtmlConstancias = (lista) => {
-  const hoy = aISO(new Date());
-  const hojas = lista
-    .map((e) => {
-      const info = calcular(e);
-      return `
-      <section class="hoja">
-        <div class="marco">
-          <p class="inst">${esc(NOMBRE_INSTITUCION)}</p>
-          <h1>Constancia de Cumplimiento</h1>
-          <p class="sub">Experiencias Formativas en Situaciones Reales de Trabajo (EFSRT)</p>
-          <p class="cod">N.º ${esc(e.codigo_documento || e.exp || '—')}</p>
-          <p class="pre">Se deja constancia de que</p>
-          <p class="nombre">${esc(e.nombre)}</p>
-          <p class="dni">identificado(a) con DNI N.º ${esc(e.dni)}</p>
-          <p class="cuerpo">
-            ha culminado y aprobado satisfactoriamente el
-            <b>${esc(e.modulo)}</b>, acumulando
-            <b>${info.horas} horas</b> de experiencia formativa en
-            <b>${esc(e.empresa || 'la empresa formadora')}</b>, bajo la asesoría del docente
-            <b>${esc(e.asesor || 'asignado')}</b>${e.nota != null ? ` con calificación final de <b>${Number(e.nota).toFixed(2)} / 20</b>` : ''}.
-          </p>
-          <p class="fecha">Se expide la presente a solicitud del interesado, el ${esc(fechaLarga(fechaDe(e) || hoy))}.</p>
-          <div class="firmas">
-            <div><span></span>Docente asesor</div>
-            <div><span></span>Dirección académica</div>
-          </div>
-        </div>
-      </section>`;
-    })
-    .join('');
-
-  return `<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Constancias EFSRT</title>
-  <style>
-    @page { size: A4; margin: 0; }
-    * { box-sizing: border-box; }
-    body { margin: 0; font-family: Georgia, 'Times New Roman', serif; color: #0f172a; background: #fff; }
-    .hoja { width: 210mm; height: 297mm; padding: 14mm; page-break-after: always; }
-    .hoja:last-child { page-break-after: auto; }
-    .marco { height: 100%; border: 2px solid #1d4ed8; outline: 1px solid #93c5fd; outline-offset: -8px; padding: 22mm 20mm; text-align: center; display: flex; flex-direction: column; }
-    .inst { margin: 0; font-size: 13px; letter-spacing: .25em; text-transform: uppercase; color: #1d4ed8; font-weight: bold; }
-    h1 { margin: 14mm 0 2mm; font-size: 30px; letter-spacing: .08em; text-transform: uppercase; }
-    .sub { margin: 0; font-size: 13px; color: #475569; }
-    .cod { margin: 6mm 0 0; font-family: monospace; font-size: 12px; color: #64748b; }
-    .pre { margin: 16mm 0 4mm; font-size: 14px; letter-spacing: .2em; text-transform: uppercase; color: #64748b; }
-    .nombre { margin: 0; font-size: 28px; font-weight: bold; border-bottom: 1px solid #cbd5e1; padding-bottom: 4mm; }
-    .dni { margin: 4mm 0 10mm; font-size: 14px; color: #475569; }
-    .cuerpo { font-size: 16px; line-height: 1.8; text-align: justify; margin: 0 4mm; }
-    .fecha { margin-top: 12mm; font-size: 14px; color: #475569; }
-    .firmas { margin-top: auto; display: flex; justify-content: space-around; font-size: 12px; color: #334155; }
-    .firmas div { width: 62mm; }
-    .firmas span { display: block; border-top: 1px solid #0f172a; margin-bottom: 2mm; }
-  </style></head><body>${hojas}
-  <script>window.onload = function () { setTimeout(function () { window.print(); }, 300); };</script>
-  </body></html>`;
 };
 
 /* ═════════════ Componentes base ═════════════ */
@@ -643,7 +513,7 @@ const ModuloChip = ({ e }) => (
 const BarraHoras = ({ pct, completas }) => (
   <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
     <div
-      className={`cs-grow h-full rounded-full ${completas ? 'bg-blue-600' : 'bg-amber-500'}`}
+      className={`cs-grow h-full rounded-full ${completas ? 'bg-blue-600' : 'bg-blue-500'}`}
       style={{ width: `${pct}%`, transition: 'width .8s cubic-bezier(.22,1,.36,1)' }}
     />
   </div>
@@ -754,7 +624,7 @@ function Tarjeta({ e, indice, onVerExpediente, onVerConstancia, onPedirEmision, 
 
         <div className="mt-4">
           <div className="mb-1.5 flex items-baseline justify-between text-[11px] text-slate-400">
-            <span><b className={info.completas ? 'text-blue-600' : 'text-amber-600'}>{info.horas}</b> / {info.meta} horas EFSRT</span>
+            <span><b className={info.completas ? 'text-blue-600' : 'text-blue-600'}>{info.horas}</b> / {info.meta} horas EFSRT</span>
             <b className="text-slate-700">{info.pct}%</b>
           </div>
           <BarraHoras pct={info.pct} completas={info.completas} />
@@ -817,7 +687,7 @@ function TablaExpedientes({ lista, onVerExpediente, onVerConstancia, onPedirEmis
                   <td className="whitespace-nowrap px-4 font-medium text-slate-600">{formatearFecha(fechaDe(e))}</td>
                   <td className="min-w-[150px] px-4">
                     <div className="mb-1 flex justify-between text-[11px]">
-                      <b className={info.completas ? 'text-blue-600' : 'text-amber-600'}>{info.horas} / {info.meta} h</b>
+                      <b className={info.completas ? 'text-blue-600' : 'text-blue-600'}>{info.horas} / {info.meta} h</b>
                       <span className="text-slate-400">{info.pct}%</span>
                     </div>
                     <BarraHoras pct={info.pct} completas={info.completas} />
@@ -981,7 +851,7 @@ function ModalImpresion({ lista, moduloLabel, rangoLabel, onConfirmar, onCancela
           </div>
 
           <p className="flex items-start gap-2 text-[11px] text-slate-500">
-            <FiAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
+            <FiAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
             Se abrirá una ventana nueva con el diálogo de impresión. Si tu navegador la bloquea, permite las ventanas emergentes para este sitio.
           </p>
         </div>
@@ -1027,9 +897,9 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
         ? rawExpedientes
         : rawEstudiantes;
 
-    return fuente
-      .map((item, idx) => normalizarRegistro(item, idx, expedientesMap, estudiantesMap))
-      .filter(estaCumplidoYListoParaConstancia);
+    return fuente.map((item, idx) =>
+      normalizarRegistro(item, idx, expedientesMap, estudiantesMap)
+    );
   }, []);
 
   const initialRegistros = useMemo(
@@ -1057,6 +927,9 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
   const [confirmando, setConfirmando] = useState(null);
   const [confirmandoImpresion, setConfirmandoImpresion] = useState(false);
   const [constanciaPDFActiva, setConstanciaPDFActiva] = useState(null);
+  const [loteImpresion, setLoteImpresion] = useState([]);
+  const [estadoLoteImpresion, setEstadoLoteImpresion] = useState({});
+  const impresionLoteIniciadaRef = useRef(false);
   const [toast, setToast] = useState(null);
 
   const mostrarToast = useCallback((tipo, texto) => {
@@ -1068,6 +941,64 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
     const t = setTimeout(() => setToast(null), 4200);
     return () => clearTimeout(t);
   }, [toast]);
+
+  const reportarPreparacionLote = useCallback((clave, error) => {
+    setEstadoLoteImpresion((actual) => ({ ...actual, [clave]: error || '' }));
+  }, []);
+
+  useEffect(() => {
+    if (
+      loteImpresion.length === 0
+      || Object.keys(estadoLoteImpresion).length < loteImpresion.length
+      || impresionLoteIniciadaRef.current
+    ) {
+      return undefined;
+    }
+
+    const error = Object.values(estadoLoteImpresion).find(Boolean);
+    if (error) {
+      mostrarToast('error', `No se pudo preparar la impresión global: ${error}`);
+      setLoteImpresion([]);
+      setEstadoLoteImpresion({});
+      impresionLoteIniciadaRef.current = false;
+      return undefined;
+    }
+
+    impresionLoteIniciadaRef.current = true;
+    const limpiarLote = () => {
+      setLoteImpresion([]);
+      setEstadoLoteImpresion({});
+      impresionLoteIniciadaRef.current = false;
+    };
+    const imprimir = async () => {
+      if (document.fonts?.ready) await document.fonts.ready;
+      const imagenes = Array.from(
+        document.querySelectorAll('.constancias-lote-print img')
+      );
+      await Promise.all(imagenes.map((imagen) => (
+        imagen.complete
+          ? Promise.resolve()
+          : new Promise((resolve) => {
+              imagen.addEventListener('load', resolve, { once: true });
+              imagen.addEventListener('error', resolve, { once: true });
+            })
+      )));
+      window.print();
+    };
+    const timer = window.setTimeout(() => {
+      void imprimir().catch((errorImpresion) => {
+        console.error('No se pudo iniciar la impresión global de constancias:', errorImpresion);
+        mostrarToast('error', 'No se pudo iniciar la impresión global de constancias.');
+        limpiarLote();
+      });
+    }, 250);
+    window.addEventListener('afterprint', limpiarLote, { once: true });
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('afterprint', limpiarLote);
+    };
+  }, [loteImpresion, estadoLoteImpresion, mostrarToast]);
 
   const handleAbrirVistaConstancia = useCallback((estudiante) => {
     if (!estudiante) return;
@@ -1120,6 +1051,13 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
       mostrarToast(
         'error',
         `La constancia de ${estudiante.nombre} en ${MODULOS_INFO[estudiante.moduloKey]?.corto || 'este módulo'} ya fue emitida o registrada. Solo puedes ver la constancia.`
+      );
+      return;
+    }
+    if (Number(estudiante.hrs ?? estudiante.horas_acumuladas ?? 0) < HORAS_META) {
+      mostrarToast(
+        'error',
+        `Se requieren al menos ${HORAS_META} horas para emitir la constancia. Registradas: ${Number(estudiante.hrs ?? estudiante.horas_acumuladas ?? 0)}.`
       );
       return;
     }
@@ -1249,6 +1187,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
         .slice(0, 10);
 
       invalidateApiCache('/constancias-efsrt');
+      window.dispatchEvent(new Event('expediente:actualizado'));
       setExpedientes((prev) =>
         prev.map((item) =>
           String(item.id_estudiante) === String(estudiante.id_estudiante) &&
@@ -1338,16 +1277,15 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
       : 'Todas las fechas';
 
   const imprimirTodas = () => {
-    const w = window.open('', '_blank');
-    if (!w) {
-      mostrarToast('error', 'El navegador bloqueó la ventana de impresión. Permite las ventanas emergentes.');
+    if (paraImprimir.length === 0) {
+      mostrarToast('error', 'No hay constancias emitidas para imprimir con los filtros actuales.');
       return;
     }
-    w.document.open();
-    w.document.write(generarHtmlConstancias(paraImprimir));
-    w.document.close();
+    impresionLoteIniciadaRef.current = false;
+    setEstadoLoteImpresion({});
+    setLoteImpresion(paraImprimir);
     setConfirmandoImpresion(false);
-    mostrarToast('ok', `Preparando ${paraImprimir.length} constancia(s) para imprimir.`);
+    mostrarToast('ok', `Preparando ${paraImprimir.length} constancia(s) con el formato oficial.`);
   };
 
   const filtrada = useMemo(() => {
@@ -1391,6 +1329,64 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
   return (
     <div className="w-full px-4 py-6 text-slate-900" style={{ fontFamily: "'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif" }}>
       <style>{ESTILOS}</style>
+      {loteImpresion.length > 0 && (
+        <>
+          <style>{`
+            @media screen {
+              .constancias-lote-print {
+                position: fixed;
+                left: -100000px;
+                top: 0;
+                width: 595.3pt;
+                visibility: hidden;
+                pointer-events: none;
+              }
+            }
+            @media print {
+              .constancias-lote-print {
+                position: static !important;
+                left: auto !important;
+                top: auto !important;
+                width: auto !important;
+                height: auto !important;
+                overflow: visible !important;
+              }
+              .constancias-lote-print .hoja-wrap {
+                zoom: 1 !important;
+                height: auto !important;
+              }
+              .constancias-lote-print .hoja-lote {
+                position: relative !important;
+                left: auto !important;
+                top: auto !important;
+                margin: 0 auto !important;
+                box-shadow: none !important;
+                break-after: page !important;
+                page-break-after: always !important;
+              }
+              .constancias-lote-print .hoja-lote-final {
+                break-after: auto !important;
+                page-break-after: auto !important;
+              }
+            }
+          `}</style>
+          <div className="constancias-lote-print" aria-hidden="true">
+            {loteImpresion.map((estudiante, index) => {
+              const claveLote = `${estudiante.id_estudiante}:${estudiante.id_modulo}:${index}`;
+              return (
+                <VistaConstanciaPDF
+                  key={claveLote}
+                  estudiante={estudiante}
+                  modoLote
+                  claveLote={claveLote}
+                  esUltimaLote={index === loteImpresion.length - 1}
+                  onPreparadoLote={reportarPreparacionLote}
+                />
+              );
+            })}
+          </div>
+        </>
+      )}
 
       <div className="w-full space-y-6">
         <header className="cs-up flex flex-wrap items-end justify-between gap-3">
@@ -1400,7 +1396,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
             </p>
             <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">Constancias EFSRT</h1>
             <p className="mt-1 max-w-2xl text-[12px] text-slate-500">
-              Estudiantes que cumplieron su práctica y están listos para constancia o ya emitidos en Módulo I, Módulo II y Módulo III.
+              Todos los estudiantes en Módulo I, Módulo II y Módulo III, incluidos quienes aún no completan las horas.
             </p>
           </div>
           <div className="flex items-center gap-2.5">
@@ -1417,9 +1413,9 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
         </header>
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Kpi delay={0.04} icon={FiFileText} valor={expedientes.length} label="Listos / Emitidos" detalle="Práctica cumplida" color="text-blue-600" />
+          <Kpi delay={0.04} icon={FiFileText} valor={expedientes.length} label="Registros de estudiantes" detalle="Incluye módulos incompletos" color="text-blue-600" />
           <Kpi delay={0.08} icon={FiAward} valor={emitidas} label="Constancias emitidas" detalle="Culminadas y registradas" anillo={pctEmitidas} color="text-emerald-600" />
-          <Kpi delay={0.12} icon={FiCheckCircle} valor={aptos} label="Aptos para emitir" detalle="Listos para constancia" color="text-amber-600" />
+          <Kpi delay={0.12} icon={FiCheckCircle} valor={aptos} label="Aptos para emitir" detalle="Listos para constancia" color="text-blue-600" />
         </div>
 
         <section aria-label="Filtros" style={{ animationDelay: '.16s' }} className={`${card} cs-up overflow-hidden`}>
@@ -1569,8 +1565,8 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
         ) : filtrada.length === 0 ? (
           <div className={`${card} cs-pop py-16 text-center`}>
             <span className="mx-auto grid h-14 w-14 place-items-center rounded-full border border-slate-200 text-blue-600"><FiSearch className="h-6 w-6" /></span>
-            <p className="mt-3 text-[14px] font-bold">No hay estudiantes listos para constancia</p>
-            <p className="text-[12px] text-slate-400">Aparecerán aquí los practicantes que cumplieron su práctica y están verificados/aptos o con constancia emitida.</p>
+            <p className="mt-3 text-[14px] font-bold">No hay estudiantes para mostrar</p>
+            <p className="text-[12px] text-slate-400">No se encontraron estudiantes que coincidan con los filtros seleccionados.</p>
             {hayFiltros && (
               <button type="button" onClick={limpiar} className={`cs-press ${fv} mt-4 cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-[12px] font-bold text-white hover:bg-blue-700`}>
                 Limpiar filtros

@@ -188,7 +188,7 @@ export default function DashboardDocente({
     () => [
       { nombre: "Conforme", total: resumen.completos, color: "#10b981" },
       { nombre: "Observado", total: resumen.observados, color: "#f43f5e" },
-      { nombre: "Pendiente", total: resumen.pendientes, color: "#f59e0b" },
+      { nombre: "Pendiente", total: resumen.pendientes, color: "#3b82f6" },
     ],
     [resumen.completos, resumen.observados, resumen.pendientes]
   );
@@ -254,8 +254,8 @@ export default function DashboardDocente({
           role="status"
           className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-xs ${
             oscuro
-              ? "border-amber-400/30 bg-amber-400/10 text-amber-200"
-              : "border-amber-200 bg-amber-50 text-amber-800"
+              ? "border-blue-400/30 bg-blue-400/10 text-blue-200"
+              : "border-blue-200 bg-blue-50 text-blue-800"
           }`}
         >
           <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -289,7 +289,7 @@ export default function DashboardDocente({
               etiqueta="Por revisar"
               valor={resumen.pendientes + resumen.observados}
               detalle={`${resumen.observados} con observaciones`}
-              tono="bg-amber-500/10 text-amber-500"
+              tono="bg-blue-500/10 text-blue-500"
               oscuro={oscuro}
             />
             <Indicador

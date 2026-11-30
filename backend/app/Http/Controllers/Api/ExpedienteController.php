@@ -3,6 +3,8 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
+use App\Support\NotificadorEfsrt;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -58,6 +60,7 @@ class ExpedienteController extends Controller
             'horas_requeridas',
             'portafolio_fisico_revisado',
             'fecha_validacion',
+            'fecha_fin',
             'observaciones',
             'observacion',
             'comentario',
@@ -226,6 +229,7 @@ class ExpedienteController extends Controller
             'horas_acumuladas' => 'nullable|numeric|min:0',
             'detalle_evaluacion' => 'nullable|array',
             'evidencia'     => 'nullable',
+            'portafolio_fisico_revisado' => 'sometimes|boolean',
         ]);
 
         $idExpediente = $id ?? ($validated['id_expediente'] ?? null);
@@ -233,6 +237,8 @@ class ExpedienteController extends Controller
         $idModulo     = $validated['id_modulo'] ?? null;
 
         $notaValor = $validated['nota'] ?? $validated['calificacion'] ?? null;
+        $columnaNota = collect(['nota', 'calificacion'])
+            ->first(fn ($columna) => Schema::hasColumn('expediente_efsrt', $columna));
 
         $pkCol = collect(['id_expediente', 'id'])
             ->first(fn ($c) => Schema::hasColumn('expediente_efsrt', $c));
@@ -264,13 +270,45 @@ class ExpedienteController extends Controller
             ], 404);
         }
 
+        if (!is_null($notaValor) && !$columnaNota) {
+            return response()->json([
+                'success' => false,
+                'message' => 'La base de datos no tiene una columna para guardar la nota final. Aplica la migración de calificaciones del expediente.',
+            ], 503);
+        }
+
+        if (
+            $request->exists('portafolio_fisico_revisado')
+            && !Schema::hasColumn('expediente_efsrt', 'portafolio_fisico_revisado')
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'La base de datos no permite guardar la confirmación del portafolio.',
+            ], 503);
+        }
+
+        if (
+            array_key_exists('detalle_evaluacion', $validated)
+            && !Schema::hasColumn('expediente_efsrt', 'detalle_evaluacion')
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'La base de datos no permite guardar el detalle de la evaluación. Aplica las migraciones pendientes.',
+            ], 503);
+        }
+
+        $calificacionNueva = !is_null($notaValor)
+            && is_null($expediente->{$columnaNota} ?? null);
         $datosActualizar = [];
 
         if (!is_null($notaValor)) {
-            if (Schema::hasColumn('expediente_efsrt', 'nota')) {
-                $datosActualizar['nota'] = $notaValor;
-            } elseif (Schema::hasColumn('expediente_efsrt', 'calificacion')) {
-                $datosActualizar['calificacion'] = $notaValor;
+            $datosActualizar[$columnaNota] = $notaValor;
+
+            if (Schema::hasColumn('expediente_efsrt', 'fecha_fin') && empty($expediente->fecha_fin)) {
+                $datosActualizar['fecha_fin'] = now()->toDateString();
+            }
+            if (Schema::hasColumn('expediente_efsrt', 'fecha_validacion')) {
+                $datosActualizar['fecha_validacion'] = now();
             }
         }
 
@@ -284,12 +322,31 @@ class ExpedienteController extends Controller
             $datosActualizar[$columnaObservacion] = $observacion;
         }
 
-        if (
-            isset($validated['detalle_evaluacion'])
-            && Schema::hasColumn('expediente_efsrt', 'detalle_evaluacion')
-        ) {
+        if (array_key_exists('detalle_evaluacion', $validated)) {
+            $detalleActual = $expediente->detalle_evaluacion ?? [];
+            if (is_string($detalleActual)) {
+                $detalleActual = json_decode($detalleActual, true);
+            } elseif (is_object($detalleActual)) {
+                $detalleActual = (array) $detalleActual;
+            }
+            if (!is_array($detalleActual)) {
+                $detalleActual = [];
+            }
+
+            $detalleEntrada = $validated['detalle_evaluacion'];
+            $tipoEvidencia = trim((string) ($detalleEntrada['tipo_evidencia'] ?? 'general'));
+            $tipoEvidencia = $tipoEvidencia !== '' ? $tipoEvidencia : 'general';
+            $porTipo = is_array($detalleActual['por_tipo'] ?? null)
+                ? $detalleActual['por_tipo']
+                : [];
+            $detalleTipoExistente = is_array($porTipo[$tipoEvidencia] ?? null)
+                ? $porTipo[$tipoEvidencia]
+                : [];
+            $porTipo[$tipoEvidencia] = array_merge($detalleTipoExistente, $detalleEntrada);
+            $detalleActual['por_tipo'] = $porTipo;
+
             $datosActualizar['detalle_evaluacion'] = json_encode(
-                $validated['detalle_evaluacion'],
+                $detalleActual,
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
             );
         }
@@ -303,6 +360,11 @@ class ExpedienteController extends Controller
 
         if (!empty($validated['estado_efsrt']) && Schema::hasColumn('expediente_efsrt', 'estado_efsrt')) {
             $datosActualizar['estado_efsrt'] = $validated['estado_efsrt'];
+        }
+
+        if (array_key_exists('portafolio_fisico_revisado', $validated)) {
+            $datosActualizar['portafolio_fisico_revisado'] =
+                (bool) $validated['portafolio_fisico_revisado'];
         }
 
         // Manejo de evidencia (archivo o texto/URL)
@@ -341,6 +403,38 @@ class ExpedienteController extends Controller
         }
 
         $expedienteActualizado = $query->first();
+
+        if (
+            $calificacionNueva
+            && Schema::hasTable('estudiantes')
+            && Schema::hasTable('usuarios')
+        ) {
+            $estudiante = DB::table('estudiantes')
+                ->where('id_estudiante', $expedienteActualizado->id_estudiante ?? $idEstudiante)
+                ->first();
+            $destinatarios = User::query()->where('id_rol', 1)->get();
+
+            if ($estudiante && !empty($estudiante->dni)) {
+                $destinatarios = $destinatarios->merge(
+                    User::query()->where('dni', $estudiante->dni)->get()
+                );
+            }
+
+            $nombre = trim(($estudiante->nombres ?? '') . ' ' . ($estudiante->apellidos ?? ''));
+            foreach ($destinatarios->unique('id_usuario') as $destinatario) {
+                NotificadorEfsrt::enviar(
+                    $destinatario,
+                    'revisiones',
+                    'Calificación EFSRT registrada',
+                    sprintf(
+                        'Se registró la calificación final de %s: %s/20.',
+                        $nombre ?: 'un estudiante',
+                        number_format((float) $notaValor, 2)
+                    ),
+                    'Constancias'
+                );
+            }
+        }
 
         return response()->json([
             'success' => true,

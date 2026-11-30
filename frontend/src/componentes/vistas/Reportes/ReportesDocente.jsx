@@ -97,7 +97,7 @@ export default function ReportesDocente({ usuario, darkMode }) {
     () => [
       { nombre: "Conforme", total: resumenVisible?.completos || 0, color: "#10b981" },
       { nombre: "Observado", total: resumenVisible?.observados || 0, color: "#f43f5e" },
-      { nombre: "Pendiente", total: resumenVisible?.pendientes || 0, color: "#f59e0b" },
+      { nombre: "Pendiente", total: resumenVisible?.pendientes || 0, color: "#3b82f6" },
     ],
     [resumenVisible]
   );
@@ -204,7 +204,7 @@ export default function ReportesDocente({ usuario, darkMode }) {
         <div
           role="status"
           className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-xs ${
-            oscuro ? "border-amber-400/30 bg-amber-400/10 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-800"
+            oscuro ? "border-blue-400/30 bg-blue-400/10 text-blue-200" : "border-blue-200 bg-blue-50 text-blue-800"
           }`}
         >
           <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -228,7 +228,7 @@ export default function ReportesDocente({ usuario, darkMode }) {
             {[
               ["Alumnos asignados", resumen?.total || 0, Users, "bg-blue-500/10 text-blue-500"],
               ["Expedientes revisados", resumen?.completos || 0, CheckCircle2, "bg-emerald-500/10 text-emerald-500"],
-              ["Pendientes / observados", (resumen?.pendientes || 0) + (resumen?.observados || 0), AlertCircle, "bg-amber-500/10 text-amber-500"],
+              ["Pendientes / observados", (resumen?.pendientes || 0) + (resumen?.observados || 0), AlertCircle, "bg-blue-500/10 text-blue-500"],
               ["Proyectos propios", conteoProyectos, ClipboardList, "bg-violet-500/10 text-violet-500"],
             ].map(([etiqueta, valor, Icono, tono]) => (
               <article key={etiqueta} className={tarjeta(oscuro)}>

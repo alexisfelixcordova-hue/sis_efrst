@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import api, { invalidateApiCache } from '../../../api/axios.js';
 
 const POR_PAGINA = 6;
@@ -18,6 +18,14 @@ const idEstDe = (est) =>
             est?.id ??
             ''
     );
+
+const capitalizar = (t = '') =>
+    String(t)
+        .toLocaleLowerCase('es')
+        .replace(/(^|[\s.(-])(\S)/g, (_, a, b) => a + b.toLocaleUpperCase('es'));
+
+const direccionDe = (e) =>
+    [e?.direccion, e?.distrito, e?.provincia, e?.departamento].filter(Boolean).join(', ');
 
 const contactoPrincipal = (emp) => {
     if (!emp) return null;
@@ -59,8 +67,11 @@ const estilosAnimaciones = `
 @keyframes em-progress { from { width: 100%; } to { width: 0%; } }
 @keyframes em-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
 @keyframes em-spin { to { transform: rotate(360deg); } }
+@keyframes em-load { 0% { transform: translateX(-100%); } 100% { transform: translateX(350%); } }
+@keyframes em-breathe { 0%,100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(37,99,235,.35); } 50% { transform: scale(1.06); box-shadow: 0 0 0 12px rgba(37,99,235,0); } }
+@keyframes em-map-in { from { opacity: 0; transform: scale(1.015); } to { opacity: 1; transform: scale(1); } }
 @keyframes em-pop { 0% { opacity: 0; transform: scale(.6); } 70% { transform: scale(1.12); } 100% { opacity: 1; transform: scale(1); } }
-@keyframes em-pulse-dot { 0% { box-shadow: 0 0 0 0 rgba(245,158,11,.5); } 100% { box-shadow: 0 0 0 7px rgba(245,158,11,0); } }
+@keyframes em-pulse-dot { 0% { box-shadow: 0 0 0 0 rgba(59,130,246,.5); } 100% { box-shadow: 0 0 0 7px rgba(59,130,246,0); } }
 .em-fade-up { animation: em-fade-up .5s cubic-bezier(.22,1,.36,1) both; }
 .em-row-in { animation: em-row-in .4s cubic-bezier(.22,1,.36,1) both; }
 .em-toast-in { animation: em-toast-in .35s cubic-bezier(.22,1,.36,1) both; }
@@ -69,6 +80,10 @@ const estilosAnimaciones = `
 .em-progress { animation: em-progress 4s linear forwards; }
 .em-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: em-draw 1.2s ease-out .3s forwards; }
 .em-spin { animation: em-spin .8s linear infinite; }
+.em-load { animation: em-load 1.4s cubic-bezier(.4,0,.2,1) infinite; }
+.em-breathe { animation: em-breathe 1.8s ease-in-out infinite; }
+.em-map-in { animation: em-map-in .6s cubic-bezier(.22,1,.36,1) both; }
+@media (prefers-reduced-motion: reduce) { .em-load, .em-breathe, .em-map-in { animation: none !important; } }
 .em-pop { animation: em-pop .4s cubic-bezier(.22,1,.36,1) both; }
 .em-alerta { animation: em-pulse-dot 1.6s ease-out infinite; }
 @media (prefers-reduced-motion: reduce) {
@@ -110,12 +125,9 @@ const IconSort = ({ activo, dir }) => (
 
 /* ---------- Helpers ---------- */
 const coloresAvatar = [
-    'bg-blue-100 text-blue-700',
-    'bg-emerald-100 text-emerald-700',
-    'bg-violet-100 text-violet-700',
-    'bg-amber-100 text-amber-700',
-    'bg-rose-100 text-rose-700',
-    'bg-sky-100 text-sky-700',
+    'bg-slate-50 text-blue-700 ring-1 ring-inset ring-slate-200',
+    'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-100',
+    'bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-100',
 ];
 const inicialesEmpresa = (nombre) => {
     const palabras = (nombre || '?').trim().split(/\s+/);
@@ -124,6 +136,32 @@ const inicialesEmpresa = (nombre) => {
 const colorAvatar = (id) => coloresAvatar[Number(id) % coloresAvatar.length] || coloresAvatar[0];
 const inicialesPersona = (e) =>
     `${(e.nombres || e.nombre || '?').trim().charAt(0)}${(e.apellidos || '').trim().charAt(0)}`.toUpperCase();
+
+/* Imágenes en línea: logo de la empresa / foto de la persona (con respaldo a iniciales) */
+const urlAvatar = (nombre, fondo = 'f1f5f9', texto = '334155') =>
+    `https://ui-avatars.com/api/?name=${encodeURIComponent(nombre || '?')}&size=160&background=${fondo}&color=${texto}&bold=true&length=2&font-size=0.38`;
+
+const LogoEmpresa = ({ emp, className = 'h-10 w-10 rounded-xl', activo = false }) => {
+    const nombre = emp?.razon_social || '';
+    const logo = emp?.logo_url || emp?.logo || null;
+    const fuentes = [logo, urlAvatar(nombre, activo ? '2563eb' : 'f1f5f9', activo ? 'ffffff' : '334155')].filter(Boolean);
+    const [i, setI] = useState(0);
+    useEffect(() => { setI(0); }, [nombre, logo, activo]);
+    if (i >= fuentes.length) {
+        return <span className={`${className} grid shrink-0 place-items-center bg-slate-100 text-xs font-bold text-slate-700`}>{inicialesEmpresa(nombre)}</span>;
+    }
+    return <img src={fuentes[i]} alt="" loading="lazy" onError={() => setI((v) => v + 1)} className={`${className} shrink-0 bg-slate-100 object-cover`} />;
+};
+
+const FotoPersona = ({ persona, className = 'h-8 w-8' }) => {
+    const nombre = `${persona?.nombres || persona?.nombre || ''} ${persona?.apellidos || ''}`.trim();
+    const fuentes = [persona?.foto_url, urlAvatar(nombre, '2563eb', 'ffffff')].filter(Boolean);
+    const [i, setI] = useState(0);
+    if (i >= fuentes.length) {
+        return <span className={`${className} grid shrink-0 place-items-center rounded-full bg-blue-600 text-[10px] font-bold text-white`}>{inicialesPersona(persona || {})}</span>;
+    }
+    return <img src={fuentes[i]} alt={nombre} title={nombre} loading="lazy" onError={() => setI((v) => v + 1)} className={`${className} shrink-0 rounded-full bg-blue-600 object-cover`} />;
+};
 
 const useContador = (objetivo, duracion = 800) => {
     const [valor, setValor] = useState(0);
@@ -205,7 +243,7 @@ const DonaCobertura = ({ con, sin }) => {
                     <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#f1f5f9" strokeWidth="4" />
                     <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#2563eb" strokeWidth="4"
                         strokeDasharray={`${pc} ${100 - pc}`} strokeDashoffset="0" />
-                    <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#fbbf24" strokeWidth="4"
+                    <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#60a5fa" strokeWidth="4"
                         strokeDasharray={`${ps} ${100 - ps}`} strokeDashoffset={`-${pc}`} />
                 </svg>
                 <div className="absolute inset-0 flex flex-col items-center justify-center">
@@ -216,7 +254,7 @@ const DonaCobertura = ({ con, sin }) => {
             <div className="flex-1 space-y-3">
                 {[
                     { label: 'Con estudiantes', n: con, dot: 'bg-blue-600' },
-                    { label: 'Sin asignar', n: sin, dot: 'bg-amber-400' },
+                    { label: 'Sin asignar', n: sin, dot: 'bg-blue-400' },
                 ].map((r) => (
                     <div key={r.label} className="flex items-center justify-between text-xs">
                         <span className="flex items-center gap-2 text-slate-600 font-medium">
@@ -298,8 +336,8 @@ const ChipEstado = ({ valor, bueno, colorBueno }) => {
     if (!valor) return null;
     const ok = valor === bueno;
     return (
-        <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md ${ok ? colorBueno : 'bg-rose-50 text-rose-700'}`}>
-            <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'bg-current' : 'bg-rose-500'}`} />
+        <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold rounded-md ${ok ? colorBueno : 'bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-200'}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${ok ? 'bg-current' : 'bg-blue-500'}`} />
             {valor}
         </span>
     );
@@ -326,6 +364,9 @@ export default function Empresas() {
     const [empresas, setEmpresas] = useState([]);
     const [formData, setFormData] = useState(formularioVacio);
     const [buscandoRuc, setBuscandoRuc] = useState(false);
+    const rucAutoTimerRef = useRef(null);
+    const rucEnCursoRef = useRef('');
+    const rucConsultadoRef = useRef('');
     const [alerta, setAlerta] = useState({ mensaje: '', tipo: '' });
 
     const [cargando, setCargando] = useState(true);
@@ -344,6 +385,21 @@ export default function Empresas() {
     const [filtro, setFiltro] = useState('todas');
     const [orden, setOrden] = useState({ campo: 'razon_social', dir: 'asc' });
     const [pagina, setPagina] = useState(1);
+    const [busquedaMapa, setBusquedaMapa] = useState('');
+    const [consultaMapaActiva, setConsultaMapaActiva] = useState('');
+    const [modoMapa, setModoMapa] = useState('mapa');
+    const [coordsMapa, setCoordsMapa] = useState(null);
+    const [mapaEmpresaId, setMapaEmpresaId] = useState(null);
+    const [mapaPorNombre, setMapaPorNombre] = useState(false);
+    const [vista, setVista] = useState('tarjetas');
+    const [filtroEstado, setFiltroEstado] = useState('todos');
+    const [filtroZona, setFiltroZona] = useState('todas');
+    const [mapaListo, setMapaListo] = useState(false);
+    const mapaRef = useRef(null);
+
+    useEffect(() => () => {
+        if (rucAutoTimerRef.current) clearTimeout(rucAutoTimerRef.current);
+    }, []);
 
     const aplicarAsignacionesEnTiempoReal = useCallback((detalle, refrescarApi = false) => {
         if (!detalle || !Array.isArray(detalle.asignaciones)) return;
@@ -467,7 +523,7 @@ export default function Empresas() {
 
     useEffect(() => {
         setPagina(1);
-    }, [busqueda, filtro]);
+    }, [busqueda, filtro, filtroEstado, filtroZona]);
 
     useEffect(() => {
         if (!mostrarForm && selId === null) return;
@@ -520,21 +576,25 @@ export default function Empresas() {
         }));
     };
 
-    const buscarRucSunat = async () => {
-        const ruc = formData.ruc.trim();
+    const buscarRucSunat = async (rucIngresado = formData.ruc) => {
+        const ruc = String(rucIngresado).trim();
         if (!/^\d{11}$/.test(ruc)) {
             mostrarAlerta('El RUC debe tener exactamente 11 dígitos.', 'error');
             return;
         }
 
+        if (rucEnCursoRef.current === ruc || rucConsultadoRef.current === ruc) return;
+
         const claveCache = `empresa_ruc_${ruc}`;
         const datosGuardados = leerCache(claveCache);
         if (datosGuardados) {
+            rucConsultadoRef.current = ruc;
             aplicarDatosRuc(datosGuardados);
             mostrarAlerta('Datos cargados desde la consulta guardada.', 'success');
             return;
         }
 
+        rucEnCursoRef.current = ruc;
         setBuscandoRuc(true);
         try {
             const res = await api.get(`/empresas/ruc/${ruc}`, {
@@ -542,6 +602,7 @@ export default function Empresas() {
             });
             const data = res.data?.data || res.data;
             if (data) {
+                rucConsultadoRef.current = ruc;
                 guardarCache(claveCache, data);
                 aplicarDatosRuc(data);
                 const resumen = data.estado ? ` (${data.estado}${data.condicion ? ' / ' + data.condicion : ''})` : '';
@@ -551,7 +612,21 @@ export default function Empresas() {
             const mensajeError = error.response?.data?.error || (error.code === 'ECONNABORTED' ? 'La consulta está tardando demasiado. Inténtalo nuevamente.' : 'No se encontró información para el RUC ingresado.');
             mostrarAlerta(mensajeError, 'error');
         } finally {
+            rucEnCursoRef.current = '';
             setBuscandoRuc(false);
+        }
+    };
+
+    const cambiarRuc = (e) => {
+        const ruc = e.target.value.replace(/\D/g, '').slice(0, 11);
+        setFormData((prev) => ({ ...prev, ruc }));
+
+        if (rucAutoTimerRef.current) clearTimeout(rucAutoTimerRef.current);
+        if (/^\d{11}$/.test(ruc) && ruc !== rucConsultadoRef.current) {
+            rucAutoTimerRef.current = setTimeout(() => {
+                rucAutoTimerRef.current = null;
+                buscarRucSunat(ruc);
+            }, 500);
         }
     };
 
@@ -628,7 +703,13 @@ export default function Empresas() {
             const n = emp.estudiantes ? emp.estudiantes.length : 0;
             const coincideFiltro =
                 filtro === 'todas' || (filtro === 'con' && n > 0) || (filtro === 'sin' && n === 0);
-            return coincideTexto && coincideFiltro;
+            const estadoSunat = String(emp.estado || '').toUpperCase();
+            const coincideEstado =
+                filtroEstado === 'todos' ||
+                (filtroEstado === 'activas' && estadoSunat === 'ACTIVO') ||
+                (filtroEstado === 'observadas' && estadoSunat !== '' && estadoSunat !== 'ACTIVO');
+            const coincideZona = filtroZona === 'todas' || (emp.provincia || emp.departamento || '') === filtroZona;
+            return coincideTexto && coincideFiltro && coincideEstado && coincideZona;
         });
         return res.sort((a, b) => {
             if (orden.campo === 'estudiantes') {
@@ -638,7 +719,7 @@ export default function Empresas() {
             const r = (a.razon_social || '').toLowerCase().localeCompare((b.razon_social || '').toLowerCase());
             return orden.dir === 'asc' ? r : -r;
         });
-    }, [empresas, busqueda, filtro, orden]);
+    }, [empresas, busqueda, filtro, orden, filtroEstado, filtroZona]);
 
     const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
     const paginaActual = Math.min(pagina, totalPaginas);
@@ -680,6 +761,10 @@ export default function Empresas() {
     const abrirFicha = (id) => {
         setMostrarForm(false);
         setSelId(id);
+        setMapaEmpresaId(id);
+        setConsultaMapaActiva('');
+        setBusquedaMapa('');
+        setMapaPorNombre(false);
         setCopiado(false);
         setRepresentanteEditandoId(null);
         setRepresentanteForm({ nombre: '', cargo: '', telefono: '', correo: '' });
@@ -705,6 +790,108 @@ export default function Empresas() {
     const rucCompleto = formData.ruc.length === 11;
     const selEmp = selId !== null ? lista.find(e => e.id_empresa === selId) : null;
     const selContacto = contactoPrincipal(selEmp);
+    const empresaMapa = lista.find((e) => e.id_empresa === mapaEmpresaId) || filtradas[0] || lista[0] || null;
+    const latEmp = empresaMapa?.latitud ?? empresaMapa?.lat ?? null;
+    const lonEmp = empresaMapa?.longitud ?? empresaMapa?.lng ?? empresaMapa?.lon ?? null;
+    const tieneCoordsEmp = latEmp != null && lonEmp != null && latEmp !== '' && lonEmp !== '';
+    const direccionEmpresa = direccionDe(empresaMapa);
+    // Se busca por DIRECCIÓN (más exacto que el nombre); si no hay dirección no se adivina un lugar.
+    const ubicacionMapa = consultaMapaActiva
+        ? `${consultaMapaActiva}, Perú`
+        : empresaMapa
+            ? tieneCoordsEmp
+                ? `${latEmp},${lonEmp}`
+                : mapaPorNombre
+                    ? [empresaMapa.razon_social, empresaMapa.distrito, empresaMapa.provincia, empresaMapa.departamento, 'Perú'].filter(Boolean).join(', ')
+                    : direccionEmpresa
+                        ? `${direccionEmpresa}, Perú`
+                        : ''
+            : '';
+    const sinUbicacionMapa = !consultaMapaActiva && !!empresaMapa && !ubicacionMapa;
+    const nombreMapa = consultaMapaActiva || empresaMapa?.razon_social || '';
+    const direccionMapa = consultaMapaActiva ? '' : direccionEmpresa;
+
+    // Vista de calles: se obtienen las coordenadas (OpenStreetMap) para abrir Street View
+    useEffect(() => {
+        if (modoMapa !== 'calles' || !ubicacionMapa) return undefined;
+        if (coordsMapa && coordsMapa.q === ubicacionMapa) return undefined;
+        const directo = ubicacionMapa.match(/^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/);
+        if (directo) {
+            setCoordsMapa({ q: ubicacionMapa, lat: directo[1], lon: directo[2] });
+            return undefined;
+        }
+        let activo = true;
+        const partes = ubicacionMapa.split(',').map((x) => x.trim()).filter(Boolean);
+        const intentos = Array.from(
+            new Set([ubicacionMapa, partes.slice(1).join(', '), partes.slice(-3).join(', ')])
+        ).filter(Boolean);
+        (async () => {
+            for (const consulta of intentos) {
+                try {
+                    const res = await fetch(
+                        `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=pe&accept-language=es&q=${encodeURIComponent(consulta)}`
+                    );
+                    const datos = await res.json();
+                    if (datos?.[0]) {
+                        if (activo) setCoordsMapa({ q: ubicacionMapa, lat: datos[0].lat, lon: datos[0].lon });
+                        return;
+                    }
+                } catch {
+                    /* se prueba con la siguiente consulta */
+                }
+            }
+            if (activo) setCoordsMapa({ q: ubicacionMapa, lat: null, lon: null });
+        })();
+        return () => { activo = false; };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [modoMapa, ubicacionMapa]);
+
+    const coordsListas = coordsMapa && coordsMapa.q === ubicacionMapa ? coordsMapa : null;
+    const srcMapa = !ubicacionMapa
+        ? null
+        : modoMapa === 'calles'
+            ? coordsListas?.lat
+                ? `https://maps.google.com/maps?layer=c&cbll=${coordsListas.lat},${coordsListas.lon}&cbp=12,0,0,0,0&output=svembed`
+                : null
+            : `https://maps.google.com/maps?q=${encodeURIComponent(ubicacionMapa)}&z=${tieneCoordsEmp ? 18 : 17}${modoMapa === 'satelite' ? '&t=k' : ''}&output=embed`;
+
+    const zonas = Array.from(new Set(lista.map((e) => e.provincia || e.departamento).filter(Boolean))).sort();
+    const filtrosActivos = [filtro !== 'todas', filtroEstado !== 'todos', filtroZona !== 'todas', busqueda.trim() !== ''].filter(Boolean).length;
+    const limpiarFiltros = () => { setFiltro('todas'); setFiltroEstado('todos'); setFiltroZona('todas'); setBusqueda(''); };
+
+    // Al cambiar de empresa el mapa se actualiza al instante: se muestra una carga breve y luego se revela
+    useEffect(() => {
+        setMapaListo(false);
+        if (!srcMapa) return undefined;
+        const tm = setTimeout(() => setMapaListo(true), 7000);
+        return () => clearTimeout(tm);
+    }, [srcMapa]);
+
+    // Flechas ← → para pasar de una empresa a otra
+    useEffect(() => {
+        const alTeclear = (ev) => {
+            if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(ev.key)) return;
+            if (ev.altKey || ev.ctrlKey || ev.metaKey || ev.shiftKey) return;
+            if (selId !== null || mostrarForm || consultaMapaActiva) return;
+            const tag = (ev.target?.tagName || '').toLowerCase();
+            if (['input', 'select', 'textarea'].includes(tag) || ev.target?.isContentEditable) return;
+            if (lista.length < 2) return;
+            const actual = lista.findIndex((e) => e.id_empresa === empresaMapa?.id_empresa);
+            const sig = (Math.max(actual, 0) + (ev.key === 'ArrowRight' || ev.key === 'ArrowDown' ? 1 : -1) + lista.length) % lista.length;
+            setMapaEmpresaId(lista[sig].id_empresa);
+            setMapaPorNombre(false);
+        };
+        window.addEventListener('keydown', alTeclear);
+        return () => window.removeEventListener('keydown', alTeclear);
+    }, [lista, empresaMapa?.id_empresa, selId, mostrarForm, consultaMapaActiva]);
+
+    const verEnMapa = (id) => {
+        setMapaEmpresaId(id);
+        setConsultaMapaActiva('');
+        setBusquedaMapa('');
+        setMapaPorNombre(false);
+        setTimeout(() => mapaRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+    };
 
     const actualizarRepresentantesEmpresa = (representantes) => {
         const principalId = representantes?.[0]?.id_representante_empresa ?? null;
@@ -843,8 +1030,8 @@ export default function Empresas() {
                 />
                 <TarjetaResumen
                     titulo="Alumnos en prácticas" valor={totalPracticantes}
-                    icono={<IconUsers />} color="bg-violet-50 text-violet-600"
-                    spark={series.sP} sparkColor="text-violet-500"
+                    icono={<IconUsers />} color="bg-slate-50 text-blue-600"
+                    spark={series.sP} sparkColor="text-blue-500"
                     pie={`${totalEmpresas ? (totalPracticantes / totalEmpresas).toFixed(1) : 0} por empresa en promedio`} retraso={120}
                 />
                 <TarjetaResumen
@@ -853,7 +1040,7 @@ export default function Empresas() {
                     pie={
                         <div className="space-y-1.5">
                             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                                <div className="h-full bg-emerald-500 rounded-full transition-all duration-1000 ease-out" style={{ width: `${cobertura}%` }} />
+                                <div className="h-full bg-blue-600 rounded-full transition-all duration-1000 ease-out" style={{ width: `${cobertura}%` }} />
                             </div>
                             <span>{conEstudiantes} de {totalEmpresas} con practicantes</span>
                         </div>
@@ -862,49 +1049,261 @@ export default function Empresas() {
                 />
                 <TarjetaResumen
                     titulo="Sin estudiantes" valor={sinEstudiantes}
-                    icono={<IconWarn />} color="bg-amber-50 text-amber-600"
+                    icono={<IconWarn />} color="bg-blue-50 text-blue-600"
                     pie={sinEstudiantes > 0 ? 'Requieren asignación' : 'Todo asignado'} retraso={240}
                 />
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
-                <div className="em-fade-up bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" style={{ animationDelay: '300ms' }}>
-                    <div className="px-6 py-5 border-b border-slate-200">
-                        <h2 className="text-base font-bold text-slate-900">Empresas asignadas</h2>
-                        <p className="text-xs text-slate-500">Haz clic en una fila para ver su ficha completa y practicantes asignados.</p>
-                    </div>
-
-                    <div className="px-6 py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/60">
-                        <div className="relative inline-grid grid-cols-3 p-1 bg-slate-100 rounded-xl self-start">
-                            <span
-                                className="absolute top-1 bottom-1 left-1 rounded-lg bg-blue-600 shadow-sm transition-transform duration-300 ease-out"
-                                style={{ width: 'calc((100% - 8px) / 3)', transform: `translateX(${idxTab * 100}%)` }}
+            <section
+                ref={mapaRef}
+                className="em-fade-up scroll-mt-4 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
+                style={{ animationDelay: '280ms' }}
+                aria-label="Ubicación de las empresas"
+            >
+                <div className="min-w-0">
+                {ubicacionMapa ? (
+                    <div className="relative bg-slate-50">
+                        {srcMapa ? (
+                            <iframe
+                                key={srcMapa}
+                                title={`${modoMapa === 'calles' ? 'Vista de calles' : 'Mapa'} de ${nombreMapa || 'la ubicación buscada'}`}
+                                src={srcMapa}
+                                onLoad={() => setMapaListo(true)}
+                                className={`h-[32rem] w-full transition-opacity duration-500 lg:h-[38rem] ${mapaListo ? 'em-map-in opacity-100' : 'opacity-0'}`}
+                                allowFullScreen
+                                referrerPolicy="no-referrer-when-downgrade"
                             />
-                            {tabs.map((t) => (
+                        ) : (
+                            <div className="grid h-[32rem] w-full place-items-center px-6 text-center text-sm text-slate-600 lg:h-[38rem]">
+                                {!coordsListas ? (
+                                    <span className="inline-flex items-center gap-2">
+                                        <svg className="em-spin h-4 w-4 text-blue-600" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="3" opacity=".25" /><path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
+                                        Buscando las calles de esta dirección...
+                                    </span>
+                                ) : (
+                                    <span className="max-w-sm">
+                                        No se encontró una vista de calles para esta dirección. Prueba con el mapa o el satélite, o busca una dirección más exacta.
+                                    </span>
+                                )}
+                            </div>
+                        )}
+
+                        {srcMapa && !mapaListo && (
+                            <>
+                                <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-1 overflow-hidden bg-blue-600/10">
+                                    <div className="em-load h-full w-1/4 rounded-full bg-blue-600" />
+                                </div>
+                                <div className="pointer-events-none absolute inset-0 z-10 grid place-items-center bg-slate-50/80">
+                                    <div className="flex flex-col items-center gap-3 text-center">
+                                        {empresaMapa && !consultaMapaActiva ? (
+                                            <span className="em-breathe rounded-2xl bg-white p-1.5 ring-1 ring-slate-200">
+                                                <LogoEmpresa emp={empresaMapa} className="h-14 w-14 rounded-xl" />
+                                            </span>
+                                        ) : (
+                                            <span className="em-breathe grid h-14 w-14 place-items-center rounded-2xl bg-blue-600 text-white"><IconPin className="h-7 w-7" /></span>
+                                        )}
+                                        <p className="text-xs font-semibold text-slate-600">Ubicando {nombreMapa ? capitalizar(nombreMapa) : 'el lugar'}...</p>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                        <div className="absolute left-1/2 top-4 z-20 inline-flex -translate-x-1/2 rounded-xl bg-white p-1 shadow-lg ring-1 ring-slate-200">
+                            {[
+                                ['mapa', 'Mapa'],
+                                ['satelite', 'Satélite'],
+                                ['calles', 'Calles'],
+                            ].map(([id, etiqueta]) => (
                                 <button
-                                    key={t.id}
-                                    onClick={() => setFiltro(t.id)}
-                                    className={`relative z-10 flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors duration-200 whitespace-nowrap ${
-                                        filtro === t.id ? 'text-white' : 'text-slate-500 hover:text-slate-800'
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setModoMapa(id)}
+                                    aria-pressed={modoMapa === id}
+                                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                                        modoMapa === id ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-50 hover:text-blue-700'
                                     }`}
                                 >
-                                    {t.label}
-                                    <span className={`px-1.5 rounded-md text-[10px] tabular-nums transition-colors ${filtro === t.id ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-500'}`}>{t.cant}</span>
+                                    {etiqueta}
                                 </button>
                             ))}
                         </div>
-                        <div className="relative group">
-                            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors"><IconSearch /></span>
-                            <input
-                                type="text"
-                                placeholder="Buscar empresa, RUC o representante..."
-                                value={busqueda}
-                                onChange={(e) => setBusqueda(e.target.value)}
-                                className="w-full md:w-72 pl-10 pr-4 py-2.5 text-sm text-slate-700 placeholder-slate-400 border border-slate-200 rounded-xl bg-white hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 outline-none transition-all duration-200"
-                            />
+
+                        <div
+                            key={`${empresaMapa?.id_empresa ?? 'q'}-${consultaMapaActiva}`}
+                            className="em-fade-up absolute bottom-4 left-4 z-20 max-w-[min(22rem,calc(100%-2rem))] rounded-2xl bg-white/95 p-3.5 shadow-xl ring-1 ring-slate-200 backdrop-blur"
+                        >
+                            <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">Mostrando</p>
+                            <p className="truncate text-sm font-bold text-slate-900">{nombreMapa}</p>
+                            {direccionMapa && <p className="mt-0.5 line-clamp-2 text-xs text-slate-500">{capitalizar(direccionMapa)}</p>}
+                            {empresaMapa && !consultaMapaActiva && (
+                                <div className="mt-2.5 flex items-center justify-between gap-3">
+                                    {(empresaMapa.estudiantes || []).length > 0 ? (
+                                        <div className="flex items-center gap-2">
+                                            <div className="flex -space-x-2">
+                                                {(empresaMapa.estudiantes || []).slice(0, 4).map((e, idx) => (
+                                                    <FotoPersona key={idx} persona={e} className="h-7 w-7 ring-2 ring-white" />
+                                                ))}
+                                            </div>
+                                            <span className="text-[11px] font-semibold text-slate-600">
+                                                {nEst(empresaMapa)} {nEst(empresaMapa) === 1 ? 'practicante' : 'practicantes'}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <span className="text-[11px] text-slate-400">Sin practicantes aún</span>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => abrirFicha(empresaMapa.id_empresa)}
+                                        className="shrink-0 rounded-full bg-blue-600 px-3 py-1 text-[11px] font-semibold text-white transition hover:bg-blue-700"
+                                    >
+                                        Ver ficha
+                                    </button>
+                                </div>
+                            )}
+                            {empresaMapa && !consultaMapaActiva && !tieneCoordsEmp && (
+                                <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px]">
+                                    <span className="text-slate-400">¿No es este lugar?</span>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMapaPorNombre((v) => !v)}
+                                        className="rounded-full bg-blue-50 px-2.5 py-1 font-semibold text-blue-700 transition hover:bg-blue-100"
+                                    >
+                                        {mapaPorNombre ? 'Buscar por dirección' : 'Buscar por nombre'}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+
+                        <a
+                            href={
+                                modoMapa === 'calles' && coordsListas?.lat
+                                    ? `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${coordsListas.lat},${coordsListas.lon}`
+                                    : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ubicacionMapa)}`
+                            }
+                            target="_blank"
+                            rel="noreferrer"
+                            className="absolute bottom-4 right-4 inline-flex items-center gap-2 rounded-xl bg-white px-3.5 py-2 text-xs font-semibold text-blue-700 shadow-lg ring-1 ring-slate-200 transition hover:bg-slate-50"
+                        >
+                            <IconPin />
+                            {modoMapa === 'calles' ? 'Abrir en Street View' : 'Abrir en Google Maps'}
+                        </a>
+                    </div>
+                ) : (
+                    <div className="grid h-72 place-items-center bg-slate-50/50 px-6 text-center lg:h-[38rem]">
+                        <div className="max-w-sm space-y-1">
+                            <p className="text-sm font-semibold text-slate-700">
+                                {sinUbicacionMapa ? 'Esta empresa aún no tiene dirección registrada' : 'Elige una empresa o busca una dirección'}
+                            </p>
+                            <p className="text-xs text-slate-500">
+                                {sinUbicacionMapa
+                                    ? 'Para no mostrarte un lugar equivocado, no se busca por nombre. Puedes escribir la dirección arriba o registrarla en la ficha.'
+                                    : 'Verás aquí su ubicación exacta.'}
+                            </p>
+                        </div>
+                    </div>
+                )}
+                </div>
+            </section>
+
+            <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+                <div className="em-fade-up bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden" style={{ animationDelay: '300ms' }}>
+                    <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
+                        <div>
+                            <h2 className="text-base font-bold text-slate-900">Empresas asignadas</h2>
+                            <p className="text-xs text-slate-500">Haz clic en una empresa para ver su ficha completa y practicantes asignados.</p>
+                        </div>
+                        <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1" role="group" aria-label="Tipo de vista">
+                            {[['tarjetas', 'Tarjetas'], ['tabla', 'Tabla']].map(([id, etiqueta]) => (
+                                <button
+                                    key={id}
+                                    type="button"
+                                    onClick={() => setVista(id)}
+                                    aria-pressed={vista === id}
+                                    className={`rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+                                        vista === id ? 'bg-slate-900 text-white shadow-sm' : 'text-slate-500 hover:text-slate-800'
+                                    }`}
+                                >
+                                    {etiqueta}
+                                </button>
+                            ))}
                         </div>
                     </div>
 
+                    <div className="space-y-3 border-b border-slate-100 bg-slate-50/60 px-6 py-4">
+                        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
+                            <div className="relative inline-grid grid-cols-3 self-start rounded-xl bg-slate-100 p-1">
+                                <span
+                                    className="absolute top-1 bottom-1 left-1 rounded-lg bg-blue-600 shadow-sm transition-transform duration-300 ease-out"
+                                    style={{ width: 'calc((100% - 8px) / 3)', transform: `translateX(${idxTab * 100}%)` }}
+                                />
+                                {tabs.map((t) => (
+                                    <button
+                                        key={t.id}
+                                        onClick={() => setFiltro(t.id)}
+                                        className={`relative z-10 flex items-center justify-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors duration-200 ${
+                                            filtro === t.id ? 'text-white' : 'text-slate-500 hover:text-slate-800'
+                                        }`}
+                                    >
+                                        {t.label}
+                                        <span className={`rounded-md px-1.5 text-[10px] tabular-nums transition-colors ${filtro === t.id ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-500'}`}>{t.cant}</span>
+                                    </button>
+                                ))}
+                            </div>
+                            <div className="group relative">
+                                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 transition-colors group-focus-within:text-blue-500"><IconSearch /></span>
+                                <input
+                                    type="text"
+                                    placeholder="Buscar empresa, RUC o representante..."
+                                    value={busqueda}
+                                    onChange={(e) => setBusqueda(e.target.value)}
+                                    className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-700 placeholder-slate-400 outline-none transition-all duration-200 hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10 md:w-80"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                                Estado SUNAT
+                                <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10">
+                                    <option value="todos">Todos</option>
+                                    <option value="activas">Activas</option>
+                                    <option value="observadas">Con observación</option>
+                                </select>
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                                Ubicación
+                                <select value={filtroZona} onChange={(e) => setFiltroZona(e.target.value)} className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10">
+                                    <option value="todas">Todas</option>
+                                    {zonas.map((z) => <option key={z} value={z}>{capitalizar(z)}</option>)}
+                                </select>
+                            </label>
+                            <label className="flex items-center gap-2 text-xs font-semibold text-slate-500">
+                                Ordenar
+                                <select
+                                    value={`${orden.campo}:${orden.dir}`}
+                                    onChange={(e) => { const [campo, dir] = e.target.value.split(':'); setOrden({ campo, dir }); }}
+                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                                >
+                                    <option value="razon_social:asc">Nombre (A–Z)</option>
+                                    <option value="razon_social:desc">Nombre (Z–A)</option>
+                                    <option value="estudiantes:desc">Más practicantes</option>
+                                    <option value="estudiantes:asc">Menos practicantes</option>
+                                </select>
+                            </label>
+                            {filtrosActivos > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={limpiarFiltros}
+                                    className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 transition hover:bg-blue-100"
+                                >
+                                    <IconClose /> Limpiar filtros ({filtrosActivos})
+                                </button>
+                            )}
+                            <span className="ml-auto text-xs text-slate-400">{filtradas.length} {filtradas.length === 1 ? 'resultado' : 'resultados'}</span>
+                        </div>
+                    </div>
+
+                    {vista === 'tabla' ? (
                     <div className="overflow-x-auto">
                         <table className="w-full border-collapse min-w-[820px]">
                             <thead>
@@ -947,27 +1346,25 @@ export default function Empresas() {
                                                 onClick={() => abrirFicha(emp.id_empresa)}
                                                 onKeyDown={(e) => { if (e.key === 'Enter') abrirFicha(emp.id_empresa); }}
                                                 tabIndex={0}
-                                                className={`em-row-in group/fila cursor-pointer outline-none transition-colors duration-200 hover:bg-slate-50 focus-visible:bg-slate-50 ${selId === emp.id_empresa ? 'bg-slate-50' : ''}`}
+                                                className={`em-row-in group/fila cursor-pointer outline-none transition-colors duration-200 hover:bg-slate-50/40 hover:shadow-[inset_3px_0_0_0_#2563eb] focus-visible:bg-slate-50/40 ${selId === emp.id_empresa ? 'bg-slate-50/60 shadow-[inset_3px_0_0_0_#2563eb]' : ''}`}
                                                 style={{ animationDelay: `${i * 45}ms` }}
                                             >
                                                 <td className="py-4 px-6">
                                                     <div className="flex items-center gap-3.5">
-                                                        <div className={`w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-xs font-bold transition-transform duration-200 group-hover/fila:scale-105 ${colorAvatar(emp.id_empresa)}`}>
-                                                            {inicialesEmpresa(emp.razon_social)}
-                                                        </div>
+                                                        <LogoEmpresa emp={emp} className="h-12 w-12 rounded-2xl transition-transform duration-200 group-hover/fila:scale-105" />
                                                         <div className="space-y-1 min-w-0">
-                                                            <p className="font-semibold text-slate-900 leading-tight line-clamp-1">{emp.razon_social}</p>
+                                                            <p title={emp.razon_social} className="text-[15px] font-bold text-slate-900 leading-tight line-clamp-1">{emp.razon_social}</p>
                                                             <div className="flex flex-wrap items-center gap-1.5">
                                                                 <span className="inline-block px-1.5 py-0.5 bg-slate-100 text-slate-500 text-[10px] font-mono font-semibold rounded">RUC {emp.ruc}</span>
                                                                 <ChipEstado valor={emp.estado} bueno="ACTIVO" colorBueno="bg-emerald-50 text-emerald-700" />
-                                                                <ChipEstado valor={emp.condicion} bueno="HABIDO" colorBueno="bg-sky-50 text-sky-700" />
+                                                                <ChipEstado valor={emp.condicion} bueno="HABIDO" colorBueno="bg-slate-50 text-blue-700" />
                                                             </div>
                                                         </div>
                                                     </div>
                                                 </td>
                                                 <td className="py-4 px-4">
                                                     <div className="space-y-1">
-                                                        <p className="text-slate-800 font-medium text-[13px] line-clamp-1">{rep?.nombre || 'No asignado'}</p>
+                                                        <p className={`text-[13px] line-clamp-1 ${rep?.nombre ? 'font-semibold text-slate-800' : 'italic text-slate-400'}`}>{rep?.nombre || 'No asignado'}</p>
                                                         <p className="flex items-center gap-1.5 text-xs text-slate-400">
                                                             <IconPhone />
                                                             <span className="truncate max-w-[150px]">{detalleContacto}</span>
@@ -976,33 +1373,34 @@ export default function Empresas() {
                                                 </td>
                                                 <td className="py-4 px-4">
                                                     <p className="flex items-start gap-1.5 text-xs text-slate-600 max-w-[190px]">
-                                                        <span className="mt-0.5 text-slate-400 shrink-0"><IconPin /></span>
-                                                        <span className="min-w-0">
-                                                            <span className="block font-medium">{zona || 'Sin ubicación'}</span>
-                                                            {emp.departamento && <span className="block text-[11px] text-slate-400">{emp.departamento}</span>}
+                                                                                                                <span className="min-w-0">
+                                                            <span className="block font-semibold text-slate-700">{zona ? capitalizar(zona) : 'Sin ubicación'}</span>
+                                                            {emp.departamento && <span className="block text-[11px] text-slate-400">{capitalizar(emp.departamento)}</span>}
                                                         </span>
                                                     </p>
                                                 </td>
                                                 <td className="py-4 px-4">
                                                     {est.length > 0 ? (
                                                         <div className="flex items-center gap-2.5" title={est.map(e => `${e.nombres || e.nombre || ''} ${e.apellidos || ''}`.trim()).join(', ')}>
-                                                            <div className="flex -space-x-2">
+                                                            <div className="flex -space-x-2.5">
                                                                 {est.slice(0, 3).map((e, idx) => (
-                                                                    <span key={idx} className="w-7 h-7 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold ring-2 ring-white">{inicialesPersona(e)}</span>
+                                                                    <FotoPersona key={idx} persona={e} className="h-8 w-8 ring-2 ring-white" />
                                                                 ))}
-                                                                {est.length > 3 && <span className="w-7 h-7 rounded-full bg-slate-200 text-slate-600 text-[10px] flex items-center justify-center font-bold ring-2 ring-white">+{est.length - 3}</span>}
+                                                                {est.length > 3 && <span className="w-8 h-8 rounded-full bg-blue-50 text-blue-700 text-[10px] flex items-center justify-center font-bold ring-2 ring-white">+{est.length - 3}</span>}
                                                             </div>
-                                                            <span className="text-xs font-semibold text-slate-600 whitespace-nowrap">{est.length} {est.length === 1 ? 'practicante' : 'practicantes'}</span>
+                                                            <span className="text-xs text-slate-500 whitespace-nowrap"><strong className="text-sm font-extrabold text-slate-900">{est.length}</strong> {est.length === 1 ? 'practicante' : 'practicantes'}</span>
                                                         </div>
                                                     ) : (
-                                                        <span className="inline-flex items-center gap-2 text-xs text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full font-semibold">
-                                                            <span className="em-alerta w-1.5 h-1.5 rounded-full bg-amber-500" />
+                                                        <span className="inline-flex items-center gap-2 text-xs text-blue-700 bg-blue-50 border border-blue-200 px-2.5 py-1 rounded-full font-semibold">
+                                                            <span className="em-alerta w-1.5 h-1.5 rounded-full bg-blue-500" />
                                                             Sin asignar
                                                         </span>
                                                     )}
                                                 </td>
-                                                <td className="py-4 px-4 text-slate-300 group-hover/fila:text-blue-600 transition-colors">
-                                                    <IconChevronR className="w-4 h-4 transition-transform duration-200 group-hover/fila:translate-x-0.5" />
+                                                <td className="py-4 px-4 pr-6">
+                                                    <span className="grid h-8 w-8 place-items-center rounded-full border border-slate-200 bg-white text-slate-400 transition group-hover/fila:border-blue-600 group-hover/fila:bg-blue-600 group-hover/fila:text-white">
+                                                        <IconChevronR className="w-4 h-4" />
+                                                    </span>
                                                 </td>
                                             </tr>
                                         );
@@ -1026,6 +1424,107 @@ export default function Empresas() {
                             </tbody>
                         </table>
                     </div>
+
+                    ) : (
+                        <div className="bg-slate-50/40 p-5">
+                            {cargando ? (
+                                <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                                    {[...Array(3)].map((_, i) => (
+                                        <div key={i} className="animate-pulse space-y-4 rounded-2xl border border-slate-200 bg-white p-5">
+                                            <div className="flex items-center gap-3"><div className="h-12 w-12 rounded-2xl bg-slate-200" /><div className="space-y-2"><div className="h-3.5 w-36 rounded bg-slate-200" /><div className="h-2.5 w-20 rounded bg-slate-100" /></div></div>
+                                            <div className="h-3 w-full rounded bg-slate-100" /><div className="h-3 w-2/3 rounded bg-slate-100" />
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : pagina_.length > 0 ? (
+                                <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                                    {pagina_.map((emp, i) => {
+                                        const est = emp.estudiantes || [];
+                                        const rep = contactoPrincipal(emp);
+                                        const zona = [emp.distrito, emp.provincia].filter(Boolean).join(', ');
+                                        const detalleContacto = rep?.telefono || rep?.correo || emp.telefono || emp.correo_electronico || 'Sin contacto';
+                                        return (
+                                            <article
+                                                key={emp.id_empresa}
+                                                onClick={() => abrirFicha(emp.id_empresa)}
+                                                onKeyDown={(e) => { if (e.key === 'Enter') abrirFicha(emp.id_empresa); }}
+                                                tabIndex={0}
+                                                className={`em-fade-up group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-white p-5 shadow-sm outline-none transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md focus-visible:ring-4 focus-visible:ring-blue-500/20 ${selId === emp.id_empresa ? 'border-blue-400 ring-2 ring-blue-500/20' : 'border-slate-200'}`}
+                                                style={{ animationDelay: `${i * 50}ms` }}
+                                            >
+                                                <div className="flex items-start gap-3.5">
+                                                    <LogoEmpresa emp={emp} className="h-12 w-12 rounded-2xl" />
+                                                    <div className="min-w-0 flex-1 space-y-1.5">
+                                                        <p title={emp.razon_social} className="line-clamp-2 text-[15px] font-bold leading-snug text-slate-900">{emp.razon_social}</p>
+                                                        <span className="inline-block rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-500">RUC {emp.ruc}</span>
+                                                    </div>
+                                                </div>
+
+                                                {(emp.estado || emp.condicion) && (
+                                                    <div className="mt-3 flex flex-wrap gap-1.5">
+                                                        <ChipEstado valor={emp.estado} bueno="ACTIVO" colorBueno="bg-emerald-50 text-emerald-700" />
+                                                        <ChipEstado valor={emp.condicion} bueno="HABIDO" colorBueno="bg-slate-50 text-blue-700" />
+                                                    </div>
+                                                )}
+
+                                                <div className="mt-4 space-y-2.5 text-xs">
+                                                    <p className="flex items-center gap-2.5">
+                                                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-50 text-blue-600"><IconUser /></span>
+                                                        <span className="min-w-0">
+                                                            <span className={`block truncate text-[13px] ${rep?.nombre ? 'font-semibold text-slate-800' : 'italic text-slate-400'}`}>{rep?.nombre || 'Sin representante'}</span>
+                                                            <span className="block truncate text-slate-400">{detalleContacto}</span>
+                                                        </span>
+                                                    </p>
+                                                    <p className="flex items-center gap-2.5">
+                                                        <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-50 text-blue-600"><IconPin /></span>
+                                                        <span className="min-w-0">
+                                                            <span className="block truncate text-[13px] font-semibold text-slate-700">{zona ? capitalizar(zona) : 'Sin ubicación'}</span>
+                                                            {emp.departamento && <span className="block truncate text-slate-400">{capitalizar(emp.departamento)}</span>}
+                                                        </span>
+                                                    </p>
+                                                </div>
+
+                                                <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                                                    {est.length > 0 ? (
+                                                        <div className="flex items-center gap-2.5" title={est.map((e) => `${e.nombres || e.nombre || ''} ${e.apellidos || ''}`.trim()).join(', ')}>
+                                                            <div className="flex -space-x-2.5">
+                                                                {est.slice(0, 3).map((e, idx) => (
+                                                                    <FotoPersona key={idx} persona={e} className="h-8 w-8 ring-2 ring-white" />
+                                                                ))}
+                                                                {est.length > 3 && <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50 text-[10px] font-bold text-blue-700 ring-2 ring-white">+{est.length - 3}</span>}
+                                                            </div>
+                                                            <span className="text-xs text-slate-500"><strong className="text-sm font-extrabold text-slate-900">{est.length}</strong> {est.length === 1 ? 'practicante' : 'practicantes'}</span>
+                                                        </div>
+                                                    ) : (
+                                                        <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
+                                                            <span className="em-alerta h-1.5 w-1.5 rounded-full bg-blue-500" />
+                                                            Sin asignar
+                                                        </span>
+                                                    )}
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => { e.stopPropagation(); verEnMapa(emp.id_empresa); }}
+                                                        className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-blue-700 transition hover:border-blue-600 hover:bg-blue-600 hover:text-white"
+                                                    >
+                                                        <IconPin className="h-3 w-3" /> Ver mapa
+                                                    </button>
+                                                </div>
+                                            </article>
+                                        );
+                                    })}
+                                </div>
+                            ) : (
+                                <div className="em-fade-up flex flex-col items-center space-y-1 py-12 text-center">
+                                    <div className="mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-slate-50 text-blue-500"><IconBuilding className="h-6 w-6" /></div>
+                                    <p className="text-sm font-semibold text-slate-700">No hay empresas para mostrar</p>
+                                    <p className="text-xs text-slate-400">No hay empresas registradas todavía o los filtros no coinciden.</p>
+                                    {filtrosActivos > 0 && (
+                                        <button onClick={limpiarFiltros} className="mt-3 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700">Limpiar filtros</button>
+                                    )}
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     <div className="px-6 py-4 border-t border-slate-200 bg-slate-50 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
                         <span>
@@ -1083,7 +1582,7 @@ export default function Empresas() {
                                         </span>
                                         <span className="font-bold text-slate-800 tabular-nums">{t.n}</span>
                                     </div>
-                                    <BarraTop pct={(t.n / maxTop) * 100} color={['bg-blue-600', 'bg-violet-500', 'bg-sky-500', 'bg-emerald-500'][i]} />
+                                    <BarraTop pct={(t.n / maxTop) * 100} color={['bg-blue-600', 'bg-blue-400', 'bg-emerald-500', 'bg-blue-400'][i]} />
                                 </div>
                             ))}
                             {series.top.length === 0 && (
@@ -1109,12 +1608,12 @@ export default function Empresas() {
                                             onClick={() => abrirFicha(emp.id_empresa)}
                                             className="group w-full flex items-center gap-3 p-2 rounded-xl hover:bg-slate-50 transition-colors text-left"
                                         >
-                                            <span className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center text-[11px] font-bold ${colorAvatar(emp.id_empresa)}`}>{inicialesEmpresa(emp.razon_social)}</span>
+                                            <LogoEmpresa emp={emp} className="h-8 w-8 rounded-lg" />
                                             <span className="flex-1 min-w-0">
                                                 <span className="block text-xs font-semibold text-slate-800 truncate">{emp.razon_social}</span>
                                                 <span className="block text-[10px] text-slate-400 font-mono">RUC {emp.ruc}</span>
                                             </span>
-                                            <span className="text-slate-300 group-hover:text-blue-600 transition-colors"><IconChevronR className="w-4 h-4" /></span>
+                                            <span className="text-slate-300 group-hover:text-slate-900 transition-colors"><IconChevronR className="w-4 h-4" /></span>
                                         </button>
                                     </li>
                                 ))}
@@ -1130,7 +1629,7 @@ export default function Empresas() {
                     titulo="Ficha de empresa"
                     cabecera={
                         <div className="flex items-center gap-4 min-w-0">
-                            <div className={`w-14 h-14 shrink-0 rounded-2xl flex items-center justify-center text-base font-bold ${colorAvatar(selEmp.id_empresa)}`}>{inicialesEmpresa(selEmp.razon_social)}</div>
+                            <LogoEmpresa emp={selEmp} className="h-14 w-14 rounded-2xl" />
                             <div className="min-w-0 space-y-1.5">
                                 <h2 className="text-lg font-bold text-slate-900 leading-tight">{selEmp.razon_social}</h2>
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -1142,7 +1641,7 @@ export default function Empresas() {
                                         RUC {selEmp.ruc} {copiado ? <span className="text-emerald-600 font-sans">¡Copiado!</span> : <IconCopy />}
                                     </button>
                                     <ChipEstado valor={selEmp.estado} bueno="ACTIVO" colorBueno="bg-emerald-50 text-emerald-700" />
-                                    <ChipEstado valor={selEmp.condicion} bueno="HABIDO" colorBueno="bg-sky-50 text-sky-700" />
+                                    <ChipEstado valor={selEmp.condicion} bueno="HABIDO" colorBueno="bg-slate-50 text-blue-700" />
                                 </div>
                             </div>
                         </div>
@@ -1318,15 +1817,15 @@ export default function Empresas() {
                         <section className="space-y-3 border-t border-slate-100 pt-6">
                             <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Practicantes asignados</h3>
                             {nEst(selEmp) === 0 ? (
-                                <p className="flex items-center gap-2 text-xs text-amber-700 bg-amber-50 rounded-xl px-4 py-3 font-medium">
-                                    <span className="em-alerta w-1.5 h-1.5 rounded-full bg-amber-500" /> Esta empresa aún no tiene estudiantes asignados.
+                                <p className="flex items-center gap-2 text-xs text-blue-700 bg-blue-50 rounded-xl px-4 py-3 font-medium">
+                                    <span className="em-alerta w-1.5 h-1.5 rounded-full bg-blue-500" /> Esta empresa aún no tiene estudiantes asignados.
                                 </p>
                             ) : (
                                 <ul className="divide-y divide-slate-100">
                                     {selEmp.estudiantes.map((e, idx) => (
                                         <li key={idx} className="em-row-in flex items-center justify-between gap-3 py-2.5" style={{ animationDelay: `${idx * 50}ms` }}>
                                             <div className="flex items-center gap-3 min-w-0">
-                                                <span className="w-8 h-8 shrink-0 rounded-full bg-blue-600 text-white text-[11px] flex items-center justify-center font-bold">{inicialesPersona(e)}</span>
+                                                <FotoPersona persona={e} className="h-8 w-8" />
                                                 <div className="min-w-0">
                                                     <p className="text-sm font-medium text-slate-800 truncate">{`${e.nombres || e.nombre || ''} ${e.apellidos || ''}`.trim()}</p>
                                                     {(e.nombre_modulo || e.docente_responsable) && (
@@ -1365,7 +1864,7 @@ export default function Empresas() {
                     }
                 >
                     <form id="form-empresa" onSubmit={handleSubmit} className="space-y-9">
-                        <Seccion n="1" titulo="Consulta SUNAT" detalle="Ingresa los 11 dígitos del RUC y pulsa Buscar." hecha={paso1}>
+                        <Seccion n="1" titulo="Consulta SUNAT" detalle="Ingresa los 11 dígitos del RUC para iniciar la búsqueda automática, o pulsa Buscar." hecha={paso1}>
                             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 space-y-3">
                                 <Campo
                                     label="RUC" requerido
@@ -1375,10 +1874,12 @@ export default function Empresas() {
                                         <input
                                             type="text"
                                             maxLength="11"
+                                            inputMode="numeric"
                                             value={formData.ruc}
-                                            onChange={cambiarCampo('ruc')}
+                                            onChange={cambiarRuc}
                                             placeholder="Ej. 20100047218"
                                             className={`${claseInput} font-mono tracking-widest`}
+                                            disabled={buscandoRuc}
                                             required
                                         />
                                         <button
@@ -1407,7 +1908,7 @@ export default function Empresas() {
                                     <div className="em-pop flex flex-wrap items-center gap-2 rounded-xl bg-white border border-slate-200 px-3.5 py-2.5 text-xs">
                                         <span className="inline-flex items-center gap-1.5 font-bold text-blue-600"><IconShieldCheck /> Verificado en SUNAT</span>
                                         <ChipEstado valor={formData.estado} bueno="ACTIVO" colorBueno="bg-emerald-50 text-emerald-700" />
-                                        <ChipEstado valor={formData.condicion} bueno="HABIDO" colorBueno="bg-sky-50 text-sky-700" />
+                                        <ChipEstado valor={formData.condicion} bueno="HABIDO" colorBueno="bg-slate-50 text-blue-700" />
                                     </div>
                                 )}
                             </div>
@@ -1432,7 +1933,7 @@ export default function Empresas() {
                                             value={formData.estado}
                                             onChange={cambiarCampo('estado')}
                                             placeholder="Ej. ACTIVO"
-                                            className={`${claseInput} ${formData.estado === 'ACTIVO' ? 'text-emerald-700 font-semibold' : formData.estado ? 'text-rose-700 font-semibold' : ''}`}
+                                            className={`${claseInput} ${formData.estado ? 'text-slate-900 font-semibold' : ''}`}
                                         />
                                     </Campo>
                                     <Campo label="Condición">
@@ -1441,7 +1942,7 @@ export default function Empresas() {
                                             value={formData.condicion}
                                             onChange={cambiarCampo('condicion')}
                                             placeholder="Ej. HABIDO"
-                                            className={`${claseInput} ${formData.condicion === 'HABIDO' ? 'text-sky-700 font-semibold' : formData.condicion ? 'text-rose-700 font-semibold' : ''}`}
+                                            className={`${claseInput} ${formData.condicion ? 'text-slate-900 font-semibold' : ''}`}
                                         />
                                     </Campo>
                                     <Campo label="Tipo">

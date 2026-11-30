@@ -51,7 +51,7 @@ const fuerza = (p) => {
     return p.length === 0 ? 0 : Math.max(1, n);
 };
 const etiquetaFuerza = ['Sin definir', 'Débil', 'Aceptable', 'Buena', 'Fuerte'];
-const colorFuerza = ['', 'bg-rose-500', 'bg-amber-500', 'bg-blue-500', 'bg-emerald-500'];
+const colorFuerza = ['', 'bg-rose-500', 'bg-sky-500', 'bg-blue-500', 'bg-emerald-500'];
 
 const hash = (str) => {
     let h = 2166136261;
@@ -270,7 +270,6 @@ export default function AgregarUsuario({ onVolver }) {
     const [foto, setFoto] = useState(null);
     const [fotoUrl, setFotoUrl] = useState('');
     const inputFoto = useRef(null);
-    const tokenSesion = localStorage.getItem('token');
 
     useEffect(() => () => { if (fotoUrl) URL.revokeObjectURL(fotoUrl); }, [fotoUrl]);
 
@@ -287,7 +286,9 @@ export default function AgregarUsuario({ onVolver }) {
         const archivo = e.target.files?.[0];
         e.target.value = '';
         if (!archivo) return;
-        if (!archivo.type.startsWith('image/')) return mostrarAlerta('Selecciona un archivo de imagen.', 'error');
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(archivo.type)) {
+            return mostrarAlerta('Selecciona una imagen JPG, PNG o WebP.', 'error');
+        }
         if (archivo.size > 2 * 1024 * 1024) return mostrarAlerta('La foto no debe superar los 2 MB.', 'error');
         setFoto(archivo);
         setFotoUrl(URL.createObjectURL(archivo));
@@ -314,13 +315,20 @@ export default function AgregarUsuario({ onVolver }) {
                 cuerpo.append('foto', foto);
             }
             await api.post('/usuarios', cuerpo, {
-                headers: { Accept: 'application/json' }
+                headers: {
+                    Accept: 'application/json',
+                    ...(foto ? { 'Content-Type': 'multipart/form-data' } : {}),
+                }
             });
             setRegistrado(true);
             mostrarAlerta('El usuario se registró correctamente.', 'success');
             setTimeout(() => onVolver(), 1800);
         } catch (error) {
-            mostrarAlerta(error.response?.data?.message || 'No se pudo registrar el usuario.', 'error');
+            const erroresValidacion = Object.values(error.response?.data?.errors || {}).flat().join(' ');
+            mostrarAlerta(
+                error.response?.data?.message || erroresValidacion || 'No se pudo registrar el usuario.',
+                'error'
+            );
         } finally {
             setCargando(false);
         }
@@ -406,7 +414,7 @@ export default function AgregarUsuario({ onVolver }) {
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 {/* ================= FORMULARIO ================= */}
                 <form id="form-usuario" onSubmit={handleSubmit} className="lg:col-span-8 min-w-0 space-y-5">
-                    <input ref={inputFoto} type="file" accept="image/*" onChange={elegirFoto} className="hidden" />
+                    <input ref={inputFoto} type="file" accept="image/jpeg,image/png,image/webp" onChange={elegirFoto} className="hidden" />
 
                     <Tarjeta retardo={80} titulo="Datos personales" sub="Identificación de la persona dentro de la institución.">
                         <div className="flex items-center gap-4 pb-5 mb-5 border-b border-slate-100">

@@ -91,7 +91,7 @@ export default function DocumentosAlumnos({
                   documento.estado === "Aprobado"
                     ? "bg-emerald-50 text-emerald-700"
                     : documento.estado === "Observado"
-                    ? "bg-amber-50 text-amber-700"
+                    ? "bg-blue-50 text-blue-700"
                     : "bg-slate-100 text-slate-600"
                 }`}
               >

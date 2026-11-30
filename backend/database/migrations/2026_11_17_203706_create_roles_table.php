@@ -7,11 +7,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('roles', function (Blueprint $table) {
-            $table->id('id_rol');
-            $table->string('nombre_rol'); // 'Administrador' o 'Docente'
-            $table->timestamps();
-        });
+        if (! Schema::hasTable('roles')) {
+            Schema::create('roles', function (Blueprint $table) {
+                $table->id('id_rol');
+                $table->string('nombre_rol');
+                $table->timestamps();
+            });
+        } elseif (! Schema::hasColumn('roles', 'updated_at')) {
+            Schema::table('roles', function (Blueprint $table) {
+                $table->timestamp('updated_at')->nullable();
+            });
+        }
     }
 
     public function down(): void

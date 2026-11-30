@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import axios from 'axios';
 import api, { invalidateApiCache } from '../../api/axios.js';
 import {
   Search, Bell, Maximize, Minimize, Settings, ChevronRight, User, LogOut, Sun, Moon,
-  Check, Shield, GraduationCap, X, Sparkles, Hash, Mail, Lock, Palette, Camera, Eye, EyeOff,
+  Check, Shield, GraduationCap, X, Lock, Palette, Camera, Eye, EyeOff,
   Loader2, AlertCircle, Monitor, Copy, Award, ClipboardCheck, LogIn, Info, KeyRound, Trash2,
   SlidersHorizontal, ChevronDown, FolderOpen, Clock, BookOpen, ListFilter, Menu as MenuIcon,
 } from 'lucide-react';
@@ -16,11 +16,11 @@ import {
 } from '../../utils/moduloSistema.js';
 import { resolverUrlFotoUsuario as resolverFotoUsuario } from '../../utils/fotoUsuario.js';
 
-const API_URL = 'http://localhost:8000/api';
+const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
 
 // Ajusta estas rutas a tu API de Laravel
 const ENDPOINT_PERFIL = `${API_URL}/perfil`; // PUT { nombres, apellidos, correo, telefono, foto_perfil }
-const ENDPOINT_CLAVE = `${API_URL}/cambiar-password`; // POST { password_actual, password, password_confirmation }
+const ENDPOINT_CLAVE = `${API_URL}/perfil/password`; // POST { password_actual, password_nueva, password_nueva_confirmation }
 
 const ICONO_CATEGORIA = {
   asignaciones: GraduationCap,
@@ -35,7 +35,7 @@ const PREFS_DEFECTO = {
   login: true,
   clave: true,
   constancias: true,
-  revisiones: false,
+  revisiones: true,
   sistema: false,
   asignaciones: true,
 };
@@ -360,7 +360,7 @@ const OPCIONES_TEMA = [
   { id: 'sistema', t: 'Sistema', d: 'Igual que tu equipo' },
 ];
 
-function Configuracion({ d, t, usuario, rolEtiqueta, modoTema, onTema, onGuardado, onCerrar, onCerrarSesion, avisar }) {
+function Configuracion({ d, t, usuario, modoTema, onTema, onGuardado, onCerrar, onCerrarSesion, avisar }) {
   const [seccion, setSeccion] = useState('perfil');
   const idx = SECCIONES.findIndex((s) => s.id === seccion);
 
@@ -579,7 +579,7 @@ function Configuracion({ d, t, usuario, rolEtiqueta, modoTema, onTema, onGuardad
   const [cambiandoClave, setCambiandoClave] = useState(false);
   const { reglas, puntos } = fuerzaClave(clave.nueva);
   const etiquetaFuerza = ['Muy débil', 'Débil', 'Aceptable', 'Buena', 'Excelente'][puntos];
-  const colorFuerza = ['bg-slate-400', 'bg-rose-500', 'bg-amber-500', 'bg-sky-500', 'bg-emerald-500'][puntos];
+  const colorFuerza = ['bg-slate-400', 'bg-rose-500', 'bg-blue-500', 'bg-sky-500', 'bg-emerald-500'][puntos];
   const coinciden = clave.nueva && clave.nueva === clave.repetir;
   const puedeCambiar = clave.actual && puntos >= 3 && coinciden && !cambiandoClave;
 
@@ -590,7 +590,7 @@ function Configuracion({ d, t, usuario, rolEtiqueta, modoTema, onTema, onGuardad
     try {
       await axios.post(
         ENDPOINT_CLAVE,
-        { password_actual: clave.actual, password: clave.nueva, password_confirmation: clave.repetir },
+        { password_actual: clave.actual, password_nueva: clave.nueva, password_nueva_confirmation: clave.repetir },
         { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } },
       );
       setClave({ actual: '', nueva: '', repetir: '' });
@@ -1005,8 +1005,8 @@ function Configuracion({ d, t, usuario, rolEtiqueta, modoTema, onTema, onGuardad
           <div className={`grid transition-[grid-template-rows] duration-300 ease-out ${sucio ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
             <div className="overflow-hidden">
               <div className={`flex flex-wrap items-center justify-between gap-3 border-t px-6 py-3.5 ${t.borde} ${t.superficie}`}>
-                <p className={`flex items-center gap-2 text-[12px] font-semibold ${descartar ? 'text-amber-500' : ''}`}>
-                  <span className="relative grid h-2 w-2 place-items-center"><i className="nv-ping absolute h-2 w-2 rounded-full bg-amber-400" /><i className="h-2 w-2 rounded-full bg-amber-400" /></span>
+                <p className={`flex items-center gap-2 text-[12px] font-semibold ${descartar ? 'text-blue-500' : ''}`}>
+                  <span className="relative grid h-2 w-2 place-items-center"><i className="nv-ping absolute h-2 w-2 rounded-full bg-blue-400" /><i className="h-2 w-2 rounded-full bg-blue-400" /></span>
                   {descartar ? 'Pulsa Esc otra vez para descartar los cambios' : 'Tienes cambios sin guardar'}
                 </p>
                 <div className="flex items-center gap-2">
@@ -1062,7 +1062,6 @@ function Navbar({
 
   const usuarioMostrado = { ...usuarioActual, ...cambiosLocales };
   const nombreUsuario = obtenerNombreUsuario(usuarioMostrado);
-  const rolEtiqueta = obtenerRolEtiqueta(usuarioMostrado);
   const avatarUrl = !errorAvatar ? resolverUrlFotoUsuario(usuarioMostrado) : imagenPerfil;
 
   const [abierto, setAbierto] = useState(null);
@@ -1167,6 +1166,22 @@ function Navbar({
   useEffect(() => {
     void cargarNotificaciones();
   }, [cargarNotificaciones]);
+
+  useEffect(() => {
+    if (!idUsuarioNotifs) return undefined;
+
+    const refrescarNotificaciones = () => {
+      if (document.visibilityState !== 'visible') return;
+      invalidateApiCache('/notificaciones');
+      void cargarNotificaciones();
+    };
+    const intervalo = window.setInterval(refrescarNotificaciones, 30000);
+    window.addEventListener('focus', refrescarNotificaciones);
+    return () => {
+      window.clearInterval(intervalo);
+      window.removeEventListener('focus', refrescarNotificaciones);
+    };
+  }, [idUsuarioNotifs, cargarNotificaciones]);
 
   useEffect(() => {
     const abrirNotificaciones = () => {
@@ -1305,12 +1320,6 @@ function Navbar({
   useEffect(() => {
     listaRef.current?.querySelector('[data-activo="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [activo]);
-
-  const aplicarRecomendacion = (prefijo) => {
-    setQuery(`${prefijo.trim()}: `);
-    setAbierto('buscar');
-    buscador.current?.focus();
-  };
 
   const seleccionarPersona = (persona) => {
     guardarReciente(persona);
@@ -1456,8 +1465,6 @@ function Navbar({
   const panel = `nv-pop absolute top-full z-50 mt-2 overflow-hidden rounded-xl border shadow-xl ${t.panel}`;
   const fila = `flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left text-xs outline-none transition-colors ${t.hover} focus-visible:bg-blue-600/10`;
   const botonIcono = `group relative grid h-9 w-9 cursor-pointer place-items-center rounded-xl border transition duration-150 active:scale-95 sm:h-10 sm:w-10 ${t.borde} ${t.icono} ${foco}`;
-
-  const mostrandoAtributos = query.trim().length < 2;
 
   return (
     <>
@@ -1711,7 +1718,6 @@ function Navbar({
           d={d}
           t={t}
           usuario={usuarioMostrado}
-          rolEtiqueta={rolEtiqueta}
           modoTema={modoTema}
           onTema={cambiarTema}
           onGuardado={alGuardarConfig}
@@ -1791,7 +1797,7 @@ function Navbar({
       {/* Aviso */}
       {toast && (
         <div key={toast.id} role="status" className={`nv-font nv-toast fixed bottom-5 right-5 z-[90] flex max-w-sm items-center gap-3 rounded-xl border px-4 py-3 text-xs font-semibold shadow-xl ${t.panel}`}>
-          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white ${toast.tipo === 'ok' ? 'bg-emerald-500' : toast.tipo === 'aviso' ? 'bg-amber-500' : 'bg-rose-500'}`}>
+          <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white ${toast.tipo === 'ok' ? 'bg-emerald-500' : toast.tipo === 'aviso' ? 'bg-blue-500' : 'bg-rose-500'}`}>
             {toast.tipo === 'ok' ? <Check className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
           </span>
           <span className="flex-1">{toast.texto}</span>

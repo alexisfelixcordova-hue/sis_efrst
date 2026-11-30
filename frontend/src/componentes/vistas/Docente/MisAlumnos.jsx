@@ -131,14 +131,14 @@ const ESTADOS = {
   "En progreso": "#10b981",
   Completado: "#2563eb",
   Observado: "#ef4444",
-  "Revisión pendiente": "#f59e0b",
+  "Revisión pendiente": "#3b82f6",
 };
 const colorEstado = (e) => ESTADOS[e] ?? "#64748b";
 const PALETA_MODULOS = [
   "#2563eb",
   "#7c3aed",
   "#0891b2",
-  "#f59e0b",
+  "#3b82f6",
   "#10b981",
   "#ef4444",
 ];

@@ -21,15 +21,20 @@ import {
   ArrowRightLeft,
   Building2,
   CalendarDays,
-  BookOpen,
   Calendar,
   Save,
   CheckCircle2,
   Briefcase,
-  FileCheck2,
   X,
+  ChevronDown,
+  GripVertical,
+  Undo2,
+  LayoutGrid,
+  Table as TableIcon,
+  PanelRightOpen,
 } from "lucide-react";
 import api, { getCachedData, invalidateApiCache } from "../../../../api/axios";
+import { resolverUrlFotoUsuario } from "../../../../utils/fotoUsuario.js";
 import AvatarEstudiante from "../../../AvatarEstudiante.jsx";
 
 // ============================================================================
@@ -174,6 +179,29 @@ const iniciales = (texto = "") =>
     .map((p) => p[0])
     .join("")
     .toUpperCase() || "?";
+
+const AvatarDocenteAsignacion = ({ docente, nombre, activa, className }) => {
+  const foto = resolverUrlFotoUsuario(docente);
+  return (
+    <span
+      className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-xs font-bold ${
+        activa ? "bg-blue-600 text-white" : className
+      }`}
+    >
+      <span>{iniciales(nombre)}</span>
+      {foto && (
+        <img
+          src={foto}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={(event) => event.currentTarget.remove()}
+          className="absolute inset-0 h-full w-full object-cover"
+        />
+      )}
+    </span>
+  );
+};
 
 const hoyISO = () => {
   const d = new Date();
@@ -385,7 +413,6 @@ export default function AsignarEstudiantes({
   darkMode = false,
   onGuardadoExitoso,
 }) {
-  // Valores iniciales combinando props y caché de la API
   const inicialDocentes = useMemo(() => {
     const desdeCache = extraerLista(getCachedData("/docentes"));
     if (Array.isArray(docentesProp) && docentesProp.length > 0) {
@@ -453,7 +480,7 @@ export default function AsignarEstudiantes({
 
   const [empresaBaseId, setEmpresaBaseId] = useState("");
 
-  // Filtros y paginación de listas
+  // Filtros, vista (tarjetas/tabla) y paginación de listas
   const [busquedaDisp, setBusquedaDisp] = useState("");
   const [busquedaAsig, setBusquedaAsig] = useState("");
   const busquedaDispDif = useDeferredValue(busquedaDisp);
@@ -461,9 +488,13 @@ export default function AsignarEstudiantes({
   const [limiteDisp, setLimiteDisp] = useState(PAGINA_DISP);
   const [programaEstudio, setProgramaEstudio] = useState("Todos");
   const [vista, setVista] = useState("asignados");
+  const [modoPresentacion, setModoPresentacion] = useState("tarjetas");
   const [filtroPracticas, setFiltroPracticas] = useState("todos");
 
-  // Estado de asignación actual vs snapshot inicial (para detectar cambios)
+  // Estado de barra lateral deslizable al asignar estudiantes
+  const [drawerAbierto, setDrawerAbierto] = useState(false);
+
+  // Estado de asignación actual vs snapshot inicial
   const [seleccionados, setSeleccionados] = useState([]);
   const [idsIniciales, setIdsIniciales] = useState([]);
   const [objetosAsignados, setObjetosAsignados] = useState([]);
@@ -484,7 +515,6 @@ export default function AsignarEstudiantes({
   const [error, setError] = useState("");
   const [mensajeExito, setMensajeExito] = useState("");
 
-  // Referencias para sincronización sin re-disparar efectos innecesarios
   const seleccionManualDocenteRef = useRef(false);
   const inicializoDocentePropRef = useRef(false);
   const listaEstRef = useRef(listaEstudiantes);
@@ -502,7 +532,6 @@ export default function AsignarEstudiantes({
     ];
   }, [anioDefecto]);
 
-  // Sincronización con props actualizadas desde el componente padre
   useEffect(() => {
     if (Array.isArray(docentesProp) && docentesProp.length > 0) {
       setDocentes((prev) =>
@@ -534,7 +563,6 @@ export default function AsignarEstudiantes({
     }
   }, [empresasProp]);
 
-  // Actualización de empresas cuando se registra o edita una empresa fuera de este panel
   useEffect(() => {
     const refrescarEmpresasDesdeEvento = (ev) => {
       const empNueva = ev?.detail?.empresa || ev?.detail;
@@ -573,7 +601,6 @@ export default function AsignarEstudiantes({
       );
   }, []);
 
-  // Carga inicial de catálogos desde el backend
   useEffect(() => {
     let activo = true;
     const headers = cabeceraAuth();
@@ -651,7 +678,6 @@ export default function AsignarEstudiantes({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Selección inicial del docente asesor
   useEffect(() => {
     if (seleccionManualDocenteRef.current) return;
 
@@ -873,7 +899,6 @@ export default function AsignarEstudiantes({
     };
   };
 
-  // Carga de estudiantes asignados según docente, módulo y año
   useEffect(() => {
     if (!docenteSeleccionadoId && !moduloId) {
       aplicarSnapshotAsignacion({
@@ -938,7 +963,6 @@ export default function AsignarEstudiantes({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [listaEstudiantes]);
 
-  // Listas derivadas y filtros
   const docentesFiltrados = useMemo(() => {
     const q = busquedaDocente.trim().toLowerCase();
     if (!q) return docentes;
@@ -995,7 +1019,11 @@ export default function AsignarEstudiantes({
 
   const estudiantesElegibles = useMemo(
     () =>
-      listaEstudiantes.filter((est) => !setSel.has(k(obtenerIdEstudiante(est)))),
+      listaEstudiantes.filter(
+        (est) =>
+          !setSel.has(k(obtenerIdEstudiante(est))) &&
+          est?.practica_activa !== true
+      ),
     [listaEstudiantes, setSel]
   );
 
@@ -1053,13 +1081,6 @@ export default function AsignarEstudiantes({
       ),
     [asignados, idsAsignadosConEmpresa]
   );
-
-  const asignadosVisibles =
-    filtroPracticas === "con-empresa"
-      ? asignadosConEmpresa
-      : filtroPracticas === "sin-empresa"
-      ? asignadosSinEmpresa
-      : asignados;
 
   const agregados = seleccionados.filter((id) => !setIni.has(k(id))).length;
   const quitados = idsIniciales.filter((id) => !setSel.has(k(id))).length;
@@ -1180,6 +1201,7 @@ export default function AsignarEstudiantes({
     setSeleccionados(nextIds);
     setFechasInicio(nextFechas);
     setEmpresasPorEstudiante(nextEmpresas);
+    setDrawerAbierto(true);
     notificarTiempoReal(nextIds, nextEmpresas, nextFechas, false);
   };
 
@@ -1317,6 +1339,7 @@ export default function AsignarEstudiantes({
     setFechasInicio(nextFechas);
     setEmpresasPorEstudiante(nextEmpresas);
     setRepresentantesPorEstudiante(nextRepresentantes);
+    setDrawerAbierto(true);
     notificarTiempoReal(nextIds, nextEmpresas, nextFechas, false, nextRepresentantes);
   };
 
@@ -1443,6 +1466,7 @@ export default function AsignarEstudiantes({
       setFechasInicioIniciales({ ...fechasInicio });
       setEmpresasIniciales({ ...empresasPorEstudiante });
       setRepresentantesIniciales({ ...representantesPorEstudiante });
+      setDrawerAbierto(false);
       setMensajeExito(
         `Expediente, empresa, representante y asesor guardados para ${nombreMod} (${anio}) · Asesor: ${nombreDoc}.`
       );
@@ -1475,6 +1499,7 @@ export default function AsignarEstudiantes({
           "bg-[#1e293b] border-slate-700 text-slate-200 hover:bg-slate-800",
         avatar: "bg-blue-950 text-blue-300 border border-blue-800/50",
         divide: "divide-slate-700",
+        th: "bg-slate-800/90 text-slate-300",
       }
     : {
         card: "bg-white border-slate-200 text-slate-800",
@@ -1489,11 +1514,63 @@ export default function AsignarEstudiantes({
           "bg-white border-slate-200 text-slate-600 hover:bg-slate-50",
         avatar: "bg-blue-50 text-blue-700 ring-1 ring-inset ring-blue-600/10",
         divide: "divide-slate-200",
+        th: "bg-[#f8fafc] text-slate-500",
       };
+
+  const aRomano = (n) => ["", "I", "II", "III"][n] || String(n);
+
+  const [hdrMontado, setHdrMontado] = useState(false);
+  useEffect(() => {
+    const tm = setTimeout(() => setHdrMontado(true), 150);
+    return () => clearTimeout(tm);
+  }, []);
+
+  const idxModulo = Math.max(
+    0,
+    listaModulos.findIndex((m) => k(obtenerIdModulo(m)) === k(moduloId))
+  );
+
+  const [colapsados, setColapsados] = useState({});
+  const [docentesAbierto, setDocentesAbierto] = useState(true);
+  const alternarGrupo = (clave) =>
+    setColapsados((prev) => ({ ...prev, [clave]: !prev[clave] }));
+
+  const tieneEmpresa = (id) => {
+    const key = k(id);
+    const est = mapa.get(key) || {};
+    const valor = Object.prototype.hasOwnProperty.call(empresasPorEstudiante, key)
+      ? empresasPorEstudiante[key]
+      : est.id_empresa ?? est.empresa_id ?? est.pivot?.id_empresa ?? "";
+    return Boolean(valor);
+  };
+  const totalAsig = seleccionados.length;
+  const totalConEmpresa = seleccionados.filter(tieneEmpresa).length;
+  const totalSinEmpresa = totalAsig - totalConEmpresa;
+  const pctCobertura = totalAsig ? Math.round((totalConEmpresa / totalAsig) * 100) : 0;
+
+  const modulosDeDocente = (idDoc) =>
+    listaModulos
+      .filter((m) => docentePorModulo[k(obtenerIdModulo(m))] === k(idDoc))
+      .map((m) => detectarNumeroModulo(m, 1));
+
+  const descartarCambios = () => {
+    limpiarAvisos();
+    setSeleccionados(idsIniciales);
+    setFechasInicio(fechasInicioIniciales);
+    setEmpresasPorEstudiante(empresasIniciales);
+    setRepresentantesPorEstudiante(representantesIniciales);
+    notificarTiempoReal(
+      idsIniciales,
+      empresasIniciales,
+      fechasInicioIniciales,
+      false,
+      representantesIniciales
+    );
+  };
 
   const campoBusqueda = (valor, cambiar, placeholder) => (
     <div
-      className={`flex flex-1 items-center rounded-lg border px-3 py-2 transition ${t.campo}`}
+      className={`flex flex-1 items-center rounded-xl border px-3 py-2 transition ${t.campo}`}
     >
       <Search className={`mr-2 h-4 w-4 shrink-0 ${t.texto2}`} />
       <input
@@ -1516,177 +1593,11 @@ export default function AsignarEstudiantes({
     </div>
   );
 
-  const filaDisponible = (est) => {
-    const id = obtenerIdEstudiante(est);
-    const key = k(id);
-    const nombre = nombreDe(est) || "Estudiante";
-    const detalle = programaDe(est) || "Programa de estudios";
-    const estabaAsignado = setIni.has(key);
-
-    return (
-      <li
-        key={key}
-        className={`flex items-center gap-3 border-b px-4 py-3 transition-colors last:border-b-0 ${t.borde} ${t.hover}`}
-      >
-        <AvatarEstudiante
-          estudiante={est}
-          className="h-9 w-9 rounded-full text-xs font-bold"
-          fallbackClassName={t.avatar}
-        />
-
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="truncate text-sm font-semibold">{nombre}</p>
-            {estabaAsignado && (
-              <span className="shrink-0 rounded-full bg-rose-50 px-2 py-0.5 text-[10px] font-semibold text-rose-700 ring-1 ring-inset ring-rose-600/10">
-                Se quitará
-              </span>
-            )}
-          </div>
-          <p className={`truncate text-xs ${t.texto2}`}>
-            <span className="font-mono">{dniDe(est)}</span>
-            {detalle ? ` · ${detalle}` : ""}
-          </p>
-        </div>
-
-        <button
-          type="button"
-          disabled={guardando}
-          onClick={() => agregar(id)}
-          aria-label={`Agregar ${nombre}`}
-          title="Asignar al módulo, empresa y expediente"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-blue-200 bg-blue-50 text-blue-600 transition hover:bg-blue-600 hover:text-white disabled:opacity-40"
-        >
-          <Plus className="h-4 w-4" />
-        </button>
-      </li>
-    );
-  };
-
-  const filaAsignado = (est) => {
-    const id = obtenerIdEstudiante(est);
-    const key = k(id);
-    const nombre = nombreDe(est) || "Estudiante";
-    const detalle = programaDe(est) || "Programa de estudios";
-    const esNuevo = !setIni.has(key);
-    const fechaEst = fechasInicio[key] || fechaPorDefectoAnio;
-    const empEst = empresasPorEstudiante[key] ?? "";
-    const empContactoId = empEst || empresaBaseId;
-    const empresaContacto = empContactoId
-      ? mapaEmpresas.get(k(empContactoId))
-      : null;
-    const contactosEmpresa = empresaContacto?.representantes || [];
-    const representanteEst = representantesPorEstudiante[key] ?? "";
-
-    return (
-      <li
-        key={key}
-        className={`flex flex-col gap-2.5 border-b px-4 py-3 transition-colors last:border-b-0 2xl:flex-row 2xl:items-center 2xl:justify-between ${t.borde} ${t.hover}`}
-      >
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <AvatarEstudiante
-            estudiante={est}
-            className="h-9 w-9 rounded-full text-xs font-bold"
-            fallbackClassName={t.avatar}
-          />
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <p className="truncate text-sm font-semibold">{nombre}</p>
-              {esNuevo && (
-                <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/10">
-                  Nuevo
-                </span>
-              )}
-            </div>
-            <p className={`truncate text-xs ${t.texto2}`}>
-              <span className="font-mono">{dniDe(est)}</span>
-              {detalle ? ` · ${detalle}` : ""}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 2xl:shrink-0">
-          <label className="flex items-center gap-1">
-            <Building2 className="h-3.5 w-3.5 shrink-0 text-blue-600" />
-            <select
-              value={empEst}
-              disabled={guardando}
-              onChange={(e) => cambiarEmpresaEstudiante(id, e.target.value)}
-              aria-label={`Empresa de ${nombre}`}
-              className={`max-w-[160px] cursor-pointer truncate rounded-lg border px-2 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
-            >
-              <option value="">Empresa...</option>
-              {listaEmpresas.map((emp) => {
-                const idEmp = obtenerIdEmpresa(emp);
-                return (
-                  <option key={k(idEmp)} value={k(idEmp)}>
-                    {nombreEmpresaDe(emp) || `Empresa #${idEmp}`}
-                  </option>
-                );
-              })}
-            </select>
-          </label>
-
-          <label className="flex items-center gap-1">
-            <UserCheck className="h-3.5 w-3.5 shrink-0 text-violet-600" />
-            <select
-              value={representanteEst}
-              disabled={guardando || contactosEmpresa.length === 0}
-              onChange={(e) => cambiarRepresentanteEstudiante(id, e.target.value)}
-              aria-label={`Representante de empresa para ${nombre}`}
-              className={`max-w-[170px] cursor-pointer truncate rounded-lg border px-2 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
-            >
-              <option value="">
-                {contactosEmpresa.length ? "Contacto..." : "Sin contactos"}
-              </option>
-              {contactosEmpresa.map((contacto) => (
-                <option
-                  key={contacto.id_representante_empresa}
-                  value={k(contacto.id_representante_empresa)}
-                >
-                  {contacto.nombre}
-                  {contacto.cargo ? ` · ${contacto.cargo}` : ""}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <label className="flex items-center gap-1">
-            <CalendarDays className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
-            <span className={`text-[11px] font-medium ${t.texto2}`}>
-              Inicio:
-            </span>
-            <input
-              type="date"
-              value={fechaEst}
-              disabled={guardando}
-              onChange={(e) => cambiarFechaEstudiante(id, e.target.value)}
-              aria-label={`Fecha de inicio de ${nombre}`}
-              className={`rounded-lg border px-2 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
-            />
-          </label>
-
-          <button
-            type="button"
-            disabled={guardando}
-            onClick={() => quitar(id)}
-            aria-label={`Quitar ${nombre}`}
-            title="Quitar del módulo"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 text-rose-600 transition hover:bg-rose-600 hover:text-white disabled:opacity-40"
-          >
-            <Minus className="h-4 w-4" />
-          </button>
-        </div>
-      </li>
-    );
-  };
-
   const vacio = (Icono, titulo, texto) => (
     <div
-      className={`flex h-full min-h-[240px] flex-col items-center justify-center px-6 py-10 text-center ${t.texto2}`}
+      className={`flex min-h-[240px] flex-col items-center justify-center px-6 py-10 text-center ${t.texto2}`}
     >
-      <div className={`mb-3 rounded-xl p-3.5 text-blue-600 ${t.suave}`}>
+      <div className="mb-3 rounded-2xl bg-blue-500/10 p-3.5 text-blue-600">
         <Icono className="h-6 w-6" />
       </div>
       <p className="text-sm font-semibold text-current">{titulo}</p>
@@ -1694,556 +1605,1383 @@ export default function AsignarEstudiantes({
     </div>
   );
 
+  const etiquetaCampo = (Icono, color, texto) => (
+    <span
+      className={`mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold ${t.texto2}`}
+    >
+      <Icono className={`h-3.5 w-3.5 ${color}`} />
+      {texto}
+    </span>
+  );
+
+  const [arrastrando, setArrastrando] = useState(false);
+
+  const bonito = (s = "") =>
+    s
+      .toLocaleLowerCase("es")
+      .replace(/(^|\s)(\S)/g, (_, a, b) => a + b.toLocaleUpperCase("es"));
+
+  const aFecha = (iso) => new Date(`${iso}T00:00:00`);
+  const sumarDias = (n) => {
+    const d = aFecha(hoyISO());
+    d.setDate(d.getDate() + n);
+    return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 10);
+  };
+  const proximoLunes = () => sumarDias(((8 - aFecha(hoyISO()).getDay()) % 7) || 7);
+  const fmtFecha = (iso) => {
+    if (!iso) return "Sin fecha";
+    const d = aFecha(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    return d.toLocaleDateString("es-PE", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+    });
+  };
+  const relativoFecha = (iso) => {
+    if (!iso) return "Elige una fecha";
+    const dif = Math.round((aFecha(iso) - aFecha(hoyISO())) / 86400000);
+    if (Number.isNaN(dif)) return "";
+    if (dif === 0) return "Es hoy";
+    if (dif === 1) return "Mañana";
+    if (dif === -1) return "Ayer";
+    return dif > 0 ? `Dentro de ${dif} días` : `Hace ${-dif} días`;
+  };
+
+  const empresasFrecuentes = (() => {
+    const conteo = {};
+    seleccionados.forEach((id) => {
+      const e = empresasPorEstudiante[k(id)];
+      if (e) conteo[e] = (conteo[e] || 0) + 1;
+    });
+    if (empresaBaseId) conteo[k(empresaBaseId)] = (conteo[k(empresaBaseId)] || 0) + 1;
+    return Object.entries(conteo)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([idEmp]) => mapaEmpresas.get(idEmp))
+      .filter(Boolean);
+  })();
+
+  const nuevosIds = seleccionados.filter((id) => !setIni.has(k(id)));
+
+  // Tarjeta de estudiante asignado
+  const tarjetaAsignado = (est) => {
+    const id = obtenerIdEstudiante(est);
+    const key = k(id);
+    const nombre = bonito(nombreDe(est) || "Estudiante");
+    const esNuevo = !setIni.has(key);
+    const fechaEst = fechasInicio[key] || fechaPorDefectoAnio;
+    const empEst = empresasPorEstudiante[key] ?? "";
+    const empContactoId = empEst || empresaBaseId;
+    const empresaContacto = empContactoId
+      ? mapaEmpresas.get(k(empContactoId))
+      : null;
+    const empresaSel = empEst ? mapaEmpresas.get(k(empEst)) : null;
+    const contactosEmpresa = empresaContacto?.representantes || [];
+    const representanteEst = representantesPorEstudiante[key] ?? "";
+
+    const pasos = [
+      { txt: "Empresa", ok: Boolean(empEst) },
+      {
+        txt: "Contacto",
+        ok:
+          Boolean(representanteEst) ||
+          (Boolean(empEst) && contactosEmpresa.length === 0),
+      },
+      { txt: "Inicio", ok: Boolean(fechaEst) },
+    ];
+    const completo = pasos.every((p) => p.ok);
+    const atajosFecha = [
+      ["Hoy", hoyISO()],
+      ["Próx. lunes", proximoLunes()],
+      ["En 1 semana", sumarDias(7)],
+    ];
+
+    return (
+      <li
+        key={key}
+        className={`flex flex-col justify-between overflow-hidden rounded-2xl border border-l-4 transition hover:shadow-sm ${t.card} ${
+          completo
+            ? "border-l-emerald-500"
+            : empEst
+            ? "border-l-blue-600"
+            : "border-l-blue-500"
+        }`}
+      >
+        <div>
+          <div className="flex items-start justify-between gap-3 px-4 pt-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <AvatarEstudiante
+                estudiante={est}
+                className="h-10 w-10 shrink-0 rounded-full text-xs font-bold"
+                fallbackClassName={t.avatar}
+              />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <p className="truncate text-sm font-bold">{nombre}</p>
+                  {esNuevo && (
+                    <span className="shrink-0 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600">
+                      Nuevo
+                    </span>
+                  )}
+                </div>
+                <p className={`truncate text-xs ${t.texto2}`}>
+                  <span className="font-mono">{dniDe(est)}</span>
+                  {programaDe(est) ? ` · ${bonito(programaDe(est))}` : ""}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1.5">
+              <ol className="hidden items-center gap-1 sm:flex" aria-label="Progreso">
+                {pasos.map((p) => (
+                  <li
+                    key={p.txt}
+                    title={p.txt}
+                    className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                      p.ok
+                        ? "bg-emerald-500/10 text-emerald-600"
+                        : "bg-slate-500/10 text-slate-500"
+                    }`}
+                  >
+                    {p.ok ? (
+                      <CheckCircle2 className="h-3 w-3" />
+                    ) : (
+                      <span className="h-2 w-2 rounded-full border border-current" />
+                    )}
+                    <span>{p.txt}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <button
+                type="button"
+                disabled={guardando}
+                onClick={() => quitar(id)}
+                aria-label={`Quitar ${nombre}`}
+                title="Quitar del módulo"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-40"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          <div className={`mt-3.5 space-y-3 border-t px-4 pb-4 pt-3.5 ${t.borde}`}>
+            <div>
+              {etiquetaCampo(Building2, "text-blue-600", "1 · Empresa de prácticas")}
+              {empresaSel ? (
+                <div className="flex items-center gap-2.5 rounded-xl border border-blue-200 bg-blue-50/60 px-3 py-2 dark:border-blue-800/40 dark:bg-blue-950/30">
+                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-blue-600 text-xs font-bold text-white">
+                    {iniciales(nombreEmpresaDe(empresaSel))}
+                  </span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-xs font-bold">
+                      {nombreEmpresaDe(empresaSel)}
+                    </span>
+                    <span className={`block truncate text-[11px] ${t.texto2}`}>
+                      {ubicacionEmpresaDe(empresaSel) || "Sin ubicación registrada"}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    onClick={() => cambiarEmpresaEstudiante(id, "")}
+                    aria-label="Cambiar empresa"
+                    title="Cambiar empresa"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-500 hover:bg-blue-500/10 hover:text-blue-600"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <select
+                    value={empEst}
+                    disabled={guardando}
+                    onChange={(e) => cambiarEmpresaEstudiante(id, e.target.value)}
+                    aria-label={`Empresa de ${nombre}`}
+                    className={`w-full cursor-pointer truncate rounded-xl border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
+                  >
+                    <option value="">Seleccionar empresa...</option>
+                    {listaEmpresas.map((emp) => {
+                      const idEmp = obtenerIdEmpresa(emp);
+                      return (
+                        <option key={k(idEmp)} value={k(idEmp)}>
+                          {nombreEmpresaDe(emp) || `Empresa #${idEmp}`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {empresasFrecuentes.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {empresasFrecuentes.map((emp) => (
+                        <button
+                          key={k(obtenerIdEmpresa(emp))}
+                          type="button"
+                          disabled={guardando}
+                          onClick={() =>
+                            cambiarEmpresaEstudiante(id, k(obtenerIdEmpresa(emp)))
+                          }
+                          className="inline-flex max-w-[165px] items-center gap-1 rounded-full border border-blue-200 bg-blue-50/70 px-2.5 py-0.5 text-[11px] font-semibold text-blue-600 transition hover:bg-blue-600 hover:text-white dark:border-blue-800 dark:bg-blue-950/40"
+                        >
+                          <Building2 className="h-3 w-3 shrink-0" />
+                          <span className="truncate">{nombreEmpresaDe(emp)}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0">
+                {etiquetaCampo(UserCheck, "text-blue-600", "2 · Contacto")}
+                {contactosEmpresa.length === 0 ? (
+                  <p
+                    className={`flex min-h-[42px] items-center rounded-xl border px-3 py-2 text-[11px] ${t.borde} ${t.suave} ${t.texto2}`}
+                  >
+                    {empEst
+                      ? "Sin contactos registrados"
+                      : "Elige empresa primero"}
+                  </p>
+                ) : (
+                  <select
+                    value={representanteEst}
+                    disabled={guardando}
+                    onChange={(e) => cambiarRepresentanteEstudiante(id, e.target.value)}
+                    aria-label={`Representante de empresa para ${nombre}`}
+                    className={`w-full cursor-pointer truncate rounded-xl border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
+                  >
+                    <option value="">Elegir contacto...</option>
+                    {contactosEmpresa.map((contacto) => (
+                      <option
+                        key={contacto.id_representante_empresa}
+                        value={k(contacto.id_representante_empresa)}
+                      >
+                        {contacto.nombre}
+                        {contacto.cargo ? ` · ${contacto.cargo}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              <div className="min-w-0">
+                {etiquetaCampo(CalendarDays, "text-emerald-600", "3 · Inicio")}
+                <div
+                  className={`relative flex items-center gap-2 rounded-xl border px-3 py-1.5 ${t.campo}`}
+                >
+                  <CalendarDays className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span className="min-w-0 leading-tight">
+                    <span className="block truncate text-xs font-bold">
+                      {fmtFecha(fechaEst)}
+                    </span>
+                    <span className={`block text-[10px] ${t.texto2}`}>
+                      {relativoFecha(fechaEst)}
+                    </span>
+                  </span>
+                  <input
+                    type="date"
+                    value={fechaEst}
+                    disabled={guardando}
+                    onChange={(e) => cambiarFechaEstudiante(id, e.target.value)}
+                    onClick={(e) => {
+                      try {
+                        e.currentTarget.showPicker?.();
+                      } catch {
+                        /* fallback */
+                      }
+                    }}
+                    aria-label={`Fecha de inicio de ${nombre}`}
+                    className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className={`flex flex-wrap items-center gap-1.5 border-t px-4 py-2.5 ${t.borde} ${t.suave}`}>
+          <span className={`mr-1 text-[10px] font-semibold ${t.texto2}`}>Inicio rápido:</span>
+          {atajosFecha.map(([txt, valor]) => (
+            <button
+              key={txt}
+              type="button"
+              disabled={guardando}
+              onClick={() => cambiarFechaEstudiante(id, valor)}
+              className={`rounded-lg border px-2 py-0.5 text-[10px] font-semibold transition ${
+                fechaEst === valor
+                  ? "border-blue-600 bg-blue-600 text-white"
+                  : `${t.card} ${t.texto2} ${t.hover}`
+              }`}
+            >
+              {txt}
+            </button>
+          ))}
+        </div>
+      </li>
+    );
+  };
+
+  // Tabla compacta de estudiantes asignados
+  const tablaAsignados = (lista) => (
+    <div className={`mt-3 overflow-x-auto rounded-2xl border ${t.card}`}>
+      <table className="w-full min-w-[780px] border-collapse text-left text-xs">
+        <thead>
+          <tr className={`border-b text-[11px] font-semibold uppercase tracking-wider ${t.borde} ${t.th}`}>
+            <th className="px-4 py-3">Estudiante</th>
+            <th className="px-3 py-3">Empresa de prácticas</th>
+            <th className="px-3 py-3">Contacto / Representante</th>
+            <th className="px-3 py-3">Inicio de prácticas</th>
+            <th className="px-3 py-3 text-right">Acción</th>
+          </tr>
+        </thead>
+        <tbody className={`divide-y ${t.divide}`}>
+          {lista.map((est) => {
+            const id = obtenerIdEstudiante(est);
+            const key = k(id);
+            const nombre = bonito(nombreDe(est) || "Estudiante");
+            const esNuevo = !setIni.has(key);
+            const fechaEst = fechasInicio[key] || fechaPorDefectoAnio;
+            const empEst = empresasPorEstudiante[key] ?? "";
+            const empContactoId = empEst || empresaBaseId;
+            const empresaContacto = empContactoId
+              ? mapaEmpresas.get(k(empContactoId))
+              : null;
+            const contactosEmpresa = empresaContacto?.representantes || [];
+            const representanteEst = representantesPorEstudiante[key] ?? "";
+
+            return (
+              <tr key={key} className={`transition ${t.hover}`}>
+                <td className="px-4 py-3">
+                  <div className="flex items-center gap-2.5">
+                    <AvatarEstudiante
+                      estudiante={est}
+                      className="h-9 w-9 shrink-0 rounded-full text-xs font-bold"
+                      fallbackClassName={t.avatar}
+                    />
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5">
+                        <span className="truncate font-bold">{nombre}</span>
+                        {esNuevo && (
+                          <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-600">
+                            Nuevo
+                          </span>
+                        )}
+                      </div>
+                      <p className={`truncate text-[11px] ${t.texto2}`}>
+                        <span className="font-mono">{dniDe(est)}</span>
+                        {programaDe(est) ? ` · ${bonito(programaDe(est))}` : ""}
+                      </p>
+                    </div>
+                  </div>
+                </td>
+
+                <td className="px-3 py-3">
+                  <select
+                    value={empEst}
+                    disabled={guardando}
+                    onChange={(e) => cambiarEmpresaEstudiante(id, e.target.value)}
+                    aria-label={`Empresa de ${nombre}`}
+                    className={`w-full max-w-[230px] cursor-pointer truncate rounded-xl border px-2.5 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
+                  >
+                    <option value="">Sin empresa...</option>
+                    {listaEmpresas.map((emp) => {
+                      const idEmp = obtenerIdEmpresa(emp);
+                      return (
+                        <option key={k(idEmp)} value={k(idEmp)}>
+                          {nombreEmpresaDe(emp) || `Empresa #${idEmp}`}
+                        </option>
+                      );
+                    })}
+                  </select>
+                </td>
+
+                <td className="px-3 py-3">
+                  {contactosEmpresa.length === 0 ? (
+                    <span className={`text-[11px] ${t.texto2}`}>
+                      {empEst ? "Sin contactos" : "—"}
+                    </span>
+                  ) : (
+                    <select
+                      value={representanteEst}
+                      disabled={guardando}
+                      onChange={(e) =>
+                        cambiarRepresentanteEstudiante(id, e.target.value)
+                      }
+                      aria-label={`Contacto de ${nombre}`}
+                      className={`w-full max-w-[200px] cursor-pointer truncate rounded-xl border px-2.5 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
+                    >
+                      <option value="">Elegir contacto...</option>
+                      {contactosEmpresa.map((contacto) => (
+                        <option
+                          key={contacto.id_representante_empresa}
+                          value={k(contacto.id_representante_empresa)}
+                        >
+                          {contacto.nombre}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </td>
+
+                <td className="px-3 py-3">
+                  <input
+                    type="date"
+                    value={fechaEst}
+                    disabled={guardando}
+                    onChange={(e) => cambiarFechaEstudiante(id, e.target.value)}
+                    aria-label={`Fecha de inicio de ${nombre}`}
+                    className={`cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
+                  />
+                </td>
+
+                <td className="px-3 py-3 text-right">
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    onClick={() => quitar(id)}
+                    aria-label={`Quitar ${nombre}`}
+                    title="Quitar del módulo"
+                    className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-600 disabled:opacity-40"
+                  >
+                    <Minus className="h-4 w-4" />
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+
+  // Tarjeta de estudiante disponible
+  const tarjetaDisponible = (est) => {
+    const id = obtenerIdEstudiante(est);
+    const key = k(id);
+    const nombre = bonito(nombreDe(est) || "Estudiante");
+    const estabaAsignado = setIni.has(key);
+
+    return (
+      <li
+        key={key}
+        draggable={!guardando}
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", key);
+          e.dataTransfer.effectAllowed = "copy";
+          setArrastrando(true);
+          setDrawerAbierto(true);
+        }}
+        onDragEnd={() => setArrastrando(false)}
+        className={`group flex cursor-grab items-center gap-3 rounded-2xl border px-3.5 py-3 transition hover:border-blue-500/50 hover:shadow-sm active:cursor-grabbing ${t.card}`}
+      >
+        <GripVertical className="h-4 w-4 shrink-0 text-slate-300 group-hover:text-blue-600" />
+        <AvatarEstudiante
+          estudiante={est}
+          className="h-10 w-10 rounded-full text-xs font-bold"
+          fallbackClassName={t.avatar}
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold">{nombre}</p>
+          <div className="mt-1 flex flex-wrap items-center gap-1.5">
+            <span className="rounded-md bg-slate-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold">
+              {dniDe(est)}
+            </span>
+            {programaDe(est) && (
+              <span className="max-w-[200px] truncate rounded-md bg-blue-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-blue-600">
+                {bonito(programaDe(est))}
+              </span>
+            )}
+            {estabaAsignado && (
+              <span className="rounded-md bg-rose-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-rose-600">
+                Se quitará al guardar
+              </span>
+            )}
+          </div>
+        </div>
+        <button
+          type="button"
+          disabled={guardando}
+          onClick={() => agregar(id)}
+          aria-label={`Asignar ${nombre}`}
+          title="Asignar a este módulo"
+          className="inline-flex shrink-0 items-center gap-1 rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-40"
+        >
+          <Plus className="h-3.5 w-3.5" />
+          Asignar
+        </button>
+      </li>
+    );
+  };
+
+  // Barra lateral deslizable (drawer) que aparece al asignar estudiantes,
+  // estilo "Por agregar al módulo" y sin bloquear seguir agregando más estudiantes
+  const drawerLateral = drawerAbierto && (
+    <aside
+      role="complementary"
+      aria-label="Estudiantes por agregar al módulo"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setArrastrando(true);
+      }}
+      onDragLeave={() => setArrastrando(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        const idSoltado = e.dataTransfer.getData("text/plain");
+        setArrastrando(false);
+        if (idSoltado) agregar(idSoltado);
+      }}
+      className={`fixed bottom-0 right-0 top-0 z-50 flex w-full max-w-sm flex-col border-l shadow-2xl transition-transform duration-300 ${t.card} ${
+        arrastrando ? "ring-2 ring-inset ring-blue-600" : ""
+      }`}
+    >
+      {/* Cabecera estilo "Por agregar al módulo" */}
+      <div className={`flex items-center gap-3 border-b px-4 py-4 ${t.borde} ${t.suave}`}>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-600 text-white shadow-xs">
+          <Users className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1 leading-tight">
+          <div className="flex items-center gap-2">
+            <p className="truncate text-sm font-bold">Por agregar al módulo</p>
+            <span className="rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-bold text-white">
+              {nuevosIds.length}
+            </span>
+          </div>
+          <p className={`truncate text-xs ${t.texto2}`}>
+            {nombreModuloDe(moduloActual) || "Módulo seleccionado"}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setDrawerAbierto(false)}
+          aria-label="Ocultar barra lateral"
+          title="Ocultar y seguir agregando"
+          className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border transition ${t.boton}`}
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Aviso para seguir agregando sin cerrar */}
+      <div className="border-b border-blue-200/70 bg-blue-50/70 px-4 py-2.5 text-[11px] text-blue-800 dark:border-blue-800/40 dark:bg-blue-950/30 dark:text-blue-200">
+        Puedes seguir pulsando <strong>+ Asignar</strong> o arrastrando estudiantes mientras esta barra está abierta.
+      </div>
+
+      {/* Lista de estudiantes agregados en la sesión */}
+      <div className="flex-1 overflow-y-auto p-4">
+        {nuevosIds.length === 0 ? (
+          <div className={`flex h-full min-h-[220px] flex-col items-center justify-center rounded-2xl border border-dashed px-4 py-8 text-center ${t.borde} ${t.suave} ${t.texto2}`}>
+            <div className="mb-2.5 rounded-xl bg-blue-500/10 p-3 text-blue-600">
+              <Inbox className="h-5 w-5" />
+            </div>
+            <p className="text-xs font-bold text-current">
+              {arrastrando ? "Suelta aquí para agregar" : "Sin estudiantes nuevos aún"}
+            </p>
+            <p className="mt-1 max-w-[230px] text-[11px] leading-relaxed">
+              Pulsa <strong>Asignar</strong> en la lista de estudiantes para sumarlos aquí.
+            </p>
+          </div>
+        ) : (
+          <ul className="space-y-2.5">
+            {nuevosIds.map((idNuevo) => {
+              const estN = mapa.get(k(idNuevo)) || { id: idNuevo };
+              return (
+                <li
+                  key={k(idNuevo)}
+                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 transition ${t.borde} ${t.suave}`}
+                >
+                  <AvatarEstudiante
+                    estudiante={estN}
+                    className="h-9 w-9 shrink-0 rounded-full text-xs font-bold"
+                    fallbackClassName={t.avatar}
+                  />
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-xs font-bold">
+                      {bonito(nombreDe(estN) || `Estudiante #${idNuevo}`)}
+                    </span>
+                    <span className={`mt-0.5 block font-mono text-[11px] ${t.texto2}`}>
+                      {dniDe(estN)}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    disabled={guardando}
+                    onClick={() => quitar(idNuevo)}
+                    aria-label={`Quitar a ${nombreDe(estN) || "estudiante"}`}
+                    title="Quitar"
+                    className="grid h-7 w-7 shrink-0 place-items-center rounded-lg text-slate-400 transition hover:bg-rose-500/10 hover:text-rose-600"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+
+      {/* Pie fijo con resumen y botón principal */}
+      <div className={`space-y-3 border-t p-4 ${t.borde} ${t.suave}`}>
+        <div className="flex items-center justify-between text-xs">
+          <span className={t.texto2}>Estudiantes por agregar</span>
+          <span className="font-bold">{nuevosIds.length}</span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => {
+            setVista("asignados");
+            setDrawerAbierto(false);
+          }}
+          disabled={nuevosIds.length === 0}
+          className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-40"
+        >
+          Configurar empresa y fecha
+          <ChevronsRight className="h-4 w-4" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setDrawerAbierto(false)}
+          className={`w-full rounded-xl border px-3 py-2 text-xs font-semibold transition ${t.boton}`}
+        >
+          Seguir agregando estudiantes
+        </button>
+      </div>
+    </aside>
+  );
+
+  const tarjetasResumen = [
+    {
+      id: "asignados",
+      etiqueta: "En el módulo",
+      valor: totalAsig,
+      icono: Users,
+      color: "bg-blue-500/10 text-blue-600",
+      activo: vista === "asignados" && filtroPracticas === "todos",
+      accion: () => {
+        setVista("asignados");
+        setFiltroPracticas("todos");
+      },
+    },
+    {
+      id: "con",
+      etiqueta: "Con empresa",
+      valor: totalConEmpresa,
+      icono: Building2,
+      color: "bg-emerald-500/10 text-emerald-600",
+      activo: vista === "asignados" && filtroPracticas === "con-empresa",
+      accion: () => {
+        setVista("asignados");
+        setFiltroPracticas("con-empresa");
+      },
+    },
+    {
+      id: "sin",
+      etiqueta: "Sin empresa",
+      valor: totalSinEmpresa,
+      icono: AlertCircle,
+      color: "bg-blue-500/10 text-blue-600",
+      activo: vista === "asignados" && filtroPracticas === "sin-empresa",
+      accion: () => {
+        setVista("asignados");
+        setFiltroPracticas("sin-empresa");
+      },
+    },
+    {
+      id: "disp",
+      etiqueta: "Por asignar",
+      valor: totalDisponibles,
+      icono: Inbox,
+      color: "bg-slate-500/10 text-slate-600",
+      activo: vista === "disponibles",
+      accion: () => setVista("disponibles"),
+    },
+  ];
+
+  const grupos = [
+    {
+      clave: "sin-empresa",
+      titulo: "Falta asignar empresa",
+      ayuda: "Selecciona una empresa para completar su expediente.",
+      lista: asignadosSinEmpresa,
+      icono: AlertCircle,
+      color: "text-blue-600",
+      linea: "border-blue-400",
+    },
+    {
+      clave: "con-empresa",
+      titulo: "Con empresa asignada",
+      ayuda: "Estudiantes con centro de prácticas vinculado.",
+      lista: asignadosConEmpresa,
+      icono: CheckCircle2,
+      color: "text-emerald-600",
+      linea: "border-emerald-500",
+    },
+  ]
+    .filter((g) => filtroPracticas === "todos" || filtroPracticas === g.clave)
+    .filter((g) => g.lista.length > 0);
+
   // ==========================================================================
   // 7. RENDERIZADO PRINCIPAL
   // ==========================================================================
 
   return (
-    <div className="space-y-5">
-      <div className={`rounded-xl border p-5 ${t.card}`}>
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            {onVolver && (
+    <div className="space-y-5 pb-24">
+      {/* Barra lateral deslizable al asignar */}
+      {drawerLateral}
+
+      {/* Botón flotante para reabrir la barra lateral si se ocultó y hay nuevos */}
+      {!drawerAbierto && nuevosIds.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setDrawerAbierto(true)}
+          className="fixed bottom-20 right-4 z-40 inline-flex items-center gap-2 rounded-full bg-blue-600 px-4 py-2.5 text-xs font-bold text-white shadow-lg transition hover:bg-blue-700"
+        >
+          <PanelRightOpen className="h-4 w-4" />
+          Por agregar ({nuevosIds.length})
+        </button>
+      )}
+
+      {/* ───── Encabezado limpio unificado con el sistema ───── */}
+      <header className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 ${t.card}`}>
+        <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-blue-600" />
+
+        <div className="relative">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {onVolver ? (
               <button
                 type="button"
                 onClick={onVolver}
-                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 text-xs font-semibold transition ${t.boton}`}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition ${t.boton}`}
               >
                 <ArrowLeft className="h-3.5 w-3.5" />
                 Volver
               </button>
+            ) : (
+              <span />
             )}
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-base font-bold sm:text-lg">
-                  Docente Asesor por Módulo · Expediente y Prácticas
-                </h1>
-                <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/10">
-                  <GraduationCap className="h-3.5 w-3.5" />
-                  Total estudiantes: {totalEstudiantesRegistrados}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-600/10">
-                  <FileCheck2 className="h-3.5 w-3.5" />
-                  Tiempo real con Empresas
-                </span>
-              </div>
-              <p className={`mt-0.5 text-xs ${t.texto2}`}>
-                {nombreModuloDe(moduloActual) || "Módulo"} · Asesor:{" "}
-                <strong className="text-blue-600">
-                  {nombreDe(docenteActual) || "Sin asignar"}
-                </strong>{" "}
-                · Año {anio}
+
+            <button
+              type="button"
+              onClick={guardarAsignacion}
+              disabled={guardando}
+              className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:opacity-60 sm:text-sm"
+            >
+              {guardando ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <Save className="h-4 w-4" />
+              )}
+              {guardando ? "Guardando..." : `Guardar (${seleccionados.length})`}
+            </button>
+          </div>
+
+          <div className="mt-5 flex items-center gap-4">
+            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-blue-600 text-xl font-black text-white shadow-sm sm:h-15 sm:w-15 sm:text-2xl">
+              {aRomano(numModuloActual)}
+            </span>
+
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-blue-600">
+                Docente asesor · Expediente y prácticas
               </p>
+              <h1 className="mt-0.5 truncate text-xl font-bold sm:text-2xl">
+                {nombreModuloDe(moduloActual) || "Módulo"}
+              </h1>
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={guardarAsignacion}
-            disabled={guardando}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 sm:text-sm"
-          >
-            {guardando ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
-            ) : (
-              <Save className="h-4 w-4" />
-            )}
-            {guardando ? "Guardando..." : `Guardar (${seleccionados.length})`}
-          </button>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <label
-              className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider ${t.texto2}`}
-            >
-              <BookOpen className="h-3.5 w-3.5 text-blue-600" />
-              Módulo (I / II / III)
-            </label>
-            <select
-              value={moduloId}
-              onChange={(e) => manejarCambioModulo(e.target.value)}
-              disabled={guardando}
-              aria-label="Módulo"
-              className={`mt-1.5 w-full cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
-            >
-              {listaModulos.map((mod) => {
-                const idMod = obtenerIdModulo(mod);
-                return (
-                  <option key={k(idMod)} value={k(idMod)}>
-                    {nombreModuloDe(mod) || `Módulo ${idMod}`}
-                  </option>
-                );
-              })}
-            </select>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-500/10 px-3 py-1 font-semibold text-blue-600">
+              <UserCheck className="h-3.5 w-3.5" />
+              {nombreDe(docenteActual) || "Sin asesor asignado"}
+            </span>
+            <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 font-semibold ${t.borde} ${t.texto2}`}>
+              <GraduationCap className="h-3.5 w-3.5" />
+              {totalEstudiantesRegistrados} estudiantes registrados
+            </span>
           </div>
 
-          <div>
-            <label
-              className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider ${t.texto2}`}
-            >
-              <UserCheck className="h-3.5 w-3.5 text-blue-600" />
-              Docente asesor del módulo
-            </label>
-            <select
-              value={docenteSeleccionadoId}
-              onChange={(e) => manejarCambioDocenteDelModulo(e.target.value)}
-              disabled={guardando}
-              aria-label="Docente asesor del módulo"
-              className={`mt-1.5 w-full cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
-            >
-              <option value="">Seleccionar asesor...</option>
-              {docentes.map((doc) => {
-                const id = obtenerIdDocente(doc);
-                return (
-                  <option key={k(id)} value={k(id)}>
-                    {nombreDe(doc) || `Docente #${id}`}
-                  </option>
-                );
-              })}
-            </select>
-          </div>
+          {/* Selector de módulo + cobertura */}
+          <div className="mt-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-full overflow-x-auto">
+              <div
+                role="tablist"
+                aria-label="Módulo"
+                className={`relative grid w-fit min-w-full gap-0 rounded-xl border p-1.5 lg:min-w-0 ${t.borde} ${t.suave}`}
+                style={{ gridTemplateColumns: `repeat(${listaModulos.length || 1}, minmax(175px, 1fr))` }}
+              >
+                <span
+                  aria-hidden
+                  className="absolute bottom-1.5 top-1.5 rounded-lg bg-blue-600 shadow-sm transition-transform duration-300"
+                  style={{
+                    left: 6,
+                    width: `calc((100% - 12px) / ${listaModulos.length || 1})`,
+                    transform: `translateX(${idxModulo * 100}%)`,
+                    transitionTimingFunction: "cubic-bezier(.22,1,.36,1)",
+                  }}
+                />
+                {listaModulos.map((mod, i) => {
+                  const idMod = obtenerIdModulo(mod);
+                  const activo = k(idMod) === k(moduloId);
+                  const asesorId = docentePorModulo[k(idMod)];
+                  const asesor = asesorId
+                    ? docentes.find((d) => k(obtenerIdDocente(d)) === k(asesorId))
+                    : null;
+                  return (
+                    <button
+                      key={k(idMod)}
+                      type="button"
+                      role="tab"
+                      aria-selected={activo}
+                      disabled={guardando}
+                      onClick={() => manejarCambioModulo(k(idMod))}
+                      title={nombreModuloDe(mod) || `Módulo ${idMod}`}
+                      className={`relative z-10 flex items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors ${
+                        activo ? "text-white" : `${t.texto2} hover:text-current`
+                      }`}
+                    >
+                      <span
+                        className={`grid h-6 w-6 shrink-0 place-items-center rounded-md text-[10px] font-black ${
+                          activo ? "bg-white/20" : "bg-slate-500/10"
+                        }`}
+                      >
+                        {aRomano(i + 1)}
+                      </span>
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-bold">
+                          {nombreModuloDe(mod) || `Módulo ${idMod}`}
+                        </span>
+                        <span
+                          className={`block truncate text-[10px] ${
+                            activo ? "text-white/80" : "opacity-75"
+                          }`}
+                        >
+                          {asesor ? nombreDe(asesor) : "Sin asesor"}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-          <div>
-            <label
-              className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider ${t.texto2}`}
-            >
-              <Calendar className="h-3.5 w-3.5 text-blue-600" />
-              Año / Periodo
-            </label>
-            <select
-              value={anio}
-              onChange={(e) => {
-                limpiarAvisos();
-                setAnio(e.target.value);
-              }}
-              disabled={guardando}
-              aria-label="Año"
-              className={`mt-1.5 w-full cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
-            >
-              {aniosDisponibles.map((yr) => (
-                <option key={yr} value={yr}>
-                  Año {yr}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label
-              className={`flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider ${t.texto2}`}
-            >
-              <Building2 className="h-3.5 w-3.5 text-blue-600" />
-              Empresa de práctica (base)
-            </label>
-            <select
-              value={empresaBaseId}
-              onChange={(e) => aplicarEmpresaBaseATodos(e.target.value)}
-              disabled={guardando}
-              aria-label="Empresa base"
-              className={`mt-1.5 w-full cursor-pointer rounded-lg border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
-            >
-              <option value="">Por estudiante</option>
-              {listaEmpresas.map((emp) => {
-                const idEmp = obtenerIdEmpresa(emp);
-                return (
-                  <option key={k(idEmp)} value={k(idEmp)}>
-                    {nombreEmpresaDe(emp) || `Empresa #${idEmp}`}
-                  </option>
-                );
-              })}
-            </select>
+            <div className="w-full lg:w-72">
+              <div className="mb-1.5 flex items-center justify-between text-[11px]">
+                <span className={`font-semibold ${t.texto2}`}>Cobertura de prácticas</span>
+                <span className="font-bold">
+                  {totalAsig ? `${totalConEmpresa} de ${totalAsig} · ${pctCobertura}%` : "Sin estudiantes aún"}
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-slate-500/15">
+                <div
+                  className="h-full rounded-full bg-blue-600 transition-all duration-1000"
+                  style={{
+                    width: hdrMontado ? `${pctCobertura}%` : "0%",
+                    transitionTimingFunction: "cubic-bezier(.22,1,.36,1)",
+                  }}
+                />
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      </header>
 
+      {/* ───── Avisos ───── */}
       {error && (
         <div
           role="alert"
-          className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
+          className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-rose-700"
         >
           <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
-
       {mensajeExito && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700"
+          className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-semibold text-emerald-700"
         >
           <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{mensajeExito}</span>
         </div>
       )}
 
-      <div
-        className={`grid overflow-hidden rounded-xl border lg:grid-cols-12 lg:divide-x ${t.card} ${t.divide}`}
-      >
-        <aside className="flex max-h-[68vh] min-h-[360px] flex-col lg:col-span-3">
-          <div className={`space-y-2.5 border-b p-4 ${t.borde} ${t.suave}`}>
-            <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-              <Briefcase className="h-4 w-4 text-blue-600" />
-              Docentes ({docentes.length})
-            </h2>
-            <p className={`text-[11px] ${t.texto2}`}>
-              Selecciona el asesor encargado de{" "}
-              <strong className="text-current">
-                {nombreModuloDe(moduloActual) || "este módulo"}
-              </strong>
-              .
-            </p>
-            <div
-              className={`flex items-center rounded-lg border px-2.5 py-1.5 transition ${t.campo}`}
-            >
-              <Search className={`mr-2 h-3.5 w-3.5 shrink-0 ${t.texto2}`} />
-              <input
-                type="text"
-                value={busquedaDocente}
-                onChange={(e) => setBusquedaDocente(e.target.value)}
-                placeholder="Buscar docente..."
-                className="w-full border-none bg-transparent text-xs text-current outline-none placeholder:text-slate-400 focus:ring-0"
-              />
-            </div>
-          </div>
+      {/* ───── Resumen ───── */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {tarjetasResumen.map(({ id, etiqueta, valor, icono: Icono, color, activo, accion }) => (
+          <button
+            key={id}
+            type="button"
+            onClick={accion}
+            aria-pressed={activo}
+            className={`flex items-center gap-3 rounded-2xl border p-4 text-left transition ${t.card} ${
+              activo ? "border-blue-600 ring-2 ring-blue-600/20" : t.hover
+            }`}
+          >
+            <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${color}`}>
+              <Icono className="h-5 w-5" />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-xl font-bold leading-none">{valor}</span>
+              <span className={`mt-1 block truncate text-xs font-medium ${t.texto2}`}>
+                {etiqueta}
+              </span>
+            </span>
+          </button>
+        ))}
+      </div>
 
-          <div className={`min-h-0 flex-1 overflow-y-auto ${t.panel}`}>
-            {docentesFiltrados.length === 0 ? (
-              vacio(UserCheck, "Sin docentes", "No se encontraron docentes.")
-            ) : (
-              <ul className={`divide-y ${t.divide}`}>
-                {docentesFiltrados.map((doc) => {
-                  const idDoc = obtenerIdDocente(doc);
-                  const activa = k(idDoc) === k(docenteSeleccionadoId);
-                  const nombreDoc = nombreDe(doc) || `Docente #${idDoc}`;
-                  return (
-                    <li key={k(idDoc)}>
-                      <button
-                        type="button"
-                        disabled={guardando}
-                        onClick={() => manejarCambioDocenteDelModulo(k(idDoc))}
-                        className={`flex w-full items-center gap-3 px-4 py-3 text-left transition ${
-                          activa ? "bg-blue-600 text-white" : t.hover
-                        }`}
-                      >
-                        <span
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                            activa ? "bg-white/20 text-white" : t.avatar
-                          }`}
-                        >
-                          {iniciales(nombreDoc)}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-xs font-bold">
-                            {nombreDoc}
-                          </p>
-                          <p
-                            className={`truncate text-[11px] ${
-                              activa ? "text-blue-100" : t.texto2
+      {/* ───── Cuerpo: asesores + estudiantes ───── */}
+      <div className="grid items-start gap-5 lg:grid-cols-[290px_minmax(0,1fr)]">
+        {/* Docentes */}
+        <aside className={`overflow-hidden rounded-2xl border lg:sticky lg:top-4 ${t.card}`}>
+          <button
+            type="button"
+            onClick={() => setDocentesAbierto((v) => !v)}
+            aria-expanded={docentesAbierto}
+            className={`flex w-full items-center gap-2 px-4 py-3.5 text-left ${t.suave}`}
+          >
+            <Briefcase className="h-4 w-4 text-blue-600" />
+            <span className="text-sm font-bold">Docentes asesores</span>
+            <span className="rounded-full bg-blue-500/10 px-2 py-0.5 text-[11px] font-semibold text-blue-600">
+              {docentes.length}
+            </span>
+            <ChevronDown
+              className={`ml-auto h-4 w-4 ${t.texto2} ${docentesAbierto ? "rotate-180" : ""}`}
+            />
+          </button>
+
+          {docentesAbierto && (
+            <div className={`border-t ${t.borde}`}>
+              <div className="p-3">
+                {campoBusqueda(busquedaDocente, setBusquedaDocente, "Buscar docente...")}
+                <p className={`mt-2 text-[11px] leading-snug ${t.texto2}`}>
+                  Asesor encargado de{" "}
+                  <strong className="text-current">
+                    {nombreModuloDe(moduloActual) || "este módulo"}
+                  </strong>
+                  .
+                </p>
+              </div>
+
+              <div className="max-h-[52vh] overflow-y-auto px-3 pb-3">
+                {docentesFiltrados.length === 0 ? (
+                  vacio(UserCheck, "Sin docentes", "No se encontraron docentes.")
+                ) : (
+                  <ul className="space-y-1.5">
+                    {docentesFiltrados.map((doc) => {
+                      const idDoc = obtenerIdDocente(doc);
+                      const activa = k(idDoc) === k(docenteSeleccionadoId);
+                      const nombreDoc = nombreDe(doc) || `Docente #${idDoc}`;
+                      const mods = modulosDeDocente(idDoc);
+                      return (
+                        <li key={k(idDoc)}>
+                          <button
+                            type="button"
+                            disabled={guardando}
+                            onClick={() => manejarCambioDocenteDelModulo(k(idDoc))}
+                            className={`flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition ${
+                              activa
+                                ? "border-blue-600 bg-blue-500/10"
+                                : `${t.borde} ${t.hover}`
                             }`}
                           >
-                            {especialidadDocenteDe(doc)}
-                          </p>
-                        </div>
-                        {activa && (
-                          <span className="rounded-full bg-white/20 px-2 py-0.5 text-[10px] font-semibold">
-                            Asesor
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+                            <AvatarDocenteAsignacion
+                              docente={doc}
+                              nombre={nombreDoc}
+                              activa={activa}
+                              className={t.avatar}
+                            />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate text-xs font-bold">{nombreDoc}</span>
+                              <span className={`block truncate text-[11px] ${t.texto2}`}>
+                                {especialidadDocenteDe(doc)}
+                              </span>
+                              {mods.length > 0 && (
+                                <span className="mt-1 flex gap-1">
+                                  {mods.map((n) => (
+                                    <span
+                                      key={n}
+                                      className="rounded bg-slate-500/10 px-1.5 py-px text-[10px] font-semibold"
+                                    >
+                                      Mód. {aRomano(n)}
+                                    </span>
+                                  ))}
+                                </span>
+                              )}
+                            </span>
+                            {activa && <CheckCircle2 className="h-4 w-4 shrink-0 text-blue-600" />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </div>
+          )}
         </aside>
 
-        <div
-          className={`grid grid-cols-2 border-b text-xs font-semibold lg:hidden ${t.borde}`}
-        >
-          {[
-            ["asignados", `En módulo (${seleccionados.length})`],
-            [
-              "disponibles",
-              `Disponibles (${totalDisponibles}/${totalEstudiantesRegistrados})`,
-            ],
-          ].map(([clave, etiqueta]) => (
-            <button
-              key={clave}
-              type="button"
-              onClick={() => setVista(clave)}
-              className={`py-3 transition ${
-                vista === clave
-                  ? "border-b-2 border-blue-600 bg-blue-50/60 text-blue-600"
-                  : t.texto2
-              }`}
-            >
-              {etiqueta}
-            </button>
-          ))}
-        </div>
-
-        <section
-          className={`flex max-h-[68vh] min-h-[360px] flex-col lg:col-span-5 ${
-            vista === "asignados" ? "flex" : "hidden"
-          } lg:flex`}
-        >
-          <div className={`space-y-2.5 border-b p-4 ${t.borde} ${t.suave}`}>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                <UserCheck className="h-4 w-4 text-emerald-600" />
-                {nombreModuloDe(moduloActual) || "Módulo"} ({anio})
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/10">
-                  {seleccionados.length}
+        {/* Estudiantes */}
+        <section className={`min-w-0 overflow-hidden rounded-2xl border ${t.card}`}>
+          <nav className={`flex flex-wrap items-center gap-1 border-b px-3 ${t.borde}`} role="tablist">
+            {[
+              ["asignados", "Estudiantes del módulo", totalAsig, Users],
+              ["disponibles", "Agregar estudiantes", totalDisponibles, Plus],
+            ].map(([clave, etiqueta, cantidad, Icono]) => (
+              <button
+                key={clave}
+                type="button"
+                role="tab"
+                aria-selected={vista === clave}
+                onClick={() => setVista(clave)}
+                className={`flex shrink-0 items-center gap-2 border-b-2 px-3 py-3.5 text-xs font-semibold transition ${
+                  vista === clave
+                    ? "border-blue-600 text-blue-600"
+                    : `border-transparent ${t.texto2} hover:text-current`
+                }`}
+              >
+                <Icono className="h-4 w-4" />
+                {etiqueta}
+                <span className="rounded-full bg-slate-500/10 px-2 py-0.5 text-[11px]">
+                  {cantidad}
                 </span>
-              </h2>
+              </button>
+            ))}
 
-              <div className="flex items-center gap-2.5">
-                {seleccionados.length > 0 && (
+            <div className="my-2 ml-auto flex items-center gap-2">
+              {vista === "asignados" && (
+                <div
+                  className={`inline-flex rounded-xl border p-0.5 ${t.borde} ${t.suave}`}
+                  role="group"
+                  aria-label="Modo de visualización"
+                >
                   <button
                     type="button"
-                    onClick={() => aplicarFechaBaseATodos(fechaPorDefectoAnio)}
-                    disabled={guardando}
-                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline disabled:opacity-40"
-                    title="Aplicar fecha base del año a todos"
+                    onClick={() => setModoPresentacion("tarjetas")}
+                    title="Vista en tarjetas"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      modoPresentacion === "tarjetas"
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : `${t.texto2} hover:text-current`
+                    }`}
                   >
-                    <CalendarDays className="h-3.5 w-3.5" />
-                    Fecha base
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Tarjetas</span>
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => setModoPresentacion("tabla")}
+                    title="Vista en tabla"
+                    className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-semibold transition ${
+                      modoPresentacion === "tabla"
+                        ? "bg-blue-600 text-white shadow-xs"
+                        : `${t.texto2} hover:text-current`
+                    }`}
+                  >
+                    <TableIcon className="h-3.5 w-3.5" />
+                    <span className="hidden sm:inline">Tabla</span>
+                  </button>
+                </div>
+              )}
+
+              <label
+                className={`flex shrink-0 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold ${t.borde} ${t.card}`}
+              >
+                <Calendar className="h-3.5 w-3.5 text-blue-600" />
+                <select
+                  value={anio}
+                  onChange={(e) => {
+                    limpiarAvisos();
+                    setAnio(e.target.value);
+                  }}
+                  disabled={guardando}
+                  aria-label="Año"
+                  className="cursor-pointer border-none bg-transparent p-0 pr-4 text-xs font-bold text-current outline-none focus:ring-0 [&>option]:text-slate-800"
+                >
+                  {aniosDisponibles.map((yr) => (
+                    <option key={yr} value={yr}>
+                      {yr}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          </nav>
+
+          {vista === "asignados" ? (
+            <div>
+              <div className={`space-y-3 border-b p-4 ${t.borde} ${t.suave}`}>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  {campoBusqueda(
+                    busquedaAsig,
+                    setBusquedaAsig,
+                    "Buscar por nombre, DNI o programa"
+                  )}
+                  <label className="flex items-center gap-2 sm:w-64">
+                    <Building2 className="h-4 w-4 shrink-0 text-blue-600" />
+                    <select
+                      value={empresaBaseId}
+                      onChange={(e) => aplicarEmpresaBaseATodos(e.target.value)}
+                      disabled={guardando}
+                      aria-label="Empresa base para todos"
+                      className={`w-full cursor-pointer truncate rounded-xl border px-3 py-2 text-xs font-semibold outline-none transition ${t.campo}`}
+                    >
+                      <option value="">Empresa para todos...</option>
+                      {listaEmpresas.map((emp) => {
+                        const idEmp = obtenerIdEmpresa(emp);
+                        return (
+                          <option key={k(idEmp)} value={k(idEmp)}>
+                            {nombreEmpresaDe(emp) || `Empresa #${idEmp}`}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  </label>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                  {seleccionados.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => aplicarFechaBaseATodos(fechaPorDefectoAnio)}
+                      disabled={guardando}
+                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 hover:underline disabled:opacity-40"
+                      title="Poner la misma fecha de inicio a todos"
+                    >
+                      <CalendarDays className="h-3.5 w-3.5" />
+                      Misma fecha de inicio para todos
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={quitarVisibles}
+                    disabled={asignados.length === 0 || guardando}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline disabled:opacity-40 disabled:no-underline"
+                  >
+                    <ChevronsLeft className="h-3.5 w-3.5" />
+                    Quitar visibles ({asignados.length})
+                  </button>
+                  {filtroPracticas !== "todos" && (
+                    <button
+                      type="button"
+                      onClick={() => setFiltroPracticas("todos")}
+                      className="ml-auto inline-flex items-center gap-1 rounded-full bg-blue-500/10 px-2.5 py-1 text-[11px] font-semibold text-blue-600"
+                    >
+                      Filtro activo
+                      <X className="h-3 w-3" />
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className={`space-y-6 p-4 ${t.panel}`}>
+                {cargandoAsignados && seleccionados.length === 0 ? (
+                  <div className={`flex min-h-[240px] items-center justify-center gap-2 text-xs ${t.texto2}`}>
+                    <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                    Cargando estudiantes del docente y módulo...
+                  </div>
+                ) : seleccionados.length === 0 ? (
+                  vacio(
+                    Inbox,
+                    "Este módulo aún no tiene estudiantes",
+                    "Ve a «Agregar estudiantes» y asígnalos a este docente asesor. Después elige su empresa y fecha de inicio."
+                  )
+                ) : asignados.length === 0 ? (
+                  vacio(
+                    Search,
+                    "Sin resultados",
+                    "Ningún estudiante del módulo coincide con la búsqueda."
+                  )
+                ) : grupos.length === 0 ? (
+                  vacio(
+                    filtroPracticas === "sin-empresa" ? CheckCircle2 : Building2,
+                    filtroPracticas === "sin-empresa"
+                      ? "Todos tienen empresa"
+                      : "Nadie con empresa todavía",
+                    filtroPracticas === "sin-empresa"
+                      ? "No quedan estudiantes pendientes en este módulo."
+                      : "Asigna una empresa a un estudiante para verlo aquí."
+                  )
+                ) : (
+                  grupos.map(({ clave, titulo, ayuda, lista, icono: Icono, color, linea }) => (
+                    <div key={clave}>
+                      <button
+                        type="button"
+                        onClick={() => alternarGrupo(clave)}
+                        aria-expanded={!colapsados[clave]}
+                        className={`flex w-full items-center gap-2 border-b pb-2.5 text-left ${linea}`}
+                      >
+                        <Icono className={`h-4 w-4 ${color}`} />
+                        <span className={`text-sm font-bold ${color}`}>{titulo}</span>
+                        <span className="rounded-full bg-slate-500/10 px-2 py-0.5 text-[11px] font-semibold">
+                          {lista.length}
+                        </span>
+                        <span className={`hidden text-[11px] sm:inline ${t.texto2}`}>{ayuda}</span>
+                        <ChevronDown
+                          className={`ml-auto h-4 w-4 ${t.texto2} ${colapsados[clave] ? "-rotate-90" : ""}`}
+                        />
+                      </button>
+
+                      {!colapsados[clave] &&
+                        (modoPresentacion === "tabla" ? (
+                          tablaAsignados(lista)
+                        ) : (
+                          <ul className="mt-3 grid grid-cols-1 gap-3.5 xl:grid-cols-2">
+                            {lista.map(tarjetaAsignado)}
+                          </ul>
+                        ))}
+                    </div>
+                  ))
                 )}
-                <button
-                  type="button"
-                  onClick={quitarVisibles}
-                  disabled={asignados.length === 0 || guardando}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:underline disabled:opacity-40 disabled:no-underline"
-                >
-                  <ChevronsLeft className="h-3.5 w-3.5" />
-                  Quitar ({asignados.length})
-                </button>
               </div>
             </div>
-
-            {campoBusqueda(
-              busquedaAsig,
-              setBusquedaAsig,
-              "Buscar estudiantes asignados en este módulo"
-            )}
-
-            <div
-              className="flex flex-wrap gap-2"
-              role="group"
-              aria-label="Filtrar estudiantes por empresa asignada"
-            >
-              {[
-                ["todos", "Todos", asignados.length],
-                ["con-empresa", "Con empresa", asignadosConEmpresa.length],
-                ["sin-empresa", "Sin empresa", asignadosSinEmpresa.length],
-              ].map(([clave, etiqueta, cantidad]) => (
-                <button
-                  key={clave}
-                  type="button"
-                  aria-pressed={filtroPracticas === clave}
-                  onClick={() => setFiltroPracticas(clave)}
-                  className={`rounded-full border px-3 py-1 text-[11px] font-semibold transition ${
-                    filtroPracticas === clave
-                      ? "border-blue-600 bg-blue-600 text-white"
-                      : `${t.borde} ${t.texto2} ${t.hover}`
-                  }`}
-                >
-                  {etiqueta} ({cantidad})
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className={`min-h-0 flex-1 overflow-y-auto ${t.panel}`}>
-            {cargandoAsignados && seleccionados.length === 0 ? (
-              <div
-                className={`flex h-full min-h-[240px] items-center justify-center gap-2 text-xs ${t.texto2}`}
-              >
-                <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-                Cargando estudiantes del docente y módulo...
+          ) : (
+            <div>
+              <div className={`space-y-3 border-b p-4 ${t.borde} ${t.suave}`}>
+                <div className="flex flex-col gap-2.5 sm:flex-row">
+                  {campoBusqueda(
+                    busquedaDisp,
+                    setBusquedaDisp,
+                    "Buscar por nombre, DNI o correo"
+                  )}
+                  {programasEstudio.length > 2 && (
+                    <select
+                      value={programaEstudio}
+                      onChange={(e) => setProgramaEstudio(e.target.value)}
+                      aria-label="Filtrar por programa de estudios"
+                      className={`rounded-xl border px-3 py-2 text-xs font-semibold outline-none transition sm:w-56 ${t.campo}`}
+                    >
+                      {programasEstudio.map((prog) => (
+                        <option key={prog} value={prog}>
+                          {prog === "Todos" ? "Todos los programas" : prog}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <p className={`text-[11px] ${t.texto2}`}>
+                    {disponibles.length} de {totalEstudiantesRegistrados} estudiantes
+                    sin asignar a este módulo
+                  </p>
+                  <button
+                    type="button"
+                    onClick={agregarVisibles}
+                    disabled={disponibles.length === 0 || guardando}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline disabled:opacity-40 disabled:no-underline"
+                  >
+                    Asignar todos los visibles ({disponibles.length})
+                    <ChevronsRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
-            ) : seleccionados.length === 0 ? (
-              vacio(
-                Inbox,
-                "Sin estudiantes en este módulo",
-                "Selecciona estudiantes desde disponibles para asignarles este docente asesor, empresa y fecha de práctica en su expediente."
-              )
-            ) : asignados.length === 0 ? (
-              vacio(
-                Search,
-                "Sin resultados",
-                "Ningún estudiante en este módulo coincide con la búsqueda."
-              )
-            ) : asignadosVisibles.length === 0 ? (
-              vacio(
-                Building2,
-                filtroPracticas === "con-empresa"
-                  ? "Sin estudiantes con empresa"
-                  : "Todos tienen empresa",
-                filtroPracticas === "con-empresa"
-                  ? "Asigna una empresa a un estudiante para marcarlo en práctica."
-                  : "No hay estudiantes pendientes de empresa en este módulo."
-              )
-            ) : (
-              <ul>{asignadosVisibles.map(filaAsignado)}</ul>
-            )}
-          </div>
-        </section>
 
-        <section
-          className={`flex max-h-[68vh] min-h-[360px] flex-col lg:col-span-4 ${
-            vista === "disponibles" ? "flex" : "hidden"
-          } lg:flex`}
-        >
-          <div className={`space-y-2.5 border-b p-4 ${t.borde} ${t.suave}`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
-                <Users className="h-4 w-4 text-blue-600" />
-                Disponibles
-                <span className="rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700 ring-1 ring-inset ring-blue-600/10">
-                  {disponibles.length} / {totalEstudiantesRegistrados}
-                </span>
-              </h2>
-              <button
-                type="button"
-                onClick={agregarVisibles}
-                disabled={disponibles.length === 0 || guardando}
-                className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 hover:underline disabled:opacity-40 disabled:no-underline"
-              >
-                Agregar ({disponibles.length})
-                <ChevronsRight className="h-3.5 w-3.5" />
-              </button>
-            </div>
-
-            {campoBusqueda(
-              busquedaDisp,
-              setBusquedaDisp,
-              "Buscar por nombre, DNI o correo"
-            )}
-
-            {programasEstudio.length > 2 && (
-              <select
-                value={programaEstudio}
-                onChange={(e) => setProgramaEstudio(e.target.value)}
-                aria-label="Filtrar por programa de estudios"
-                className={`w-full rounded-lg border px-2.5 py-1.5 text-xs font-semibold outline-none transition ${t.campo}`}
-              >
-                {programasEstudio.map((prog) => (
-                  <option key={prog} value={prog}>
-                    {prog === "Todos" ? "Todos los programas" : prog}
-                  </option>
-                ))}
-              </select>
-            )}
-          </div>
-
-          <div
-            className={`min-h-0 flex-1 overflow-y-auto ${t.panel}`}
-            onScroll={(e) => {
-              const el = e.currentTarget;
-              if (el.scrollTop + el.clientHeight >= el.scrollHeight - 240) {
-                setLimiteDisp((l) =>
-                  l < disponibles.length ? l + PAGINA_DISP : l
-                );
-              }
-            }}
-          >
-            {cargandoEstudiantes && listaEstudiantes.length === 0 ? (
-              <div
-                className={`flex h-full min-h-[240px] items-center justify-center gap-2 text-xs ${t.texto2}`}
-              >
-                <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
-                Cargando estudiantes...
+              <div className={`p-4 ${t.panel}`}>
+                {cargandoEstudiantes && listaEstudiantes.length === 0 ? (
+                  <div className={`flex min-h-[240px] items-center justify-center gap-2 text-xs ${t.texto2}`}>
+                    <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                    Cargando estudiantes...
+                  </div>
+                ) : listaEstudiantes.length === 0 ? (
+                  vacio(
+                    GraduationCap,
+                    "No hay estudiantes registrados",
+                    "Registra estudiantes para poder asignarlos."
+                  )
+                ) : totalDisponibles === 0 ? (
+                  vacio(
+                    UserCheck,
+                    "Todos asignados",
+                    "Todos los estudiantes ya están en este módulo."
+                  )
+                ) : disponibles.length === 0 ? (
+                  vacio(
+                    Search,
+                    "Sin resultados",
+                    "Prueba con otro criterio de búsqueda o de programa."
+                  )
+                ) : (
+                  <>
+                    <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+                      {disponibles.slice(0, limiteDisp).map(tarjetaDisponible)}
+                    </ul>
+                    {limiteDisp < disponibles.length && (
+                      <button
+                        type="button"
+                        onClick={() => setLimiteDisp((l) => l + PAGINA_DISP)}
+                        className={`mt-4 w-full rounded-xl border px-4 py-2.5 text-xs font-semibold transition ${t.boton}`}
+                      >
+                        Mostrar {Math.min(PAGINA_DISP, disponibles.length - limiteDisp)} más
+                        · {disponibles.length - limiteDisp} restantes
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
-            ) : listaEstudiantes.length === 0 ? (
-              vacio(
-                GraduationCap,
-                "No hay estudiantes registrados",
-                "Registra estudiantes para asignarlos."
-              )
-            ) : totalDisponibles === 0 ? (
-              vacio(
-                UserCheck,
-                "Sin estudiantes disponibles",
-                "Todos los estudiantes ya están asignados a este módulo."
-              )
-            ) : disponibles.length === 0 ? (
-              vacio(
-                Search,
-                "Sin resultados",
-                "Prueba con otro criterio de búsqueda o filtro."
-              )
-            ) : (
-              <>
-                <ul>{disponibles.slice(0, limiteDisp).map(filaDisponible)}</ul>
-                <p className={`px-4 py-3 text-center text-[11px] ${t.texto2}`}>
-                  Mostrando {Math.min(limiteDisp, disponibles.length)} de{" "}
-                  {disponibles.length}
-                </p>
-              </>
-            )}
-          </div>
+            </div>
+          )}
         </section>
       </div>
 
-      <footer
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-5 py-3.5 ${t.card}`}
-      >
-        <p className={`flex flex-wrap items-center gap-2 text-xs ${t.texto2}`}>
-          <ArrowRightLeft className="h-3.5 w-3.5 text-blue-600" />
-          <span>
-            Total:{" "}
-            <strong className="text-current">{totalEstudiantesRegistrados}</strong>{" "}
-            · Disponibles:{" "}
-            <strong className="text-current">{totalDisponibles}</strong>
-          </span>
-          {hayCambios && (
-            <>
-              <span>·</span>
-              <span className="font-semibold text-emerald-700">
-                +{agregados} nuevos
+      {/* ───── Barra flotante de cambios sin guardar ───── */}
+      {hayCambios && (
+        <div
+          role="region"
+          aria-label="Cambios sin guardar"
+          className="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-2xl flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-900 px-4 py-3 text-white shadow-2xl sm:bottom-5"
+        >
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+            <span className="flex items-center gap-1.5 font-semibold">
+              <ArrowRightLeft className="h-3.5 w-3.5 text-blue-400" />
+              Cambios sin guardar
+            </span>
+            {agregados > 0 && (
+              <span className="font-semibold text-emerald-400">+{agregados} nuevos</span>
+            )}
+            {quitados > 0 && (
+              <span className="font-semibold text-rose-400">−{quitados} quitados</span>
+            )}
+            {detallesModificados > 0 && (
+              <span className="font-semibold text-blue-300">
+                {detallesModificados} editados
               </span>
-              <span>·</span>
-              <span className="font-semibold text-rose-600">
-                −{quitados} quitados
-              </span>
-              {detallesModificados > 0 && (
-                <>
-                  <span>·</span>
-                  <span className="font-semibold text-blue-600">
-                    {detallesModificados} con fecha/empresa editada
-                  </span>
-                </>
-              )}
-            </>
-          )}
-        </p>
-
-        <div className="flex items-center gap-2.5">
-          {onVolver && (
+            )}
+          </div>
+          <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onVolver}
+              onClick={descartarCambios}
               disabled={guardando}
-              className={`rounded-lg border px-4 py-2 text-xs font-semibold transition disabled:opacity-40 ${t.boton}`}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-semibold text-slate-300 transition hover:bg-white/10 disabled:opacity-40"
             >
-              Volver
+              <Undo2 className="h-3.5 w-3.5" />
+              Descartar
             </button>
-          )}
-          <button
-            type="button"
-            onClick={guardarAsignacion}
-            disabled={guardando}
-            className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60"
-          >
-            {guardando && <Loader2 className="h-4 w-4 animate-spin" />}
-            {guardando ? "Guardando..." : "Guardar cambios"}
-          </button>
+            <button
+              type="button"
+              onClick={guardarAsignacion}
+              disabled={guardando}
+              className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-60"
+            >
+              {guardando ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              ) : (
+                <Save className="h-3.5 w-3.5" />
+              )}
+              {guardando ? "Guardando..." : "Guardar cambios"}
+            </button>
+          </div>
         </div>
-      </footer>
+      )}
     </div>
   );
 }

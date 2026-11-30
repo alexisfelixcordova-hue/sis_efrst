@@ -62,8 +62,12 @@ class EstudianteFotoTest extends TestCase
             'dni' => '98765432',
             'nombres' => 'Ana',
             'apellidos' => 'Prueba',
+            'semestre' => 'VI Semestre',
+            'direccion' => 'Av. Perú 123',
             'foto' => UploadedFile::fake()->image('alumna.png'),
-        ])->assertCreated();
+        ])->assertCreated()
+            ->assertJsonPath('data.programa_estudios', 'Diseño y Programación Web')
+            ->assertJsonPath('data.direccion', 'Av. Perú 123');
 
         $estudianteId = $creado->json('data.id_estudiante');
         $fotoInicial = $creado->json('data.foto_url');
@@ -87,5 +91,21 @@ class EstudianteFotoTest extends TestCase
 
         Storage::disk('public')->assertMissing($rutaActualizada);
         $this->assertNull(Estudiante::find($estudianteId)->foto_url);
+    }
+
+    public function test_student_creation_rejects_a_different_study_program(): void
+    {
+        $usuario = new User();
+        $usuario->setAttribute('id_usuario', 29);
+        Sanctum::actingAs($usuario);
+
+        $this->postJson('/api/estudiantes', [
+            'dni' => '12345678',
+            'nombres' => 'Ana',
+            'apellidos' => 'Prueba',
+            'semestre' => 'VI Semestre',
+            'programa_estudios' => 'Contabilidad',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('programa_estudios');
     }
 }

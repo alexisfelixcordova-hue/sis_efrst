@@ -13,7 +13,7 @@ const ROMANO = { 0: "Sin módulo", 1: "Módulo I", 2: "Módulo II", 3: "Módulo 
 
 const estados = {
   "Al día": { texto: "text-emerald-600", punto: "bg-emerald-500", hex: "#10b981" },
-  "Revisión pendiente": { texto: "text-amber-600", punto: "bg-amber-500", hex: "#f59e0b" },
+  "Revisión pendiente": { texto: "text-blue-600", punto: "bg-blue-500", hex: "#3b82f6" },
   Observado: { texto: "text-red-600", punto: "bg-red-500", hex: "#ef4444" },
   Completado: { texto: "text-blue-600", punto: "bg-blue-600", hex: "#2563eb" },
 };

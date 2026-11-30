@@ -5,6 +5,7 @@ import {
 } from 'react-icons/fi';
 import logo from '../../../assets/logo-iestp.png';
 import logoDpw from '../../../assets/logo-dpw.png';
+import api from '../../../api/axios';
 /* ───────────────────────────────────────────────────────────────
    LOGOS: pon aquí tus imágenes (o pásalas por props).
    Tamaños exactos del Word: IESTP 62.25 × 61.08 pt · DPW 75.75 × 67.1 pt
@@ -32,39 +33,117 @@ const formatearCorta = (iso) => {
   return `${d}/${m}/${y}`;
 };
 
-const crearBase = (estudiante) => ({
-  alumno: estudiante?.nombre || 'RIOS HAUMAN, Ada Wrist',
-  dni: estudiante?.dni || '76362524',
-  codigoDoc: estudiante?.codigo_documento || estudiante?.exp || 'CONST-EFSRT-2026-0839',
-  programa: estudiante?.modulo || 'Diseño y Programación Web',
-  semestre: 'II',
-  modulo: 'MODULO I',
-  nombreModulo: 'DISEÑO WEB Y APLICACIONES MULTIMEDIA',
-  competencia:
-    'Diseñar la presentación, animación, organización y navegación de los contenidos y servicios web, de acuerdo a las demandas del negocio, buenas prácticas de diseño, técnicas de diseño web, usabilidad y experiencia del usuario objetivo.',
-  indicadores: [
-    'Ensamblar e instalar componentes de Hardware y Software para el funcionamiento de redes e internet.',
-    'Diseñar la estructura de la página web para el desarrollo de aplicaciones por el lado del navegador.',
-    'Administrar de manera eficiente los recursos de alojamiento web de acuerdo a los estándares establecido.',
-    'Implementar los componentes de animación gráfica y elementos multimedia, de acuerdo a los prototipos y modelos.',
-  ].join('\n'),
-  razonSocial: 'Municipalidad Distrital de Chilca',
-  ruc: '20133696661',
-  area: 'Sub Gerencia de Procesos e Informática',
-  direccion: 'Av. Huancavelica N° 606',
-  representante: 'Ing. Huarcaya Winchez José Luis',
-  fechaInicio: '2022-01-21',
-  fechaFin: '2022-03-21',
-  horas: '128',
-  creditos: '4',
-  nota: '16',
-  fechaNota: '2022-12-27',
-  supervisor: 'Mg. Alejandra Fortunata Blanco Espinoza',
-  fecha: '2026-09-11',
-});
+const CATALOGOS_MODULO = {
+  1: {
+    nombre: 'GESTIÓN DE SOPORTE TÉCNICO, SEGURIDAD Y TECNOLOGÍAS DE LA INFORMACIÓN',
+    competencia: 'Instalar, configurar y brindar soporte a equipos informáticos y redes, aplicando medidas de seguridad y buenas prácticas.',
+    indicadores: [
+      'Ensamblar e instalar componentes de hardware y software.',
+      'Configurar sistemas operativos y herramientas informáticas.',
+      'Administrar recursos y servicios de red.',
+      'Aplicar medidas de seguridad informática.',
+    ],
+  },
+  2: {
+    nombre: 'DESARROLLO DE SOFTWARE Y GESTIÓN DE BASE DE DATOS',
+    competencia: 'Desarrollar aplicaciones de software y administrar datos mediante modelos, lenguajes y tecnologías vigentes.',
+    indicadores: [
+      'Analizar y diseñar soluciones de software.',
+      'Desarrollar componentes y funcionalidades de aplicaciones.',
+      'Diseñar, implementar y consultar bases de datos.',
+      'Verificar y documentar las soluciones desarrolladas.',
+    ],
+  },
+  3: {
+    nombre: 'GESTIÓN DE APLICACIONES PARA INTERNET Y PRODUCCIÓN MULTIMEDIA',
+    competencia: 'Diseñar y desarrollar aplicaciones web, servicios digitales y componentes multimedia conforme a los requerimientos del usuario.',
+    indicadores: [
+      'Diseñar la estructura de páginas y aplicaciones web.',
+      'Implementar componentes y funcionalidades web.',
+      'Administrar recursos y servicios de alojamiento web.',
+      'Integrar elementos multimedia y pruebas de usabilidad.',
+    ],
+  },
+};
 
-export default function VistaConstanciaPDF({ estudiante, onVolver, onGuardar, logoIestp = LOGO_IESTP, logoDpw = LOGO_DPW }) {
-  const base = useMemo(() => crearBase(estudiante), [estudiante]);
+const crearBase = (estudiante, detalle = null) => {
+  const data = detalle || estudiante || {};
+  const empresa = data.empresa && typeof data.empresa === 'object' ? data.empresa : {};
+  const idModulo = Number(data.id_modulo ?? estudiante?.id_modulo ?? 1) || 1;
+  const moduloInfo = CATALOGOS_MODULO[idModulo] || CATALOGOS_MODULO[1];
+  const apellidos = String(data.apellidos ?? '').trim();
+  const nombres = String(data.nombres ?? '').trim();
+  const nombreCompleto =
+    data.nombre && String(data.nombre).includes(',')
+      ? String(data.nombre).trim()
+      : apellidos || nombres
+      ? `${apellidos}${apellidos && nombres ? ', ' : ''}${nombres}`
+      : String(estudiante?.nombre ?? 'Estudiante no vinculado').trim();
+  const horas = Number(data.horas_acumuladas ?? data.hrs ?? estudiante?.hrs ?? 0) || 0;
+  const nota = data.nota ?? estudiante?.nota;
+  const fechaEmision = String(data.fecha_emision ?? estudiante?.fecha_emision ?? '').slice(0, 10);
+  const fechaInicio = String(data.fecha_inicio ?? estudiante?.fecha_inicio ?? '').slice(0, 10);
+  const fechaFin = String(data.fecha_fin ?? data.fecha_validacion ?? estudiante?.fecha_fin ?? '').slice(0, 10);
+  const fechaNota = String(data.fecha_validacion ?? estudiante?.fecha_validacion ?? '').slice(0, 10);
+  const nombreModulo = String(
+    data.nombre_modulo ??
+      estudiante?.nombre_modulo ??
+      (idModulo === 1 ? 'Módulo I' : idModulo === 2 ? 'Módulo II' : 'Módulo III')
+  ).toUpperCase();
+
+  return {
+    alumno: nombreCompleto,
+    dni: String(data.dni ?? estudiante?.dni ?? '').trim(),
+    codigoDoc: String(
+      data.codigo_documento ?? estudiante?.codigo_documento ?? estudiante?.exp ?? ''
+    ).trim(),
+    programa: String(data.programa_estudios ?? estudiante?.programa_estudios ?? 'Diseño y Programación Web').trim(),
+    semestre: String(data.semestre ?? estudiante?.semestre ?? '').trim(),
+    modulo: `MÓDULO ${['', 'I', 'II', 'III'][idModulo] || idModulo}`,
+    nombreModulo: nombreModulo || moduloInfo.nombre,
+    competencia: String(data.competencia ?? moduloInfo.competencia).trim(),
+    indicadores: (data.indicadores?.length ? data.indicadores : moduloInfo.indicadores).join('\n'),
+    razonSocial: String(empresa.razon_social ?? data.empresa_nombre ?? data.empresa ?? 'Empresa formadora asignada').trim(),
+    ruc: String(empresa.ruc ?? data.ruc ?? '').trim(),
+    area: String(empresa.area ?? data.area ?? '').trim(),
+    direccion: String(empresa.direccion ?? data.direccion_empresa ?? '').trim(),
+    representante: String(empresa.representante ?? data.representante ?? '').trim(),
+    representanteCargo: String(empresa.cargo_representante ?? data.cargo_representante ?? '').trim(),
+    ubicacion: String(empresa.ubicacion ?? '').trim(),
+    fechaInicio,
+    fechaFin,
+    horas: String(horas),
+    creditos: String(data.creditos ?? estudiante?.creditos ?? ''),
+    nota: nota === null || nota === undefined || nota === '' ? '' : String(nota),
+    fechaNota,
+    supervisor: String(data.asesor ?? estudiante?.asesor ?? 'Docente asesor EFSRT').trim(),
+    fecha: fechaEmision,
+  };
+};
+
+export default function VistaConstanciaPDF({
+  estudiante,
+  onVolver,
+  onGuardar,
+  logoIestp = LOGO_IESTP,
+  logoDpw = LOGO_DPW,
+  modoLote = false,
+  claveLote = '',
+  esUltimaLote = false,
+  onPreparadoLote,
+}) {
+  const idEstudiante = estudiante?.id_estudiante;
+  const idModulo = estudiante?.id_modulo;
+  const claveDetalle = idEstudiante && idModulo ? `${idEstudiante}:${idModulo}` : '';
+  const [detalleCargado, setDetalleCargado] = useState({ clave: '', data: null, error: '' });
+  const detalle = detalleCargado.clave === claveDetalle ? detalleCargado.data : null;
+  const cargandoDetalle = Boolean(claveDetalle) && detalleCargado.clave !== claveDetalle;
+  const errorDetalle = !claveDetalle
+    ? 'No se pudo identificar al estudiante y su módulo.'
+    : detalleCargado.clave === claveDetalle
+    ? detalleCargado.error
+    : '';
+  const base = useMemo(() => crearBase(estudiante, detalle), [estudiante, detalle]);
 
   const [datos, setDatos] = useState(base);
   const [panelAbierto, setPanelAbierto] = useState(false);
@@ -72,11 +151,60 @@ export default function VistaConstanciaPDF({ estudiante, onVolver, onGuardar, lo
   const [aviso, setAviso] = useState('');
   const avisoRef = useRef(null);
   const hojaRef = useRef(null);
+  const clavePreparadaLoteRef = useRef('');
 
   // Si llega otro estudiante, se reinician los datos editables
   useEffect(() => {
     setDatos(base);
   }, [base]);
+
+  useEffect(() => {
+    if (!claveDetalle) return undefined;
+
+    let activo = true;
+    api
+      .get(`/constancias-efsrt/detalle/${encodeURIComponent(idEstudiante)}/${encodeURIComponent(idModulo)}`)
+      .then(({ data }) => {
+        if (!activo) return;
+        if (!data?.data?.id_estudiante || !data?.data?.id_expediente) {
+          setDetalleCargado({
+            clave: claveDetalle,
+            data: null,
+            error: 'No se encontró el expediente vinculado a este estudiante y módulo.',
+          });
+          return;
+        }
+        setDetalleCargado({ clave: claveDetalle, data: data.data, error: '' });
+      })
+      .catch((error) => {
+        console.error('No se pudieron cargar los datos completos de la constancia:', error);
+        if (activo) {
+          setDetalleCargado({
+            clave: claveDetalle,
+            data: null,
+            error: 'No se pudieron cargar los datos actuales del expediente. Comprueba la conexión e inténtalo de nuevo.',
+          });
+        }
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, [idEstudiante, idModulo, claveDetalle]);
+
+  useEffect(() => {
+    if (
+      !modoLote
+      || !claveLote
+      || detalleCargado.clave !== claveDetalle
+      || clavePreparadaLoteRef.current === claveLote
+    ) {
+      return;
+    }
+
+    clavePreparadaLoteRef.current = claveLote;
+    onPreparadoLote?.(claveLote, detalleCargado.error || '');
+  }, [modoLote, claveLote, detalleCargado, claveDetalle, onPreparadoLote]);
 
   const d = datos;
   const indicadores = d.indicadores.split('\n').map((s) => s.trim()).filter(Boolean);
@@ -91,6 +219,7 @@ export default function VistaConstanciaPDF({ estudiante, onVolver, onGuardar, lo
   const cambiar = (campo) => (e) => setDatos((prev) => ({ ...prev, [campo]: e.target.value }));
 
   const handleImprimir = () => {
+    if (cargandoDetalle || errorDetalle) return;
     const hojaEl = hojaRef.current;
     if (!hojaEl) {
       window.print();
@@ -323,17 +452,24 @@ export default function VistaConstanciaPDF({ estudiante, onVolver, onGuardar, lo
             aria-expanded={panelAbierto}
           >
             <FiEdit3 className="w-4 h-4" /> Editar
-            {modificado && <span className="w-1.5 h-1.5 rounded-full bg-amber-500" aria-label="Con cambios" />}
+            {modificado && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" aria-label="Con cambios" />}
           </button>
           <button
             onClick={handleImprimir}
+            disabled={cargandoDetalle || Boolean(errorDetalle)}
             className="btn-lift flex items-center gap-2 px-4 h-9 text-white rounded-lg text-[12px] font-semibold cursor-pointer shadow-[0_6px_16px_-4px_color-mix(in_srgb,var(--acc)_60%,transparent)] hover:shadow-[0_10px_22px_-4px_color-mix(in_srgb,var(--acc)_70%,transparent)]"
             style={{ background: 'linear-gradient(180deg, var(--acc), var(--acc-dark))' }}
           >
-            <FiPrinter className="w-4 h-4" /> Imprimir
+            <FiPrinter className="w-4 h-4" /> {cargandoDetalle ? 'Cargando datos...' : 'Imprimir'}
           </button>
         </div>
       </div>
+
+      {errorDetalle && (
+        <div className="print:hidden mx-auto mb-4 max-w-4xl rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
+          {errorDetalle}
+        </div>
+      )}
 
       {/* Panel lateral de edición (Oculto al Imprimir) */}
       <aside
@@ -468,7 +604,7 @@ export default function VistaConstanciaPDF({ estudiante, onVolver, onGuardar, lo
 
       {/* ═══════════ DOCUMENTO — idéntico al Word (A4) ═══════════ */}
       <div className="hoja-wrap" style={{ zoom }}>
-        <div ref={hojaRef} className="hoja hoja-print-solo anim-paper">
+        <div ref={hojaRef} className={`hoja hoja-print-solo anim-paper${modoLote ? ` hoja-lote${esUltimaLote ? ' hoja-lote-final' : ''}` : ''}`}>
 
           {/* Cabecera */}
           {logoIestp
@@ -553,8 +689,8 @@ export default function VistaConstanciaPDF({ estudiante, onVolver, onGuardar, lo
                 <tr><td>RAZÓN SOCIAL:</td><td className="val" colSpan={3}>{d.razonSocial}</td></tr>
                 <tr><td>RUC:</td><td className="val" colSpan={3}>{d.ruc}</td></tr>
                 <tr><td>ÁREA: </td><td className="val" colSpan={3}>{d.area}</td></tr>
-                <tr><td>DIRECCIÓN: </td><td className="val" colSpan={3}>{d.direccion}</td></tr>
-                <tr><td>REPRESENTANTE:</td><td className="val" colSpan={3}>{d.representante}</td></tr>
+                <tr><td>DIRECCIÓN / UBICACIÓN:</td><td className="val" colSpan={3}>{[d.direccion, d.ubicacion].filter(Boolean).join(' — ')}</td></tr>
+                <tr><td>REPRESENTANTE / CARGO:</td><td className="val" colSpan={3}>{[d.representante, d.representanteCargo].filter(Boolean).join(' — ')}</td></tr>
                 <tr><td className="az" colSpan={4}>DATOS DE LAS EFSRT</td></tr>
                 <tr>
                   <td>FECHA DE INICIO:</td><td className="c">{formatearCorta(d.fechaInicio)}</td>

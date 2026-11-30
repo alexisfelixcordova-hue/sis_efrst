@@ -7,11 +7,11 @@ import apiHttp, { invalidateApiCache } from "../../../api/axios.js";
 const ESTADOS = [
   { id: "Por iniciar", hex: "#94a3b8", punto: "bg-slate-400" },
   { id: "En curso", hex: "#2563eb", punto: "bg-blue-600" },
-  { id: "En revisión", hex: "#f59e0b", punto: "bg-amber-500" },
+  { id: "En revisión", hex: "#6366f1", punto: "bg-indigo-500" },
   { id: "Finalizado", hex: "#10b981", punto: "bg-emerald-500" },
 ];
-const CARRILES = ["#2563eb", "#7c3aed", "#10b981", "#f59e0b", "#e11d48", "#0891b2", "#ea580c"];
-const AVATARES = ["bg-blue-600", "bg-violet-500", "bg-emerald-500", "bg-rose-500", "bg-amber-500", "bg-indigo-500", "bg-teal-500"];
+const CARRILES = ["#2563eb", "#7c3aed", "#10b981", "#6366f1", "#e11d48", "#0891b2", "#14b8a6"];
+const AVATARES = ["bg-blue-600", "bg-violet-500", "bg-emerald-500", "bg-rose-500", "bg-cyan-500", "bg-indigo-500", "bg-teal-500"];
 
 /* ───────────────────────── Conexión con la API ───────────────────────── */
 const dePro = (r) => ({
@@ -120,7 +120,7 @@ const plazo = (p) => {
 };
 const tonoClase = (tono, d, t) => ({
   mal: d ? "bg-red-950/50 text-red-300" : "bg-red-50 text-red-700",
-  aviso: d ? "bg-amber-950/50 text-amber-300" : "bg-amber-50 text-amber-700",
+  aviso: d ? "bg-blue-950/50 text-blue-300" : "bg-blue-50 text-blue-700",
   ok: d ? "bg-emerald-950/50 text-emerald-300" : "bg-emerald-50 text-emerald-700",
   normal: `${t.pista} ${t.suave}`,
 }[tono]);
@@ -191,7 +191,7 @@ function Confeti() {
   const [ps] = useState(() => Array.from({ length: 18 }, (_, i) => {
     const a = (i / 18) * Math.PI * 2 + Math.random() * 0.4;
     const r = 50 + Math.random() * 50;
-    return { dx: Math.cos(a) * r, dy: Math.sin(a) * r - 15, rot: Math.random() * 540 - 270, c: ["bg-emerald-400", "bg-blue-500", "bg-amber-400", "bg-rose-400", "bg-violet-400"][i % 5], w: i % 2 ? "h-2 w-1" : "h-1.5 w-1.5" };
+    return { dx: Math.cos(a) * r, dy: Math.sin(a) * r - 15, rot: Math.random() * 540 - 270, c: ["bg-emerald-400", "bg-blue-500", "bg-blue-400", "bg-rose-400", "bg-violet-400"][i % 5], w: i % 2 ? "h-2 w-1" : "h-1.5 w-1.5" };
   }));
   return (
     <span aria-hidden="true" className="pointer-events-none absolute right-8 top-8 z-10">
@@ -376,7 +376,7 @@ function Editor({ inicial, opciones, d, t, onGuardar, onCerrar, onEliminar }) {
 
           {error && <p role="alert" className="pj-rise text-xs font-medium text-red-500">{error}</p>}
           {descartar && (
-            <p role="alert" className={`pj-rise rounded-lg px-3 py-2 text-xs font-medium ${d ? "bg-amber-950/60 text-amber-300" : "bg-amber-100 text-amber-800"}`}>
+            <p role="alert" className={`pj-rise rounded-lg px-3 py-2 text-xs font-medium ${d ? "bg-blue-950/60 text-blue-300" : "bg-blue-100 text-blue-800"}`}>
               Tienes cambios sin guardar. Pulsa Esc otra vez para descartarlos o guarda el proyecto.
             </p>
           )}
@@ -667,7 +667,7 @@ export default function Projects({ darkMode }) {
 
         <button onClick={() => setSoloUrgentes(!soloUrgentes)} aria-pressed={soloUrgentes} disabled={!resumen.urgentes && !soloUrgentes}
           className={`flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-xs font-medium transition duration-150 active:scale-95 disabled:cursor-default disabled:opacity-50 ${foco} ${soloUrgentes ? t.chipOn : t.chipOff}`}>
-          <Clock size={13} className={resumen.urgentes ? "text-amber-500" : ""} />
+          <Clock size={13} className={resumen.urgentes ? "text-blue-500" : ""} />
           {resumen.urgentes ? `${resumen.urgentes} por vencer` : "Nada por vencer"}
         </button>
       </section>

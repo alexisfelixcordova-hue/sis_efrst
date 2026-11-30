@@ -29,4 +29,14 @@ class Estudiante extends Model
     {
         return $this->hasMany(ExpedienteEfsrt::class, 'id_estudiante', 'id_estudiante');
     }
+
+    public function asignacionesAsesor()
+    {
+        return $this->hasMany(AsignacionAsesor::class, 'id_estudiante', 'id_estudiante');
+    }
+
+    public function constancias()
+    {
+        return $this->hasMany(ConstanciaEmitida::class, 'id_estudiante', 'id_estudiante');
+    }
 }

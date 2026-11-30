@@ -1,17 +1,13 @@
-import { useState, useEffect, useMemo, useCallback } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import {
   Search,
   ClipboardCheck,
   CheckCircle2,
   Users,
   FileText,
-  MessageSquare,
   Upload,
   Paperclip,
-  Building2,
-  Briefcase,
   Eye,
-  Trash2,
   ExternalLink,
   ChevronRight,
   AlertCircle,
@@ -20,16 +16,17 @@ import {
   Square,
   RefreshCcw,
   Layers,
-  Award,
-  Sparkles,
+  FolderOpen,
+  ListChecks,
+  BarChart3,
+  Camera,
+  X,
+  Trash2,
 } from "lucide-react";
 
-import {
-  tema,
-  foco,
-  Cabecera,
-} from "../Docente/componentes/DocenteComun.jsx";
-import api from "../../../api/axios.js";
+import { tema, foco } from "../Docente/componentes/DocenteComun.jsx";
+import api, { invalidateApiCache } from "../../../api/axios.js";
+import { copiarImagenesEfsrtAlFileManager } from "../../../utils/fileManagerEfsrt.js";
 import AvatarEstudiante from "../../AvatarEstudiante.jsx";
 
 const TIPOS = [
@@ -50,12 +47,16 @@ const TIPOS = [
   },
 ];
 
-const ESTADOS_REVISION = ["Por revisar", "Observada", "Conforme"];
+const PESTANAS = [
+  { id: "evaluacion", label: "Evaluación", icono: ListChecks },
+  { id: "evidencias", label: "Evidencias", icono: FolderOpen },
+  { id: "resultados", label: "Resultados", icono: BarChart3 },
+];
 
 const COLOR_ESTADO = {
   "Sin registrar": "#94a3b8",
   "Por revisar": "#2563eb",
-  Observada: "#f59e0b",
+  Observada: "#3b82f6",
   Conforme: "#10b981",
 };
 
@@ -63,6 +64,7 @@ const CACHE_ALUMNOS_MEM = {
   clave: "",
   lista: null,
 };
+const LISTA_VACIA = Object.freeze([]);
 
 const obtenerTokenActual = () =>
   localStorage.getItem("access_token") ||
@@ -114,6 +116,16 @@ const extraerLista = (payload) => {
   if (Array.isArray(payload?.estudiantes)) return payload.estudiantes;
   if (Array.isArray(payload?.evidencias)) return payload.evidencias;
   return [];
+};
+
+const urlArchivoEvidencia = (ruta = "") => {
+  const valor = String(ruta || "").trim();
+  if (!valor || /^(https?:|data:|blob:)/i.test(valor)) return valor;
+  const base = String(api.defaults.baseURL || "").replace(/\/api\/?$/, "");
+  const path = valor.startsWith("/storage/")
+    ? valor
+    : `/storage/${valor.replace(/^\/+/, "")}`;
+  return `${base}${path}`;
 };
 
 const limpiarModulo = (txt = "") =>
@@ -171,12 +183,26 @@ const normalizarRegistro = (item = {}, idx = 0) => {
     dni,
     nombre: nombreCompleto,
     entidad:
+      item.empresa_razon_social ||
+      item.empresa_nombre ||
       item.entidad_nombre ||
       item.entidad ||
       item.empresa?.razon_social ||
+      est.empresa_razon_social ||
+      est.empresa_nombre ||
       est.entidad_nombre ||
       est.entidad ||
-      moduloNombre,
+      "Empresa no registrada",
+    encargado:
+      item.encargado_nombre ||
+      item.representante_empresa_nombre ||
+      item.supervisor_empresa_nombre ||
+      item.jefe_inmediato ||
+      item.supervisor ||
+      est.encargado_nombre ||
+      est.representante_empresa_nombre ||
+      est.supervisor_empresa_nombre ||
+      "Docente asesor EFSRT",
     proyecto:
       item.proyecto_titulo ||
       item.proyecto ||
@@ -200,6 +226,38 @@ const esImagen = (nombre = "", tipoMime = "") => {
   return /\.(jpe?g|png|gif|webp|bmp)$/i.test(String(nombre));
 };
 
+const esArchivoPermitido = (archivo) =>
+  [
+    "application/pdf",
+    "application/msword",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.ms-excel",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+  ].includes(archivo?.type) ||
+  /\.(pdf|doc|docx|xls|xlsx|jpe?g|png|webp|gif)$/i.test(
+    String(archivo?.name || "")
+  );
+
+const tipoMimePorNombre = (nombre = "") => {
+  const extension = String(nombre).split(".").pop()?.toLowerCase();
+  return {
+    pdf: "application/pdf",
+    doc: "application/msword",
+    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    jpg: "image/jpeg",
+    jpeg: "image/jpeg",
+    png: "image/png",
+    webp: "image/webp",
+    gif: "image/gif",
+  }[extension] || "";
+};
+
 const normalizarEstadoRevision = (val) => {
   const s = String(val || "").toLowerCase();
   if (s.includes("conform") || s.includes("aprob") || s === "validado") return "Conforme";
@@ -212,6 +270,33 @@ const formatoPeso = (bytes) => {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};
+
+const claveEvidenciaItem = (item, idx = 0) =>
+  String(item?.id ?? item?.name ?? `ev-item-${idx}`);
+
+const obtenerIdEvidencia = (item) => {
+  const id = item?.id_evidencia ?? item?.idEvidencia ?? item?.id;
+  return /^\d+$/.test(String(id ?? "")) ? String(id) : null;
+};
+
+const claveUnicaArchivo = (item) => {
+  if (item?.fileManagerId) return `file-manager:${item.fileManagerId}`;
+
+  const url = String(item?.url || item?.ruta_archivo_o_url || "")
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .replace(/\/+$/, "");
+  if (url) return `url:${url}`;
+
+  if (item?.file) {
+    return `file:${item.file.name}|${item.file.size}|${item.file.lastModified}`;
+  }
+
+  if (item?.id !== undefined && item?.id !== null) {
+    return `id:${item.id}`;
+  }
+
+  return `name:${item?.name || ""}|${item?.size || 0}`;
 };
 
 export default function EvaluacionEvidencias({
@@ -243,6 +328,7 @@ export default function EvaluacionEvidencias({
   const [evals, setEvals] = useState(() => leerStorage(storageEvalsKey, {}));
   const [archivos, setArchivos] = useState({});
 
+  const [pestanaActiva, setPestanaActiva] = useState("evaluacion");
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState("Todos");
   const [selAlumnoKey, setSelAlumnoKey] = useState(null);
@@ -252,11 +338,49 @@ export default function EvaluacionEvidencias({
   const [aviso, setAviso] = useState(null);
   const [arrastrando, setArrastrando] = useState(false);
   const [guardando, setGuardando] = useState(false);
+  const [eliminandoEvidencia, setEliminandoEvidencia] = useState("");
+  const [camaraAbierta, setCamaraAbierta] = useState(false);
+  const [camaraStream, setCamaraStream] = useState(null);
+  const [errorCamara, setErrorCamara] = useState("");
+  const [gestorArchivosAbierto, setGestorArchivosAbierto] = useState(false);
+  const [cargandoGestorArchivos, setCargandoGestorArchivos] = useState(false);
+  const [errorGestorArchivos, setErrorGestorArchivos] = useState("");
+  const [archivosGestor, setArchivosGestor] = useState([]);
+  const [seleccionGestor, setSeleccionGestor] = useState([]);
+  const [busquedaGestor, setBusquedaGestor] = useState("");
+  const videoCamaraRef = useRef(null);
+  const solicitudCamaraRef = useRef(0);
 
   const headersAuth = useCallback(() => {
     const token = obtenerTokenActual();
     return token ? { Authorization: `Bearer ${token}` } : {};
   }, []);
+
+  useEffect(() => {
+    if (!camaraAbierta || !camaraStream || !videoCamaraRef.current) return;
+    const video = videoCamaraRef.current;
+    video.srcObject = camaraStream;
+    video.play().catch(() => {
+      setErrorCamara("No se pudo iniciar la vista previa de la cámara.");
+    });
+    return () => {
+      video.srcObject = null;
+    };
+  }, [camaraAbierta, camaraStream]);
+
+  useEffect(() => {
+    const streamActual = camaraStream;
+    return () => {
+      streamActual?.getTracks().forEach((track) => track.stop());
+    };
+  }, [camaraStream]);
+
+  useEffect(
+    () => () => {
+      solicitudCamaraRef.current += 1;
+    },
+    []
+  );
 
   const estudiantesUnicos = useMemo(() => {
     const mapa = new Map();
@@ -270,8 +394,10 @@ export default function EvaluacionEvidencias({
         key: modKey,
         id_modulo: reg.id_modulo,
         id_expediente: reg.id_expediente,
+        portafolio_fisico_revisado: reg.portafolio_fisico_revisado,
         nombre: reg.modulo_nombre,
         entidad: reg.entidad,
+        encargado: reg.encargado,
         proyecto: reg.proyecto,
         raw: reg,
       };
@@ -303,6 +429,7 @@ export default function EvaluacionEvidencias({
               id_expediente: est.id_expediente,
               nombre: nom,
               entidad: est.entidad,
+              encargado: est.encargado,
               proyecto: nom,
               raw: est,
               esCatalogoExtra: true,
@@ -318,39 +445,29 @@ export default function EvaluacionEvidencias({
   }, [registros, modulosCatalogo]);
 
   const cargarEvidenciasAlumnoBD = useCallback(
-    async (alumno) => {
+    async (alumno, moduloSeleccionado = null) => {
       if (!alumno) return;
       const aKey = claveAlumno(alumno);
       const refId = alumno.id_estudiante ?? alumno.id;
       if (!refId) return;
+      const moduloRef = moduloSeleccionado || alumno.modulos?.[0] || null;
 
       setCargandoEvidenciasBD(true);
       try {
         const params = {
           id_estudiante: refId,
-          ...(alumno.id_expediente ? { id_expediente: alumno.id_expediente } : {}),
+          ...(moduloRef?.id_expediente
+            ? { id_expediente: moduloRef.id_expediente }
+            : {}),
+          ...(moduloRef?.id_modulo ? { id_modulo: moduloRef.id_modulo } : {}),
           ...(alumno.dni ? { dni: alumno.dni } : {}),
         };
 
-        const endpoints = [
-          "/evidencias-efsrt",
-          `/expediente-efsrt/${refId}/evidencias`,
-          `/alumnos/${refId}/evidencias-efsrt`,
-        ];
-
-        let filasEv = [];
-        for (const ep of endpoints) {
-          try {
-            const res = await api.get(ep, { params, headers: headersAuth() });
-            const lista = extraerLista(res.data);
-            if (lista.length > 0 || Array.isArray(res.data?.data)) {
-              filasEv = lista;
-              break;
-            }
-          } catch {
-            /* probar siguiente endpoint */
-          }
-        }
+        const respuesta = await api.get("/evidencias-efsrt", {
+          params,
+          headers: headersAuth(),
+        });
+        const filasEv = extraerLista(respuesta.data);
 
         if (filasEv.length > 0) {
           setEvals((prev) => {
@@ -361,13 +478,23 @@ export default function EvaluacionEvidencias({
               ).toLowerCase();
 
               const tipoMatch =
-                TIPOS.find((tObj) => tipoRaw.includes(tObj.id.toLowerCase().split(" ")[0])) ||
                 TIPOS.find((tObj) => tipoRaw.includes(tObj.id.toLowerCase())) ||
+                TIPOS.find((tObj) => tipoRaw.includes(tObj.id.toLowerCase().split(" ")[0])) ||
                 TIPOS[0];
 
+              const moduloFila = alumno.modulos?.find(
+                (modulo) =>
+                  (row.id_expediente &&
+                    String(modulo.id_expediente) === String(row.id_expediente)) ||
+                  (row.id_modulo &&
+                    String(modulo.id_modulo) === String(row.id_modulo)) ||
+                  (row.expediente?.id_modulo &&
+                    String(modulo.id_modulo) === String(row.expediente.id_modulo))
+              );
               const modRowKey =
+                moduloFila?.key ||
                 canonModulo(row.modulo_nombre || row.nombre_modulo || "") ||
-                alumno.modulos?.[0]?.key ||
+                moduloRef?.key ||
                 "general";
 
               const estadoRev = normalizarEstadoRevision(
@@ -378,16 +505,21 @@ export default function EvaluacionEvidencias({
                 ? row.archivos.map((f, idx) =>
                     typeof f === "string"
                       ? {
-                          id: `bd-${row.id ?? idx}-${idx}`,
+                          id: obtenerIdEvidencia(row) || `bd-${row.id ?? idx}-${idx}`,
+                          idEvidencia: obtenerIdEvidencia(row),
                           name: f.split("/").pop() || `evidencia_${idx + 1}`,
                           url: f,
                           size: 0,
                           esFoto: esImagen(f),
+                          nota: "",
+                          observacionItem: "",
                           seleccionada: row.seleccionada ?? row.revisada ?? true,
                           desdeBD: true,
                         }
                       : {
                           id: f.id ?? `bd-${row.id ?? idx}-${idx}`,
+                            idEvidencia:
+                              obtenerIdEvidencia(f) ?? obtenerIdEvidencia(row),
                           name: f.nombre_archivo || f.name || f.nombre || `evidencia_${idx + 1}`,
                           url: f.url || f.ruta || f.path || "",
                           size: Number(f.tamano || f.size || 0),
@@ -395,24 +527,39 @@ export default function EvaluacionEvidencias({
                             f.nombre_archivo || f.name || f.url || "",
                             f.mime_type || f.type
                           ),
+                          nota: f.nota ?? f.calificacion ?? "",
+                          observacionItem: f.observacion ?? f.nota_texto ?? "",
                           seleccionada: f.seleccionada ?? f.revisada ?? true,
                           desdeBD: true,
                         }
                   )
-                : row.archivo || row.url || row.ruta
+                : row.archivo || row.url || row.ruta || row.ruta_archivo_o_url
                   ? [
                       {
-                        id: `bd-${row.id ?? 0}`,
+                        id: obtenerIdEvidencia(row) || `bd-${row.id ?? 0}`,
+                        idEvidencia: obtenerIdEvidencia(row),
                         name:
                           row.nombre_archivo ||
-                          String(row.archivo || row.url || row.ruta).split("/").pop() ||
+                          String(
+                            row.archivo || row.url || row.ruta || row.ruta_archivo_o_url
+                          )
+                            .split("/")
+                            .pop() ||
                           "evidencia",
-                        url: row.url || row.archivo || row.ruta,
+                        url: urlArchivoEvidencia(
+                          row.url || row.archivo || row.ruta || row.ruta_archivo_o_url
+                        ),
                         size: Number(row.tamano || row.size || 0),
                         esFoto: esImagen(
-                          row.nombre_archivo || row.archivo || row.url || "",
+                          row.nombre_archivo ||
+                            row.archivo ||
+                            row.url ||
+                            row.ruta_archivo_o_url ||
+                            "",
                           row.mime_type || ""
                         ),
+                        nota: row.nota ?? "",
+                        observacionItem: "",
                         seleccionada: row.seleccionada ?? row.revisada ?? true,
                         desdeBD: true,
                       },
@@ -421,11 +568,26 @@ export default function EvaluacionEvidencias({
 
               const claveItem = `${aKey}|${modRowKey}|${tipoMatch.id}`;
               const existente = next[claveItem];
+              const archivosBDPrevios = existente?.archivosBD || [];
               const combinados = [
-                ...(existente?.archivosBD || []),
+                ...archivosBDPrevios.map((archivoPrevio) => {
+                  const archivoActualizado = archivosAdjuntos.find(
+                    (archivoNuevo) =>
+                      archivoPrevio.name === archivoNuevo.name &&
+                      archivoPrevio.url === archivoNuevo.url
+                  );
+                  return archivoActualizado
+                    ? {
+                        ...archivoPrevio,
+                        id: archivoActualizado.id,
+                        idEvidencia: archivoActualizado.idEvidencia,
+                        desdeBD: true,
+                      }
+                    : archivoPrevio;
+                }),
                 ...archivosAdjuntos.filter(
                   (aNew) =>
-                    !(existente?.archivosBD || []).some(
+                    !archivosBDPrevios.some(
                       (aOld) => aOld.name === aNew.name && aOld.url === aNew.url
                     )
                 ),
@@ -440,12 +602,18 @@ export default function EvaluacionEvidencias({
                 modulo_key: modRowKey,
                 tipo: tipoMatch.id,
                 comentario: row.comentario ?? row.observacion ?? existente?.comentario ?? "",
+                logros: row.logros ?? existente?.logros ?? "",
+                mejoras: row.aspectos_mejora ?? row.mejoras ?? existente?.mejoras ?? "",
                 calificacion:
                   row.calificacion ?? row.nota ?? existente?.calificacion ?? "",
                 estado: estadoRev,
-                revisado: Boolean(row.revisado ?? estadoRev === "Conforme"),
+                verificadoDocente: Boolean(
+                  row.verificado_docente ?? row.revisado ?? estadoRev === "Conforme"
+                ),
                 fecha:
-                  String(row.fecha_actualizacion || row.updated_at || row.fecha || "").slice(0, 10) ||
+                  String(
+                    row.fecha_actualizacion || row.updated_at || row.fecha || ""
+                  ).slice(0, 10) ||
                   existente?.fecha ||
                   new Date().toLocaleDateString("es-PE"),
                 archivosBD: combinados,
@@ -457,6 +625,13 @@ export default function EvaluacionEvidencias({
             return next;
           });
         }
+      } catch (error) {
+        setAviso({
+          tipo: "error",
+          texto:
+            error?.response?.data?.message ||
+            "No se pudieron cargar las evidencias del estudiante y módulo.",
+        });
       } finally {
         setCargandoEvidenciasBD(false);
       }
@@ -483,25 +658,46 @@ export default function EvaluacionEvidencias({
       setErrorAlumnos("");
 
       try {
-        const [resAlumnos, resModulos] = await Promise.all([
+        const [alumnosResult, modulosResult] = await Promise.allSettled([
           api.get("/mis-alumnos", { headers: headersAuth() }),
-          api.get("/modulos-profesionales", { params: { per_page: 100 } }).catch(() => ({ data: [] })),
+          api.get("/modulos-profesionales", {
+            params: { per_page: 100 },
+          }),
         ]);
+        if (alumnosResult.status === "rejected") {
+          throw alumnosResult.reason;
+        }
+
+        const resAlumnos = alumnosResult.value;
+        const listaMods =
+          modulosResult.status === "fulfilled"
+            ? extraerLista(modulosResult.value.data)
+            : [];
         const lista = extraerLista(resAlumnos.data).map(normalizarRegistro);
-        const listaMods = extraerLista(resModulos.data);
         CACHE_ALUMNOS_MEM.clave = claveActual;
         CACHE_ALUMNOS_MEM.lista = lista;
         setRegistros(lista);
         setModulosCatalogo(listaMods);
         guardarStorage(sKey, lista);
+        if (modulosResult.status === "rejected") {
+          setErrorAlumnos(
+            "Los alumnos se cargaron, pero no se pudo actualizar el catálogo de módulos."
+          );
+        }
       } catch (err) {
         console.error("Error al cargar alumnos asignados:", err);
         const respaldo = leerStorage(sKey, null);
         if (Array.isArray(respaldo)) {
           setRegistros(respaldo);
+          setErrorAlumnos(
+            "No se pudo conectar para actualizar los alumnos. Se muestran datos guardados que podrían estar desactualizados."
+          );
         } else {
           setRegistros([]);
-          setErrorAlumnos("No se pudieron cargar tus alumnos asignados.");
+          setErrorAlumnos(
+            err?.response?.data?.message ||
+              "No se pudieron cargar tus alumnos asignados."
+          );
         }
       } finally {
         setCargandoAlumnos(false);
@@ -511,7 +707,6 @@ export default function EvaluacionEvidencias({
   );
 
   useEffect(() => {
-    setEvals(leerStorage(storageEvalsKey, {}));
     sincronizarAlumnos({ forzarSpinner: false });
   }, [claveSesion, storageEvalsKey, sincronizarAlumnos]);
 
@@ -587,10 +782,12 @@ export default function EvaluacionEvidencias({
         setFiltro("Todos");
         setSelAlumnoKey(coincidente.alumnoKey);
         const modSugerido = canonModulo(norm.modulo_nombre);
-        const modExiste = coincidente.modulos.some((m) => m.key === modSugerido);
-        setSelModuloKey(modExiste ? modSugerido : coincidente.modulos[0]?.key || "");
+        const modulo =
+          coincidente.modulos.find((item) => item.key === modSugerido) ||
+          coincidente.modulos[0];
+        setSelModuloKey(modulo?.key || "");
         setTipoIdx(0);
-        cargarEvidenciasAlumnoBD(coincidente);
+        cargarEvidenciasAlumnoBD(coincidente, modulo);
         return;
       }
     }
@@ -600,7 +797,7 @@ export default function EvaluacionEvidencias({
       setSelAlumnoKey(primero.alumnoKey);
       setSelModuloKey(primero.modulos[0]?.key || "");
       setTipoIdx(0);
-      cargarEvidenciasAlumnoBD(primero);
+      cargarEvidenciasAlumnoBD(primero, primero.modulos[0]);
     }
   }, [estudianteSeleccionado, estudiantesUnicos, selAlumnoKey, cargarEvidenciasAlumnoBD]);
 
@@ -631,53 +828,100 @@ export default function EvaluacionEvidencias({
 
   const guardada = claveActual ? evals[claveActual] : null;
 
-  const bor = (claveActual && borradores[claveActual]) || {
+  const borBase = (claveActual && borradores[claveActual]) || {
     comentario: guardada?.comentario || "",
+    logros: guardada?.logros || "",
+    mejoras: guardada?.mejoras || "",
     estado: guardada?.estado || "Por revisar",
     calificacion: guardada?.calificacion ?? "",
+    verificadoDocente: Boolean(guardada?.verificadoDocente),
   };
+  const bor = borBase;
 
-  const setBor = (cambio) =>
-    claveActual &&
+  const setBor = (cambio) => {
+    if (!claveActual) return;
     setBorradores((prev) => ({
       ...prev,
       [claveActual]: { ...bor, ...cambio },
     }));
+  };
 
-  const archivosNuevos = claveActual ? archivos[claveActual] || [] : [];
-  const archivosBDActuales = guardada?.archivosBD || [];
+  const archivosNuevos = claveActual
+    ? archivos[claveActual] || LISTA_VACIA
+    : LISTA_VACIA;
+  const archivosBDActuales = guardada?.archivosBD || LISTA_VACIA;
 
-  const archivosSeleccionadosCount = useMemo(() => {
-    const bdSel = archivosBDActuales.filter((x) => x.seleccionada !== false).length;
-    const newSel = archivosNuevos.filter((x) => x.seleccionada !== false).length;
-    return bdSel + newSel;
+  const todasEvidenciasActuales = useMemo(() => {
+    const unicas = new Map();
+    [
+      ...archivosBDActuales.map((item, idx) => ({
+        ...item,
+        esDeBD: true,
+        indice: idx,
+        itemKey: claveEvidenciaItem(item, idx),
+      })),
+      ...archivosNuevos.map((item, idx) => ({
+        ...item,
+        esDeBD: false,
+        indice: idx,
+        itemKey: claveEvidenciaItem(item, idx),
+      })),
+    ].forEach((item) => {
+      const key = claveUnicaArchivo(item);
+      if (!unicas.has(key)) unicas.set(key, item);
+    });
+    return Array.from(unicas.values());
   }, [archivosBDActuales, archivosNuevos]);
 
-  const totalArchivosEvidencia = archivosBDActuales.length + archivosNuevos.length;
+  const fotosPortafolio = useMemo(
+    () => todasEvidenciasActuales.filter((item) => item.esFoto),
+    [todasEvidenciasActuales]
+  );
 
-  const sucio = !claveActual
-    ? false
-    : guardada
+  const documentosAdjuntos = useMemo(
+    () => todasEvidenciasActuales.filter((item) => !item.esFoto),
+    [todasEvidenciasActuales]
+  );
+
+  const archivosSeleccionadosCount = useMemo(() => {
+    return todasEvidenciasActuales.filter(
+      (item) => item.seleccionada !== false
+    ).length;
+  }, [todasEvidenciasActuales]);
+
+  const totalArchivosEvidencia = todasEvidenciasActuales.length;
+  const cambiosDetalle = Boolean(claveActual) &&
+    (guardada
       ? bor.comentario !== (guardada.comentario || "") ||
+        bor.logros !== (guardada.logros || "") ||
+        bor.mejoras !== (guardada.mejoras || "") ||
         bor.estado !== (guardada.estado || "Por revisar") ||
         String(bor.calificacion ?? "") !== String(guardada.calificacion ?? "") ||
-        archivosNuevos.length > 0
-      : archivosNuevos.length > 0 ||
-        bor.comentario.trim() !== "" ||
-        String(bor.calificacion ?? "").trim() !== "";
+        Boolean(bor.verificadoDocente) !== Boolean(guardada.verificadoDocente)
+      : bor.comentario.trim() !== "" ||
+        bor.logros.trim() !== "" ||
+        bor.mejoras.trim() !== "" ||
+        bor.estado !== "Por revisar" ||
+        String(bor.calificacion ?? "").trim() !== "" ||
+        Boolean(bor.verificadoDocente));
+
+  const sucio = Boolean(claveActual) &&
+    (cambiosDetalle || archivosNuevos.length > 0);
 
   const elegirAlumno = (est) => {
     setSelAlumnoKey(est.alumnoKey);
     setSelModuloKey(est.modulos[0]?.key || "");
     setTipoIdx(0);
     setAviso(null);
-    cargarEvidenciasAlumnoBD(est);
+    cargarEvidenciasAlumnoBD(est, est.modulos[0]);
   };
 
   const elegirModulo = (modKey) => {
     setSelModuloKey(modKey);
     setTipoIdx(0);
     setAviso(null);
+    const modulo = alumnoActual?.modulos?.find((item) => item.key === modKey);
+    if (alumnoActual && modulo) cargarEvidenciasAlumnoBD(alumnoActual, modulo);
   };
 
   const elegirTipo = (i) => {
@@ -706,29 +950,23 @@ export default function EvaluacionEvidencias({
   const agregarArchivos = (nuevos) => {
     if (!claveActual || nuevos.length === 0) return;
 
-    const permitidos = [
-      "application/pdf",
-      "application/msword",
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-      "application/vnd.ms-excel",
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/gif",
-    ];
-
-    const validos = nuevos.filter(
-      (archivo) => permitidos.includes(archivo.type) || esImagen(archivo.name, archivo.type)
+    const entradas = nuevos.map((entrada) =>
+      entrada instanceof File ? { file: entrada } : entrada
+    );
+    const validos = entradas.filter(
+      (entrada) =>
+        entrada?.file &&
+        (esArchivoPermitido(entrada.file) ||
+          esImagen(entrada.file.name, entrada.file.type))
     );
 
-    if (validos.length !== nuevos.length) {
+    if (validos.length !== entradas.length) {
       setAviso({ tipo: "error", texto: "Algunos archivos tienen un formato no permitido." });
     }
 
     const MAX_MB = 15;
     const dentroDelLimite = validos.filter(
-      (archivo) => archivo.size <= MAX_MB * 1024 * 1024
+      (entrada) => entrada.file.size <= MAX_MB * 1024 * 1024
     );
 
     if (dentroDelLimite.length !== validos.length) {
@@ -736,7 +974,7 @@ export default function EvaluacionEvidencias({
     }
 
     if (dentroDelLimite.length > 0) {
-      const mapeados = dentroDelLimite.map((file, i) => ({
+      const mapeados = dentroDelLimite.map(({ file, fileManagerId }, i) => ({
         id: `local-${Date.now()}-${i}`,
         file,
         name: file.name,
@@ -744,17 +982,42 @@ export default function EvaluacionEvidencias({
         type: file.type,
         esFoto: esImagen(file.name, file.type),
         previewUrl: esImagen(file.name, file.type) ? URL.createObjectURL(file) : "",
+        fileManagerId: fileManagerId || null,
+        nota: "",
+        observacionItem: "",
         seleccionada: true,
         desdeBD: false,
       }));
 
-      setArchivos((prev) => ({
-        ...prev,
-        [claveActual]: [...(prev[claveActual] || []), ...mapeados],
-      }));
+      const clavesExistentes = new Set(
+        (archivos[claveActual] || []).map(claveUnicaArchivo)
+      );
+      const mapeadosUnicos = mapeados.filter((item) => {
+        const key = claveUnicaArchivo(item);
+        if (clavesExistentes.has(key)) return false;
+        clavesExistentes.add(key);
+        return true;
+      });
 
-      if (validos.length === nuevos.length && dentroDelLimite.length === validos.length) {
-        setAviso(null);
+      if (mapeadosUnicos.length > 0) {
+        setArchivos((prev) => ({
+          ...prev,
+          [claveActual]: [...(prev[claveActual] || []), ...mapeadosUnicos],
+        }));
+      }
+
+      if (
+        validos.length === entradas.length &&
+        dentroDelLimite.length === validos.length
+      ) {
+        setAviso(
+          mapeadosUnicos.length < mapeados.length
+            ? {
+                tipo: "ok",
+                texto: "Los archivos repetidos no se añadieron nuevamente.",
+              }
+            : null
+        );
       }
     }
   };
@@ -769,6 +1032,179 @@ export default function EvaluacionEvidencias({
     setArrastrando(false);
     agregarArchivos(Array.from(e.dataTransfer.files || []));
   };
+
+  const abrirCamara = async () => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setAviso({
+        tipo: "error",
+        texto: "La cámara requiere un navegador compatible y una conexión segura (HTTPS).",
+      });
+      return;
+    }
+
+    const solicitud = ++solicitudCamaraRef.current;
+    setErrorCamara("");
+    setCamaraAbierta(true);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false,
+      });
+      if (solicitud !== solicitudCamaraRef.current) {
+        stream.getTracks().forEach((track) => track.stop());
+        return;
+      }
+      setCamaraStream(stream);
+    } catch (error) {
+      if (solicitud === solicitudCamaraRef.current) {
+        const mensaje =
+          error?.name === "NotAllowedError"
+            ? "Permite el acceso a la cámara para tomar evidencias."
+            : error?.name === "NotFoundError"
+              ? "No se encontró una cámara disponible en este dispositivo."
+              : error?.message || "No se pudo abrir la cámara.";
+        setErrorCamara(mensaje);
+        setAviso({ tipo: "error", texto: mensaje });
+      }
+    }
+  };
+
+  const cerrarCamara = () => {
+    solicitudCamaraRef.current += 1;
+    setCamaraAbierta(false);
+    setCamaraStream(null);
+  };
+
+  const capturarFoto = () => {
+    const video = videoCamaraRef.current;
+    if (!video?.videoWidth || !video?.videoHeight) {
+      setErrorCamara("Espera a que la cámara muestre la imagen antes de tomar la foto.");
+      return;
+    }
+
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      setErrorCamara("No se pudo preparar la imagen para guardarla.");
+      return;
+    }
+    context.drawImage(video, 0, 0);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          setErrorCamara("No se pudo crear el archivo de la foto.");
+          return;
+        }
+        const fecha = new Date().toISOString().replace(/[:.]/g, "-");
+        agregarArchivos([
+          new File([blob], `evidencia-${fecha}.jpg`, { type: "image/jpeg" }),
+        ]);
+        setAviso({
+          tipo: "ok",
+          texto: "Foto agregada. Presiona «Guardar cambios» para registrarla.",
+        });
+      },
+      "image/jpeg",
+      0.92
+    );
+  };
+
+  const abrirGestorArchivos = async () => {
+    setGestorArchivosAbierto(true);
+    setCargandoGestorArchivos(true);
+    setErrorGestorArchivos("");
+    setSeleccionGestor([]);
+    setBusquedaGestor("");
+    try {
+      invalidateApiCache("/apps/archivos");
+      const respuesta = await api.get("/apps/archivos", {
+        headers: headersAuth(),
+      });
+      const datos = respuesta?.data?.data || respuesta?.data || {};
+      setArchivosGestor(
+        (Array.isArray(datos.items) ? datos.items : []).filter(
+          (item) =>
+            item.tipo === "archivo" &&
+            esArchivoPermitido({
+              name: item.nombre,
+              type: item.mime_type || item.type || "",
+            })
+        )
+      );
+    } catch (error) {
+      setErrorGestorArchivos(
+        error?.response?.data?.message ||
+          "No se pudieron cargar los archivos del File Manager."
+      );
+    } finally {
+      setCargandoGestorArchivos(false);
+    }
+  };
+
+  const alternarSeleccionGestor = (id) => {
+    setSeleccionGestor((actuales) =>
+      actuales.includes(id)
+        ? actuales.filter((seleccionado) => seleccionado !== id)
+        : [...actuales, id]
+    );
+  };
+
+  const agregarDesdeGestorArchivos = async () => {
+    const seleccionados = archivosGestor.filter((item) =>
+      seleccionGestor.includes(String(item.id))
+    );
+    if (seleccionados.length === 0) {
+      setErrorGestorArchivos("Selecciona al menos un archivo para adjuntar.");
+      return;
+    }
+
+    setCargandoGestorArchivos(true);
+    setErrorGestorArchivos("");
+    try {
+      const entradas = await Promise.all(
+        seleccionados.map(async (item) => {
+          if (Number(item.tam || item.size || 0) > 15 * 1024 * 1024) {
+            throw new Error(`${item.nombre} supera el límite de 15 MB.`);
+          }
+          const respuesta = await api.get(
+            `/apps/archivos/${encodeURIComponent(item.id)}/descargar`,
+            { responseType: "blob", timeout: 120000 }
+          );
+          const tipoRespuesta =
+            respuesta.data.type && respuesta.data.type !== "application/octet-stream"
+              ? respuesta.data.type
+              : "";
+          const tipo =
+            item.mime_type ||
+            (String(item.type || "").includes("/") ? item.type : "") ||
+            tipoRespuesta ||
+            tipoMimePorNombre(item.nombre);
+          const file = new File([respuesta.data], item.nombre, {
+            type: tipo,
+          });
+          return { file, fileManagerId: String(item.id) };
+        })
+      );
+      agregarArchivos(entradas);
+      setGestorArchivosAbierto(false);
+    } catch (error) {
+      setErrorGestorArchivos(
+        error?.response?.data?.message ||
+          error?.message ||
+          "No se pudieron adjuntar los archivos seleccionados."
+      );
+    } finally {
+      setCargandoGestorArchivos(false);
+    }
+  };
+
+  const archivosGestorFiltrados = archivosGestor.filter((item) =>
+    String(item.nombre || "")
+      .toLowerCase()
+      .includes(busquedaGestor.trim().toLowerCase())
+  );
 
   const alternarSeleccionEvidencia = (esDeBD, indice) => {
     if (!claveActual) return;
@@ -796,17 +1232,87 @@ export default function EvaluacionEvidencias({
     }
   };
 
-  const eliminarArchivoNuevo = (indice) => {
-    if (!claveActual) return;
-    setArchivos((prev) => {
-      const lista = prev[claveActual] || [];
-      const target = lista[indice];
-      if (target?.previewUrl) URL.revokeObjectURL(target.previewUrl);
-      return {
+  const eliminarEvidencia = async (item) => {
+    if (!claveActual || guardando || eliminandoEvidencia) return;
+
+    const esPersistida = Boolean(item.esDeBD || item.desdeBD);
+    const idEvidencia = obtenerIdEvidencia(item);
+    if (esPersistida && !idEvidencia) {
+      setAviso({
+        tipo: "error",
+        texto: "No se identificó esta evidencia. Actualiza la lista e inténtalo nuevamente.",
+      });
+      return;
+    }
+
+    if (!window.confirm(`¿Eliminar la evidencia "${item.name}"?`)) return;
+
+    const claveArchivo = claveUnicaArchivo(item);
+    setEliminandoEvidencia(claveArchivo);
+    try {
+      if (esPersistida) {
+        await api.delete(`/evidencias/${idEvidencia}`, {
+          headers: headersAuth(),
+        });
+        invalidateApiCache("/evidencias-efsrt");
+      }
+
+      const archivosBDRestantes = esPersistida
+        ? archivosBDActuales.filter(
+            (archivo) => obtenerIdEvidencia(archivo) !== idEvidencia
+          )
+        : archivosBDActuales;
+      const archivosPendientesRestantes = (archivos[claveActual] || []).filter(
+        (archivo) => claveUnicaArchivo(archivo) !== claveArchivo
+      );
+      const archivosRestantes = Array.from(
+        new Map(
+          [...archivosBDRestantes, ...archivosPendientesRestantes].map(
+            (archivo) => [claveUnicaArchivo(archivo), archivo]
+          )
+        ).values()
+      );
+
+      if (esPersistida) {
+        const registroActualizado = {
+          ...(evals[claveActual] || guardada || {}),
+          id_evidencia: archivosBDRestantes.length
+            ? obtenerIdEvidencia(archivosBDRestantes[0])
+            : null,
+          archivosBD: archivosBDRestantes,
+          cantidadArchivos: archivosRestantes.length,
+          archivosSeleccionados: archivosRestantes
+            .filter((archivo) => archivo.seleccionada !== false)
+            .map((archivo) => archivo.name),
+          nombresArchivos: archivosRestantes.map((archivo) => archivo.name),
+        };
+        const evalsActualizados = {
+          ...evals,
+          [claveActual]: registroActualizado,
+        };
+        setEvals(evalsActualizados);
+        guardarStorage(storageEvalsKey, evalsActualizados);
+        window.dispatchEvent(new Event("evidencias:actualizadas"));
+        window.dispatchEvent(new Event("expediente:actualizado"));
+      }
+
+      setArchivos((prev) => ({
         ...prev,
-        [claveActual]: lista.filter((_, i) => i !== indice),
-      };
-    });
+        [claveActual]: archivosPendientesRestantes,
+      }));
+      if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+      setAviso({ tipo: "ok", texto: "La evidencia se eliminó." });
+    } catch (error) {
+      setAviso({
+        tipo: "error",
+        texto:
+          error?.response?.data?.message ||
+          error.message ||
+          "No se pudo eliminar la evidencia.",
+      });
+    } finally {
+      setEliminandoEvidencia("");
+    }
   };
 
   const abrirArchivo = (item) => {
@@ -839,15 +1345,17 @@ export default function EvaluacionEvidencias({
       return;
     }
 
-    if (totalArchivosEvidencia === 0 && !guardada && notaNum === null) {
+    if (notaNum === null && archivosNuevos.length === 0 && !cambiosDetalle) {
       setAviso({
         tipo: "error",
-        texto: "Adjunta al menos una foto/archivo o ingresa una calificación para registrar.",
+        texto: "No hay cambios pendientes. Adjunta evidencias o modifica la evaluación antes de guardar.",
       });
       return;
     }
 
     setGuardando(true);
+    let errorCopiaFileManager = "";
+    let evidenciasConfirmadas = false;
     try {
       const archivosSeleccionados = [
         ...archivosBDActuales.filter((x) => x.seleccionada !== false),
@@ -855,97 +1363,195 @@ export default function EvaluacionEvidencias({
       ];
 
       const idEst = alumnoActual.id_estudiante ?? alumnoActual.id;
+      const idExpediente =
+        moduloActual.id_expediente ?? alumnoActual.id_expediente ?? null;
+      let registrosGuardados = [];
 
-      const formData = new FormData();
-      formData.append("id_estudiante", String(idEst));
-      if (moduloActual.id_modulo) {
-        formData.append("id_modulo", String(moduloActual.id_modulo));
-      }
-      formData.append("modulo_nombre", moduloActual.nombre);
-      if (alumnoActual.id_expediente) {
-        formData.append("id_expediente", String(alumnoActual.id_expediente));
-      }
-      if (alumnoActual.dni) {
-        formData.append("dni", String(alumnoActual.dni));
-      }
-      formData.append("tipo_evidencia", tipoActual);
-      formData.append("tipo", tipoActual);
-      formData.append("estado_revision", bor.estado);
-      formData.append("estado", bor.estado);
-      formData.append("revisado", bor.estado === "Conforme" ? "1" : "0");
-      formData.append("comentario", bor.comentario || "");
-      formData.append("observacion", bor.comentario || "");
-      if (notaNum !== null) {
-        formData.append("calificacion", String(notaNum));
-        formData.append("nota", String(notaNum));
-      }
-      formData.append(
-        "evidencias_seleccionadas",
-        JSON.stringify(archivosSeleccionados.map((a) => a.id || a.name))
-      );
-
-      archivosNuevos.forEach((item) => {
-        if (item.file) {
-          formData.append("archivos[]", item.file, item.name);
-          formData.append("evidencias[]", item.file, item.name);
+      if (archivosNuevos.length > 0) {
+        if (!idEst || !moduloActual.id_modulo) {
+          throw new Error(
+            "Falta el estudiante o módulo para vincular las evidencias."
+          );
         }
-      });
 
-      let respuestaBD = null;
-      try {
+        const formData = new FormData();
+        formData.append("id_estudiante", String(idEst));
+        formData.append("id_modulo", String(moduloActual.id_modulo));
+        if (idExpediente) {
+          formData.append("id_expediente", String(idExpediente));
+        }
+        formData.append("tipo_evidencia", tipoActual);
+        formData.append("titulo_evidencia", tipoActual);
+
+        archivosNuevos.forEach((item) => {
+          if (item.file) formData.append("archivos[]", item.file, item.name);
+        });
+
         const res = await api.post("/evidencias-efsrt", formData, {
           headers: {
             ...headersAuth(),
             "Content-Type": "multipart/form-data",
           },
         });
-        respuestaBD = res?.data?.data || res?.data || null;
-      } catch {
-        /* mantener registro local sincronizado */
+        registrosGuardados = extraerLista(res?.data);
+        if (registrosGuardados.length === 0 && res?.data?.data) {
+          registrosGuardados = [res.data.data];
+        }
+        if (registrosGuardados.length !== archivosNuevos.length) {
+          throw new Error("El servidor no confirmó todos los archivos de evidencia.");
+        }
+
+        try {
+          const fotosNuevas = archivosNuevos
+            .filter((item) => item.esFoto && !item.fileManagerId)
+            .map((item) => item.file)
+            .filter(Boolean);
+          const resultadoFileManager = await copiarImagenesEfsrtAlFileManager({
+            archivos: fotosNuevas,
+            idExpediente,
+            idEstudiante: idEst,
+            idModulo: moduloActual.id_modulo,
+            nombreEstudiante:
+              alumnoActual.nombre ||
+              [alumnoActual.nombres, alumnoActual.apellidos]
+                .filter(Boolean)
+                .join(" "),
+            nombreModulo: moduloActual.nombre,
+          });
+          if (resultadoFileManager.fallidas > 0) {
+            errorCopiaFileManager =
+              `${resultadoFileManager.fallidas} foto(s) no se copiaron al Administrador de archivos.` +
+              (resultadoFileManager.mensajeError
+                ? ` ${resultadoFileManager.mensajeError}`
+                : "");
+          }
+        } catch (error) {
+          errorCopiaFileManager =
+            error?.response?.data?.message ||
+            error?.message ||
+            "No se pudieron copiar las fotos al Administrador de archivos.";
+        }
       }
 
-      if (notaNum !== null) {
-        await api
-          .post(
-            "/calificaciones-efsrt",
-            {
-              id_estudiante: idEst,
-              ...(moduloActual.id_modulo ? { id_modulo: moduloActual.id_modulo } : {}),
-              tipo_evidencia: tipoActual,
-              calificacion: notaNum,
-              nota: notaNum,
-              estado_revision: bor.estado,
-              observacion: bor.comentario || "",
-            },
-            { headers: headersAuth() }
-          )
-          .catch(() => null);
+      const archivosCombinados = Array.from(
+        new Map([
+          ...archivosBDActuales,
+          ...registrosGuardados.map((registro, index) => {
+            const item = archivosNuevos[index];
+            const ruta = registro.url || registro.ruta_archivo_o_url || "";
+            return {
+              id:
+                obtenerIdEvidencia(registro) ??
+                registro.id ??
+                item.id,
+              idEvidencia: obtenerIdEvidencia(registro),
+              name: registro.name || registro.nombre_archivo || item.name,
+              size: item.size,
+              esFoto: item.esFoto,
+              url: urlArchivoEvidencia(ruta),
+              nota: item.nota ?? "",
+              observacionItem: item.observacionItem ?? "",
+              seleccionada: item.seleccionada !== false,
+              desdeBD: true,
+            };
+          }),
+        ].map((item) => [claveUnicaArchivo(item), item])).values()
+      );
+
+      if (registrosGuardados.length > 0) {
+        const evaluacionConEvidencias = {
+          ...guardada,
+          id_evidencia:
+            registrosGuardados[0]?.id_evidencia ??
+            registrosGuardados[0]?.id ??
+            guardada?.id_evidencia ??
+            null,
+          id_expediente:
+            registrosGuardados[0]?.id_expediente ??
+            idExpediente ??
+            guardada?.id_expediente ??
+            null,
+          id_estudiante: idEst,
+          dni: alumnoActual.dni,
+          modulo_key: moduloActual.key,
+          tipo: tipoActual,
+          archivosBD: archivosCombinados,
+          cantidadArchivos: archivosCombinados.length,
+          nombresArchivos: archivosCombinados.map((item) => item.name),
+        };
+        const evalsParciales = {
+          ...evals,
+          [claveActual]: evaluacionConEvidencias,
+        };
+
+        setEvals(evalsParciales);
+        guardarStorage(storageEvalsKey, evalsParciales);
+        setArchivos((prev) => ({ ...prev, [claveActual]: [] }));
+        archivosNuevos.forEach((item) => {
+          if (item.previewUrl) URL.revokeObjectURL(item.previewUrl);
+        });
+        evidenciasConfirmadas = true;
+        window.dispatchEvent(new Event("evidencias:actualizadas"));
       }
 
-      const archivosCombinados = [
-        ...archivosBDActuales,
-        ...archivosNuevos.map((item) => ({
-          id: respuestaBD?.id ?? item.id,
-          name: item.name,
-          size: item.size,
-          esFoto: item.esFoto,
-          url: item.previewUrl || respuestaBD?.url || "",
-          seleccionada: item.seleccionada !== false,
-          desdeBD: true,
-        })),
-      ];
+      if (notaNum !== null || cambiosDetalle) {
+        await api.post(
+          "/calificaciones-efsrt",
+          {
+            ...(idExpediente ? { id_expediente: idExpediente } : {}),
+            id_estudiante: idEst,
+            ...(moduloActual.id_modulo
+              ? { id_modulo: moduloActual.id_modulo }
+              : {}),
+            ...(notaNum !== null
+              ? { calificacion: notaNum, nota: notaNum }
+              : {}),
+            ...(cambiosDetalle
+              ? {
+                  detalle_evaluacion: {
+                    tipo_evidencia: tipoActual,
+                    comentario: bor.comentario,
+                    logros: bor.logros,
+                    mejoras: bor.mejoras,
+                    estado_revision: bor.estado,
+                    verificado_docente: Boolean(bor.verificadoDocente),
+                    calificacion: notaNum,
+                    evidencias: archivosCombinados.map((item, index) => ({
+                      id: String(item.id ?? index),
+                      nombre: item.name,
+                      nota: item.nota ?? "",
+                      observacion: item.observacionItem ?? "",
+                      seleccionada: item.seleccionada !== false,
+                    })),
+                  },
+                }
+              : {}),
+          },
+          { headers: headersAuth() }
+        );
+      }
 
       const nuevaEval = {
-        id_evidencia: respuestaBD?.id_evidencia ?? respuestaBD?.id ?? guardada?.id_evidencia ?? null,
+        id_evidencia:
+          registrosGuardados[0]?.id_evidencia ??
+          registrosGuardados[0]?.id ??
+          guardada?.id_evidencia ??
+          null,
         id_expediente:
-          respuestaBD?.id_expediente ?? alumnoActual.id_expediente ?? guardada?.id_expediente ?? null,
+          registrosGuardados[0]?.id_expediente ??
+          idExpediente ??
+          guardada?.id_expediente ??
+          null,
         id_estudiante: idEst,
         dni: alumnoActual.dni,
         modulo_key: moduloActual.key,
         tipo: tipoActual,
         comentario: bor.comentario,
+        logros: bor.logros,
+        mejoras: bor.mejoras,
         calificacion: notaNum !== null ? notaNum : "",
         estado: bor.estado,
+        verificadoDocente: Boolean(bor.verificadoDocente),
         revisado: bor.estado === "Conforme",
         fecha: new Date().toLocaleDateString("es-PE"),
         archivosBD: archivosCombinados,
@@ -962,17 +1568,34 @@ export default function EvaluacionEvidencias({
       setEvals(nextEvals);
       guardarStorage(storageEvalsKey, nextEvals);
 
-      setArchivos((prev) => ({
-        ...prev,
-        [claveActual]: [],
-      }));
-
       window.dispatchEvent(new Event("expediente:actualizado"));
+      window.dispatchEvent(new Event("evidencias:actualizadas"));
       setAviso({
-        tipo: "ok",
-        texto: `${tipoActual} (${moduloActual.nombre}) guardada${
-          notaNum !== null ? ` · Nota: ${notaNum}/20` : ""
-        }.`,
+        tipo: errorCopiaFileManager ? "error" : "ok",
+        texto: errorCopiaFileManager
+          ? `Cambios guardados en el expediente. ${errorCopiaFileManager}`
+          : notaNum !== null
+            ? `${tipoActual} (${moduloActual.nombre}) guardada${
+                notaNum !== null
+                  ? ` · ${Number(notaNum).toFixed(2)} de 20`
+                  : ""
+              }.`
+            : archivosNuevos.length > 0
+              ? `${archivosNuevos.length} evidencia(s) guardada(s).`
+              : "Cambios guardados en el expediente.",
+      });
+    } catch (error) {
+      setAviso({
+        tipo: "error",
+        texto: evidenciasConfirmadas
+          ? `Las evidencias sí se guardaron, pero no se pudo guardar el detalle: ${
+              error?.response?.data?.message ||
+              error.message ||
+              "Error desconocido."
+            }`
+          : error?.response?.data?.message ||
+            error.message ||
+            "No se pudo guardar la evidencia del estudiante.",
       });
     } finally {
       setGuardando(false);
@@ -980,74 +1603,209 @@ export default function EvaluacionEvidencias({
   };
 
   const secundario = d ? "text-slate-400" : "text-slate-500";
-  const sub = d ? "bg-slate-800/50 border-slate-700" : "bg-slate-50 border-slate-200";
+  const campoSuave = d
+    ? "bg-slate-800/75 border-slate-700/80 text-slate-100 placeholder:text-slate-500"
+    : "bg-slate-100/80 border-slate-200/80 text-slate-800 placeholder:text-slate-400";
+  const tarjetaBorde = d
+    ? "bg-slate-900/70 border-slate-800"
+    : "bg-white border-slate-200/90";
 
-  const Chip = ({ estado }) => {
-    const c = COLOR_ESTADO[estado];
+  const renderTarjetaEvidencia = (item) => {
+    const sel = item.seleccionada !== false;
+    const srcFoto = item.previewUrl || item.url || "";
+    const claveArchivo = claveUnicaArchivo(item);
+    const eliminando = eliminandoEvidencia === claveArchivo;
+
     return (
-      <span
-        className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-        style={{ background: `${c}1a`, color: c }}
+      <div
+        key={`${item.esDeBD ? "bd" : "new"}-${item.itemKey}-${item.indice}`}
+        className={`rounded-xl border p-3.5 text-xs transition ${
+          sel
+            ? d
+              ? "border-blue-500/50 bg-blue-950/20"
+              : "border-blue-200 bg-blue-50/40"
+            : `${campoSuave}`
+        }`}
       >
-        <i className="h-1.5 w-1.5 rounded-full" style={{ background: c }} />
-        {estado}
-      </span>
+        <div className="flex items-start gap-3">
+          <button
+            type="button"
+            onClick={() => alternarSeleccionEvidencia(item.esDeBD, item.indice)}
+            title={sel ? "Elegida para revisión" : "Elegir para revisión"}
+            className="mt-0.5 shrink-0 cursor-pointer text-emerald-600"
+          >
+            {sel ? (
+              <CheckSquare size={16} />
+            ) : (
+              <Square size={16} className={secundario} />
+            )}
+          </button>
+
+          {item.esFoto && srcFoto ? (
+            <img
+              src={srcFoto}
+              alt={item.name}
+              onClick={() => abrirArchivo(item)}
+              className="h-11 w-11 shrink-0 cursor-pointer rounded-lg object-cover"
+            />
+          ) : (
+            <span
+              className={`grid h-11 w-11 shrink-0 place-items-center rounded-lg border ${campoSuave}`}
+            >
+              {item.esFoto ? <ImageIcon size={16} /> : <FileText size={16} />}
+            </span>
+          )}
+
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{item.name}</p>
+                <p className={`mt-0.5 text-[11px] ${secundario}`}>
+                  {item.esFoto ? "Foto del portafolio" : "Documento"}
+                  {item.size ? ` · ${formatoPeso(item.size)}` : ""}
+                  {" · "}
+                  {sel ? "Elegida" : "No elegida"}
+                </p>
+              </div>
+
+              <div className="flex shrink-0 items-center gap-1">
+                {(item.url || item.file) && (
+                  <button
+                    type="button"
+                    onClick={() => abrirArchivo(item)}
+                    title="Ver archivo"
+                    className="cursor-pointer rounded-lg p-1.5 text-slate-600 hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <Eye size={15} />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => eliminarEvidencia(item)}
+                  disabled={guardando || Boolean(eliminandoEvidencia)}
+                  title={eliminando ? "Eliminando..." : "Eliminar evidencia"}
+                  aria-label={`Eliminar ${item.name}`}
+                  className="cursor-pointer rounded-lg p-1.5 text-rose-600 transition hover:bg-rose-100 disabled:cursor-not-allowed disabled:opacity-50 dark:hover:bg-rose-950/40"
+                >
+                  <Trash2 size={15} />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
     );
   };
 
   return (
-    <div className={`space-y-5 text-sm ${t.texto}`}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Cabecera
-          t={t}
-          titulo="Evaluación y Evidencias EFSRT"
-          subtitulo="Cada estudiante aparece una sola vez; selecciona su módulo, adjunta evidencias y califica."
-          pill={`Por completar: ${incompletos}`}
-        />
+    <div className={`space-y-4 text-sm ${t.texto}`}>
+      {/* Barra superior estilo ficha de evaluación */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border px-4 py-3 ${tarjetaBorde}`}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={() => sincronizarAlumnos({ forzarSpinner: true })}
+            title="Actualizar lista de estudiantes"
+            className={`grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-lg border transition ${t.boton}`}
+          >
+            <RefreshCcw size={15} className={cargandoAlumnos ? "animate-spin" : ""} />
+          </button>
 
-        <button
-          type="button"
-          onClick={() => sincronizarAlumnos({ forzarSpinner: true })}
-          className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${t.boton}`}
-        >
-          <RefreshCcw size={13} className={cargandoAlumnos ? "animate-spin" : ""} />
-          Actualizar lista
-        </button>
+          {alumnoActual ? (
+            <>
+              <AvatarEstudiante
+                estudiante={alumnoActual}
+                className="h-9 w-9 shrink-0 rounded-full text-xs font-bold"
+                fallbackClassName="bg-blue-100 text-blue-700"
+              />
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold leading-tight">
+                  {alumnoActual.nombre}
+                </p>
+                <p className={`truncate text-xs ${secundario}`}>
+                  {moduloActual?.nombre || alumnoActual.modulo_nombre}
+                  {alumnoActual.dni ? ` · DNI ${alumnoActual.dni}` : ""}
+                </p>
+              </div>
+            </>
+          ) : (
+            <div>
+              <p className="text-sm font-bold">Evaluación de Evidencias EFSRT</p>
+              <p className={`text-xs ${secundario}`}>Selecciona un estudiante</p>
+            </div>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className={`rounded-full px-3 py-1 text-xs font-medium ${campoSuave}`}>
+            Por completar: {incompletos}
+          </span>
+
+          <button
+            type="button"
+            disabled={guardando || !alumnoActual}
+            onClick={guardar}
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold transition disabled:opacity-50 ${
+              d
+                ? "bg-slate-100 text-slate-900 hover:bg-white"
+                : "bg-slate-200/90 text-slate-700 hover:bg-slate-300/80"
+            } ${foco}`}
+          >
+            <ClipboardCheck size={14} />
+            {guardando ? "Guardando..." : "Guardar cambios"}
+          </button>
+        </div>
       </div>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[310px_minmax(0,1fr)]">
-        <section className={`${t.tarjeta} overflow-hidden rounded-xl`}>
-          <div className={`space-y-3 border-b p-4 ${t.borde}`}>
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xs font-bold uppercase tracking-wider">
-                Estudiantes asignados
-              </h2>
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${sub}`}>
+      {/* Franja de encargado / entidad */}
+      <div className={`rounded-xl border px-4 py-2.5 ${tarjetaBorde}`}>
+        <p className={`text-[11px] font-medium ${secundario}`}>
+          Encargado de la práctica / centro
+        </p>
+        <p className="mt-0.5 text-xs font-semibold">
+          {moduloActual?.encargado || alumnoActual?.encargado || "Docente asesor EFSRT"}
+        </p>
+        <p className={`text-[11px] ${secundario}`}>
+          {moduloActual?.entidad || alumnoActual?.entidad || "Empresa no registrada"}
+          {cargandoEvidenciasBD ? " · Sincronizando evidencias..." : ""}
+        </p>
+      </div>
+
+      <div className="grid items-start gap-5 lg:grid-cols-[290px_minmax(0,1fr)]">
+        {/* Lista compacta de estudiantes asignados */}
+        <aside className={`overflow-hidden rounded-xl border ${tarjetaBorde}`}>
+          <div className={`space-y-2.5 border-b p-3.5 ${t.borde}`}>
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold uppercase tracking-wider">
+                Estudiantes
+              </span>
+              <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${campoSuave}`}>
                 {estudiantesUnicos.length}
               </span>
             </div>
 
             <div className="relative">
               <Search
-                size={14}
-                className={`absolute left-3 top-1/2 -translate-y-1/2 ${secundario}`}
+                size={13}
+                className={`absolute left-2.5 top-1/2 -translate-y-1/2 ${secundario}`}
               />
               <input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Buscar estudiante, DNI o módulo..."
-                className={`w-full rounded-lg border py-2 pl-8 pr-3 text-xs outline-none ${t.entrada}`}
+                placeholder="Buscar nombre o DNI..."
+                className={`w-full rounded-lg border py-1.5 pl-8 pr-2.5 text-xs outline-none ${campoSuave}`}
               />
             </div>
 
-            <div className="flex gap-1.5">
+            <div className="flex gap-1">
               {["Todos", "Pendientes", "Completos"].map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setFiltro(f)}
-                  aria-pressed={filtro === f}
-                  className={`flex-1 cursor-pointer rounded-lg border px-2 py-1.5 text-xs font-medium transition-colors ${foco} ${
+                  className={`flex-1 cursor-pointer rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
                     filtro === f ? t.chipOn : t.boton
                   }`}
                 >
@@ -1057,60 +1815,69 @@ export default function EvaluacionEvidencias({
             </div>
           </div>
 
-          <ul className="max-h-[620px] divide-y divide-slate-200/60 overflow-y-auto dark:divide-slate-700/60">
+          {errorAlumnos && estudiantesUnicos.length > 0 && (
+            <div
+              role="status"
+              className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900/70 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              <AlertCircle size={14} className="mr-1.5 inline-block align-text-bottom" />
+              {errorAlumnos}
+            </div>
+          )}
+
+          <ul className="max-h-[680px] divide-y divide-slate-200/60 overflow-y-auto dark:divide-slate-800">
             {cargandoAlumnos && estudiantesUnicos.length === 0 ? (
-              <li className={`px-4 py-10 text-center text-xs ${secundario}`}>
-                Cargando estudiantes asignados...
+              <li className={`px-4 py-8 text-center text-xs ${secundario}`}>
+                Cargando estudiantes...
               </li>
-            ) : errorAlumnos ? (
-              <li className="px-4 py-10 text-center text-xs text-rose-500">
+            ) : errorAlumnos && estudiantesUnicos.length === 0 ? (
+              <li className="px-4 py-8 text-center text-xs text-rose-500">
                 {errorAlumnos}
               </li>
             ) : visibles.length === 0 ? (
-              <li className={`px-4 py-10 text-center text-xs ${secundario}`}>
-                No hay estudiantes asignados que coincidan.
+              <li className={`px-4 py-8 text-center text-xs ${secundario}`}>
+                Sin coincidencias.
               </li>
             ) : (
               visibles.map((est) => {
                 const activo = est.alumnoKey === selAlumnoKey;
                 const n = nRegistradasAlumno(est);
                 const maxEv = maxEvidenciasAlumno(est);
-                const modsCount = est.modulos.filter((m) => !m.esCatalogoExtra).length || 1;
                 return (
                   <li key={est.alumnoKey}>
                     <button
                       type="button"
                       onClick={() => elegirAlumno(est)}
-                      className={`flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors ${
+                      className={`flex w-full cursor-pointer items-center gap-2.5 px-3.5 py-2.5 text-left transition ${
                         activo
                           ? d
-                            ? "bg-blue-500/15"
-                            : "bg-blue-50/80"
+                            ? "bg-emerald-500/10"
+                            : "bg-emerald-50/70"
                           : t.fila
                       }`}
                     >
                       <AvatarEstudiante
                         estudiante={est}
-                        className="h-9 w-9 rounded-lg text-xs font-bold"
-                        fallbackClassName={activo ? "bg-blue-600 text-white" : "bg-blue-600/10 text-blue-600"}
+                        className="h-8 w-8 rounded-full text-xs font-bold"
+                        fallbackClassName={
+                          activo
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-200 text-slate-700"
+                        }
                       />
-
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-xs font-bold">{est.nombre}</span>
-                        <span className={`mt-0.5 block truncate text-[11px] ${secundario}`}>
-                          {est.dni ? `DNI ${est.dni} · ` : ""}
-                          {modsCount} {modsCount === 1 ? "módulo" : "módulos"}
+                        <span className="block truncate text-xs font-semibold">
+                          {est.nombre}
+                        </span>
+                        <span className={`block truncate text-[11px] ${secundario}`}>
+                          {est.dni ? `DNI ${est.dni}` : est.modulo_nombre}
                         </span>
                       </span>
-
-                      <span className="flex shrink-0 items-center gap-1 text-xs font-semibold">
+                      <span className="flex shrink-0 items-center gap-1 text-[11px] font-semibold">
                         <span className={n >= maxEv ? "text-emerald-600" : secundario}>
                           {n}/{maxEv}
                         </span>
-                        <ChevronRight
-                          size={14}
-                          className={activo ? "text-blue-600" : secundario}
-                        />
+                        <ChevronRight size={13} className={secundario} />
                       </span>
                     </button>
                   </li>
@@ -1118,441 +1885,483 @@ export default function EvaluacionEvidencias({
               })
             )}
           </ul>
-        </section>
+        </aside>
 
+        {/* Área principal de evaluación de evidencias */}
         {alumnoActual && moduloActual ? (
-          <section
-            key={`${alumnoActual.alumnoKey}-${moduloActual.key}`}
-            className={`${t.tarjeta} rounded-xl p-5 md:p-6`}
-          >
-            <div className={`flex flex-wrap items-start justify-between gap-4 border-b pb-4 ${t.borde}`}>
-              <div className="flex items-center gap-3">
-                <AvatarEstudiante
-                  estudiante={alumnoActual}
-                  className="h-11 w-11 rounded-xl text-sm font-bold"
-                  fallbackClassName="bg-blue-600 text-white"
-                />
-                <div>
-                  <h2 className="text-base font-bold">{alumnoActual.nombre}</h2>
-                  <p className={`text-xs ${secundario}`}>
-                    {alumnoActual.dni ? `DNI ${alumnoActual.dni}` : ""}
-                    {moduloActual.id_expediente ? ` · Expediente #${moduloActual.id_expediente}` : ""}
-                    {cargandoEvidenciasBD ? " · Sincronizando evidencias..." : ""}
-                  </p>
-                  <p className={`mt-1 flex flex-wrap items-center gap-3 text-xs ${secundario}`}>
-                    <span className="inline-flex items-center gap-1">
-                      <Building2 size={12} /> {moduloActual.entidad}
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Briefcase size={12} /> {moduloActual.nombre}
-                    </span>
-                  </p>
-                </div>
-              </div>
+          <div className="space-y-4">
+            {/* Secciones del expediente */}
+            <div className={`flex flex-wrap items-center justify-between gap-3 border-b ${t.borde}`}>
+              <nav
+                className="flex gap-4 sm:gap-6"
+                aria-label="Secciones del expediente EFSRT"
+              >
+                {PESTANAS.map((tab, index) => {
+                  const IconoTab = tab.icono;
+                  const activa = pestanaActiva === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setPestanaActiva(tab.id)}
+                      role="tab"
+                      aria-selected={activa}
+                      title={`Sección ${index + 1} de 3: ${tab.label}`}
+                      className={`inline-flex cursor-pointer items-center gap-2 border-b-2 pb-3 text-xs font-semibold transition ${
+                        activa
+                          ? "border-emerald-600 text-emerald-600"
+                          : `border-transparent ${secundario} hover:text-slate-900 dark:hover:text-white`
+                      }`}
+                    >
+                      <span className="grid h-5 w-5 place-items-center rounded-full bg-slate-200/70 text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">
+                        {index + 1}
+                      </span>
+                      <IconoTab size={14} />
+                      <span>{tab.label}</span>
+                      {tab.id === "evidencias" && (
+                        <span className={`rounded-full px-1.5 py-0.5 text-[10px] ${campoSuave}`}>
+                          {archivosSeleccionadosCount}/{totalArchivosEvidencia}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
 
               <button
                 type="button"
                 onClick={() => irAlExpedienteAlumno(alumnoActual)}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold text-blue-600 transition ${t.boton}`}
+                className="mb-2 inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
               >
-                Ver expediente
+                Abrir expediente
                 <ExternalLink size={12} />
               </button>
             </div>
 
-            <div className="mt-4">
-              <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <Layers size={13} className="text-blue-600" />
-                  Módulo del estudiante
-                </span>
-                <span className={secundario}>
-                  {nRegistradasModulo(alumnoActual.alumnoKey, moduloActual.key)}/{TIPOS.length} evidencias en este módulo
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-2">
-                {alumnoActual.modulos.map((mod) => {
-                  const activa = mod.key === moduloActual.key;
-                  const doneCount = nRegistradasModulo(alumnoActual.alumnoKey, mod.key);
-                  return (
-                    <button
-                      key={mod.key}
-                      type="button"
-                      onClick={() => elegirModulo(mod.key)}
-                      aria-pressed={activa}
-                      className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition ${foco} ${
-                        activa
-                          ? "border-blue-600 bg-blue-600 text-white shadow-sm shadow-blue-600/25"
-                          : t.boton
-                      }`}
-                    >
-                      <span>{mod.nombre}</span>
-                      <span
-                        className={`rounded-full px-1.5 py-0.5 text-[10px] ${
-                          activa
-                            ? "bg-white/20 text-white"
-                            : d
-                              ? "bg-slate-800 text-slate-300"
-                              : "bg-slate-100 text-slate-600"
-                        }`}
-                      >
-                        {doneCount}/{TIPOS.length}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-5">
-              <div className="mb-2 flex items-center justify-between text-xs">
-                <span className="inline-flex items-center gap-1.5 font-semibold">
-                  <Sparkles size={13} className="text-blue-600" />
-                  Tipo de evidencia
-                </span>
-                <span className={secundario}>
-                  {nRegistradasModulo(alumnoActual.alumnoKey, moduloActual.key)} de {TIPOS.length} registradas
-                </span>
-              </div>
-
-              <div className="grid gap-2 sm:grid-cols-3">
-                {TIPOS.map((tObj, i) => {
-                  const est = estadoEv(alumnoActual.alumnoKey, moduloActual.key, tObj.id);
-                  const act = i === tipoIdx;
-                  return (
-                    <button
-                      key={tObj.id}
-                      type="button"
-                      onClick={() => elegirTipo(i)}
-                      aria-pressed={act}
-                      className={`cursor-pointer rounded-xl border px-3.5 py-2.5 text-left transition ${foco} ${
-                        act ? "border-blue-600 bg-blue-600 text-white" : t.boton
-                      }`}
-                    >
-                      <div className="truncate text-xs font-semibold">{tObj.id}</div>
-                      <div
-                        className={`mt-0.5 text-[11px] ${act ? "text-white/85" : ""}`}
-                        style={act ? undefined : { color: COLOR_ESTADO[est] }}
-                      >
-                        {est}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div key={claveActual} className="mt-5 space-y-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold">{tipoActual}</h3>
-                  <p className={`text-xs ${secundario}`}>{tipoActualObj.ayuda}</p>
-                </div>
-                <Chip
-                  estado={estadoEv(alumnoActual.alumnoKey, moduloActual.key, tipoActual)}
-                />
-              </div>
-
-              <div>
-                <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <span className="inline-flex items-center gap-1.5 font-semibold">
-                    <Paperclip size={13} className="text-blue-600" />
-                    Fotos y archivos de evidencia
-                  </span>
-                  <span className={secundario}>
-                    Elegidas para revisión:{" "}
-                    <b className="text-blue-600">{archivosSeleccionadosCount}</b> /{" "}
-                    {totalArchivosEvidencia}
-                  </span>
-                </div>
-
-                <label
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setArrastrando(true);
-                  }}
-                  onDragLeave={() => setArrastrando(false)}
-                  onDrop={soltarArchivos}
-                  className={`flex cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-4 transition ${
-                    arrastrando
-                      ? "border-blue-600 bg-blue-600/10"
-                      : d
-                        ? "border-slate-600 hover:border-blue-500"
-                        : "border-slate-300 hover:border-blue-500 hover:bg-blue-50/40"
-                  }`}
-                >
-                  <Upload size={18} className="shrink-0 text-blue-600" />
-                  <span className="min-w-0">
-                    <span className="block text-xs font-semibold">
-                      Adjuntar varias fotos o archivos
-                    </span>
-                    <span className={`block text-[11px] ${secundario}`}>
-                      Haz clic o arrastra · Múltiples fotos (JPG, PNG, WEBP), PDF, Word o Excel · hasta 15 MB
-                    </span>
-                  </span>
-                  <input
-                    type="file"
-                    multiple
-                    accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
-                    onChange={adjuntarArchivos}
-                    className="hidden"
-                  />
+            {/* Selector de módulo y tipo de evidencia */}
+            <div className="flex flex-wrap items-center gap-3">
+              <div className={`min-w-[230px] flex-1 rounded-xl border px-3.5 py-2 ${tarjetaBorde}`}>
+                <label className={`block text-[11px] font-medium ${secundario}`}>
+                  Módulo
                 </label>
-
-                <div className="mt-3 space-y-2">
-                  {archivosBDActuales.map((item, index) => {
-                    const sel = item.seleccionada !== false;
-                    return (
-                      <div
-                        key={item.id || `${item.name}-${index}`}
-                        onClick={() => alternarSeleccionEvidencia(true, index)}
-                        className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-xs transition ${
-                          sel ? "border-blue-500/60 bg-blue-500/5" : sub
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            alternarSeleccionEvidencia(true, index);
-                          }}
-                          title={sel ? "Elegida para revisar" : "Elegir para revisar"}
-                          className="text-blue-600"
-                        >
-                          {sel ? (
-                            <CheckSquare size={16} />
-                          ) : (
-                            <Square size={16} className={secundario} />
-                          )}
-                        </button>
-
-                        {item.esFoto && item.url ? (
-                          <img
-                            src={item.url}
-                            alt={item.name}
-                            className="h-9 w-9 shrink-0 rounded object-cover"
-                          />
-                        ) : (
-                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded ${sub}`}>
-                            {item.esFoto ? <ImageIcon size={15} /> : <FileText size={15} />}
-                          </span>
-                        )}
-
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">{item.name}</p>
-                          <p className={`text-[10px] ${secundario}`}>
-                            {sel ? "Elegida para revisión" : "No elegida"}
-                            {item.size ? ` · ${formatoPeso(item.size)}` : ""}
-                          </p>
-                        </div>
-
-                        {item.url && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              abrirArchivo(item);
-                            }}
-                            title="Ver archivo"
-                            className="cursor-pointer rounded p-1.5 text-blue-600 hover:bg-blue-600/10"
-                          >
-                            <Eye size={15} />
-                          </button>
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  {archivosNuevos.map((archivo, index) => {
-                    const sel = archivo.seleccionada !== false;
-                    return (
-                      <div
-                        key={archivo.id || `${archivo.name}-${index}`}
-                        onClick={() => alternarSeleccionEvidencia(false, index)}
-                        className={`flex cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-xs transition ${
-                          sel ? "border-blue-500/60 bg-blue-500/5" : sub
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            alternarSeleccionEvidencia(false, index);
-                          }}
-                          title={sel ? "Elegida para revisar" : "Elegir para revisar"}
-                          className="text-blue-600"
-                        >
-                          {sel ? (
-                            <CheckSquare size={16} />
-                          ) : (
-                            <Square size={16} className={secundario} />
-                          )}
-                        </button>
-
-                        {archivo.esFoto && archivo.previewUrl ? (
-                          <img
-                            src={archivo.previewUrl}
-                            alt={archivo.name}
-                            className="h-9 w-9 shrink-0 rounded object-cover"
-                          />
-                        ) : (
-                          <span className={`grid h-9 w-9 shrink-0 place-items-center rounded ${sub}`}>
-                            {archivo.esFoto ? <ImageIcon size={15} /> : <FileText size={15} />}
-                          </span>
-                        )}
-
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate font-medium">{archivo.name}</p>
-                          <p className={`text-[10px] ${secundario}`}>
-                            {formatoPeso(archivo.size)} ·{" "}
-                            {sel ? "Elegida para revisión" : "No elegida"}
-                          </p>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            abrirArchivo(archivo);
-                          }}
-                          title="Ver archivo"
-                          className="cursor-pointer rounded p-1.5 text-blue-600 hover:bg-blue-600/10"
-                        >
-                          <Eye size={15} />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            eliminarArchivoNuevo(index);
-                          }}
-                          title="Quitar archivo"
-                          className="cursor-pointer rounded p-1.5 text-rose-500 hover:bg-rose-500/10"
-                        >
-                          <Trash2 size={15} />
-                        </button>
-                      </div>
-                    );
-                  })}
-
-                  {totalArchivosEvidencia === 0 && (
-                    <p className={`py-2 text-center text-xs ${secundario}`}>
-                      Sin fotos ni archivos adjuntos para esta evidencia.
-                    </p>
-                  )}
-                </div>
-              </div>
-
-              <div className="space-y-4">
-                <div className="flex flex-wrap items-end justify-between gap-4">
-                  <div className="space-y-2">
-                    <p className="text-xs font-semibold">Estado de la revisión</p>
-                    <div className="flex flex-wrap gap-2">
-                      {ESTADOS_REVISION.map((est) => {
-                        const act = bor.estado === est;
-                        const c = COLOR_ESTADO[est];
-                        return (
-                          <button
-                            key={est}
-                            type="button"
-                            onClick={() => setBor({ estado: est })}
-                            className={`cursor-pointer rounded-lg border px-3.5 py-1.5 text-xs font-semibold transition ${foco} ${
-                              act ? "text-white" : t.boton
-                            }`}
-                            style={act ? { background: c, borderColor: c } : undefined}
-                          >
-                            {est}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  <div className="w-36">
-                    <label
-                      htmlFor="ev-nota"
-                      className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold"
-                    >
-                      <Award size={13} className="text-blue-600" />
-                      Calificación (0–20)
-                    </label>
-                    <input
-                      id="ev-nota"
-                      type="number"
-                      min={0}
-                      max={20}
-                      step="0.5"
-                      value={bor.calificacion}
-                      onChange={(e) => setBor({ calificacion: e.target.value })}
-                      placeholder="Ej. 16"
-                      className={`w-full rounded-lg border px-3 py-1.5 text-xs font-semibold outline-none ${t.entrada}`}
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="ev-com"
-                    className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold"
+                <div className="mt-0.5 flex items-center gap-2">
+                  <Layers size={14} className="shrink-0 text-emerald-600" />
+                  <select
+                    value={moduloActual.key}
+                    onChange={(e) => elegirModulo(e.target.value)}
+                    className="w-full bg-transparent text-xs font-semibold outline-none"
                   >
-                    <MessageSquare size={13} />
-                    Comentarios y observaciones
-                  </label>
-                  <textarea
-                    id="ev-com"
-                    rows={3}
-                    value={bor.comentario}
-                    onChange={(e) => setBor({ comentario: e.target.value })}
-                    placeholder="Escribe observaciones sobre las evidencias elegidas..."
-                    className={`w-full resize-none rounded-lg border p-3 text-xs outline-none ${t.entrada}`}
-                  />
+                    {alumnoActual.modulos.map((mod) => (
+                      <option
+                        key={mod.key}
+                        value={mod.key}
+                        className={d ? "bg-slate-900 text-white" : "bg-white text-slate-900"}
+                      >
+                        {mod.nombre}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
-              <div className={`flex flex-wrap items-center justify-between gap-3 border-t pt-4 ${t.borde}`}>
-                <div className="text-xs">
-                  {aviso ? (
-                    <span
-                      className={`inline-flex items-center gap-1 font-semibold ${
-                        aviso.tipo === "ok" ? "text-emerald-600" : "text-rose-500"
-                      }`}
-                    >
-                      {aviso.tipo === "ok" ? (
-                        <CheckCircle2 size={14} />
-                      ) : (
-                        <AlertCircle size={14} />
-                      )}
-                      {aviso.texto}
-                    </span>
-                  ) : sucio ? (
-                    <span className="font-medium text-amber-600">Cambios sin guardar</span>
-                  ) : guardada ? (
-                    <span className={secundario}>Último registro: {guardada.fecha}</span>
-                  ) : null}
-                </div>
-
-                <button
-                  type="button"
-                  disabled={guardando}
-                  onClick={guardar}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 disabled:opacity-60 ${foco}`}
+              <div className={`min-w-[210px] rounded-xl border px-3.5 py-2 ${tarjetaBorde}`}>
+                <label className={`block text-[11px] font-medium ${secundario}`}>
+                  Tipo de evidencia
+                </label>
+                <select
+                  value={tipoIdx}
+                  onChange={(e) => elegirTipo(Number(e.target.value))}
+                  className="mt-0.5 w-full bg-transparent text-xs font-semibold outline-none"
                 >
-                  <ClipboardCheck size={15} />
-                  {guardando
-                    ? "Guardando..."
-                    : guardada
-                      ? "Actualizar y calificar"
-                      : "Guardar evidencia"}
-                </button>
+                  {TIPOS.map((tObj, i) => (
+                    <option
+                      key={tObj.id}
+                      value={i}
+                      className={d ? "bg-slate-900 text-white" : "bg-white text-slate-900"}
+                    >
+                      {tObj.id}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className={`flex items-center gap-4 px-2 text-xs ${secundario}`}>
+                <span>
+                  DNI <b className={t.texto}>{alumnoActual.dni || "—"}</b>
+                </span>
+                <span>
+                  Evidencias:{" "}
+                  <b className="text-emerald-600">
+                    {nRegistradasModulo(alumnoActual.alumnoKey, moduloActual.key)}/{TIPOS.length}
+                  </b>
+                </span>
               </div>
             </div>
-          </section>
+
+            <div className="space-y-4">
+              {/* Columna central */}
+              <div className="space-y-4">
+                {pestanaActiva === "evaluacion" && (
+                  <>
+                    <div className={`space-y-4 rounded-xl border p-4 ${tarjetaBorde}`}>
+                      <div className={`rounded-xl border p-3 ${campoSuave}`}>
+                        <p className={`text-[11px] ${secundario}`}>Título de evaluación</p>
+                        <p className="mt-0.5 text-xs font-semibold">
+                          {tipoActual} · {moduloActual.nombre}
+                        </p>
+                      </div>
+
+                      <div className={`rounded-xl border p-3 ${campoSuave}`}>
+                        <label
+                          htmlFor="obs-generales"
+                          className={`block text-[11px] ${secundario}`}
+                        >
+                          Observaciones generales del docente (opcional)
+                        </label>
+                        <textarea
+                          id="obs-generales"
+                          rows={2}
+                          value={bor.comentario}
+                          onChange={(e) => setBor({ comentario: e.target.value })}
+                          placeholder="Escribe aquí tus observaciones sobre el desempeño y evidencias del estudiante..."
+                          className="mt-1 w-full resize-none bg-transparent text-xs outline-none"
+                        />
+                      </div>
+
+                      <div className="grid gap-3 sm:grid-cols-2">
+                        <div className={`rounded-xl border p-3 ${campoSuave}`}>
+                          <label
+                            htmlFor="logros-ev"
+                            className={`block text-[11px] ${secundario}`}
+                          >
+                            Logros destacados
+                          </label>
+                          <textarea
+                            id="logros-ev"
+                            rows={2}
+                            value={bor.logros}
+                            onChange={(e) => setBor({ logros: e.target.value })}
+                            placeholder="Principales logros del estudiante..."
+                            className="mt-1 w-full resize-none bg-transparent text-xs outline-none"
+                          />
+                        </div>
+
+                        <div className={`rounded-xl border p-3 ${campoSuave}`}>
+                          <label
+                            htmlFor="mejoras-ev"
+                            className={`block text-[11px] ${secundario}`}
+                          >
+                            Aspectos por mejorar
+                          </label>
+                          <textarea
+                            id="mejoras-ev"
+                            rows={2}
+                            value={bor.mejoras}
+                            onChange={(e) => setBor({ mejoras: e.target.value })}
+                            placeholder="Aspectos que debe fortalecer..."
+                            className="mt-1 w-full resize-none bg-transparent text-xs outline-none"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Bloque de evidencias adjuntas con notas por evidencia */}
+                      <div className="pt-1">
+                        <div className="mb-2 flex items-center justify-between gap-2">
+                          <span className="text-xs font-bold">Evidencias adjuntas</span>
+                          <button
+                            type="button"
+                            onClick={() => setPestanaActiva("evidencias")}
+                            className="cursor-pointer text-xs font-semibold text-emerald-700 hover:underline dark:text-emerald-400"
+                          >
+                            Administrar ({totalArchivosEvidencia})
+                          </button>
+                        </div>
+
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <label
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setArrastrando(true);
+                          }}
+                          onDragLeave={() => setArrastrando(false)}
+                          onDrop={soltarArchivos}
+                          className={`flex flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-4 text-xs transition ${
+                            arrastrando
+                              ? "border-emerald-600 bg-emerald-500/10"
+                              : `${campoSuave} hover:border-emerald-500`
+                          }`}
+                        >
+                          <Upload size={15} className="text-emerald-600" />
+                          <span>
+                            Arrastra fotos del portafolio o archivos aquí, o{" "}
+                            <b className="font-semibold text-emerald-700 underline dark:text-emerald-400">
+                              elige evidencias
+                            </b>
+                          </span>
+                          <input
+                            type="file"
+                            multiple
+                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                            onChange={adjuntarArchivos}
+                            className="hidden"
+                          />
+                          </label>
+                          <button
+                            type="button"
+                            onClick={abrirGestorArchivos}
+                            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition ${campoSuave} hover:border-emerald-500`}
+                          >
+                            <FolderOpen size={15} className="text-emerald-600" />
+                            File Manager
+                          </button>
+                          <button
+                            type="button"
+                            onClick={abrirCamara}
+                            className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition ${campoSuave} hover:border-emerald-500`}
+                          >
+                            <Camera size={16} className="text-emerald-600" />
+                            Tomar foto
+                          </button>
+                        </div>
+
+                        {todasEvidenciasActuales.length > 0 && (
+                          <div className="mt-3 space-y-2.5">
+                            {todasEvidenciasActuales.map((item) =>
+                              renderTarjetaEvidencia(item)
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Fotos del portafolio */}
+                    <div className={`rounded-xl border p-4 ${tarjetaBorde}`}>
+                      <div className="mb-3 flex items-center justify-between">
+                        <div>
+                          <h3 className="text-xs font-bold">Fotos del portafolio</h3>
+                          <p className={`text-[11px] ${secundario}`}>
+                            Galería de imágenes registradas para {tipoActual}
+                          </p>
+                        </div>
+                        <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${campoSuave}`}>
+                          {fotosPortafolio.length} {fotosPortafolio.length === 1 ? "foto" : "fotos"}
+                        </span>
+                      </div>
+
+                      {fotosPortafolio.length > 0 ? (
+                        <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3">
+                          {fotosPortafolio.map((foto, idx) => {
+                            const src = foto.previewUrl || foto.url || "";
+                            return (
+                              <div
+                                key={`portafolio-${foto.itemKey}-${idx}`}
+                                className={`overflow-hidden rounded-xl border ${campoSuave}`}
+                              >
+                                {src ? (
+                                  <img
+                                    src={src}
+                                    alt={foto.name}
+                                    onClick={() => abrirArchivo(foto)}
+                                    className="h-28 w-full cursor-pointer object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-28 items-center justify-center">
+                                    <ImageIcon size={22} className={secundario} />
+                                  </div>
+                                )}
+                                <div className="flex items-center justify-between gap-2 p-2.5 text-xs">
+                                  <span className="truncate font-medium">{foto.name}</span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : (
+                        <p className={`py-3 text-center text-xs ${secundario}`}>
+                          Aún no hay fotos del portafolio en esta evidencia.
+                        </p>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                {pestanaActiva === "evidencias" && (
+                  <div className={`space-y-4 rounded-xl border p-4 ${tarjetaBorde}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-bold">
+                          Gestión de evidencias · {tipoActual}
+                        </h3>
+                        <p className={`text-xs ${secundario}`}>{tipoActualObj.ayuda}</p>
+                      </div>
+                      <span className={`rounded-md px-2.5 py-1 text-xs font-semibold ${campoSuave}`}>
+                        Elegidas: {archivosSeleccionadosCount}/{totalArchivosEvidencia}
+                      </span>
+                    </div>
+
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                    <label
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setArrastrando(true);
+                      }}
+                      onDragLeave={() => setArrastrando(false)}
+                      onDrop={soltarArchivos}
+                      className={`flex flex-1 cursor-pointer items-center gap-3 rounded-xl border border-dashed px-4 py-4 text-xs transition ${
+                        arrastrando
+                          ? "border-emerald-600 bg-emerald-500/10"
+                          : `${campoSuave} hover:border-emerald-500`
+                      }`}
+                    >
+                      <Paperclip size={16} className="shrink-0 text-emerald-600" />
+                      <span>
+                        <b className="font-semibold">Adjuntar fotos o documentos</b> · JPG, PNG, WEBP, PDF, Word o Excel (máx. 15 MB)
+                      </span>
+                      <input
+                        type="file"
+                        multiple
+                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                        onChange={adjuntarArchivos}
+                        className="hidden"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      onClick={abrirGestorArchivos}
+                      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition ${campoSuave} hover:border-emerald-500`}
+                    >
+                      <FolderOpen size={15} className="text-emerald-600" />
+                      File Manager
+                    </button>
+                    <button
+                      type="button"
+                      onClick={abrirCamara}
+                      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl border px-4 py-3 text-xs font-semibold transition ${campoSuave} hover:border-emerald-500`}
+                    >
+                      <Camera size={16} className="text-emerald-600" />
+                      Tomar foto
+                    </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {todasEvidenciasActuales.length > 0 ? (
+                        todasEvidenciasActuales.map((item) =>
+                          renderTarjetaEvidencia(item)
+                        )
+                      ) : (
+                        <p className={`py-6 text-center text-xs ${secundario}`}>
+                          No hay evidencias adjuntas para este tipo en el módulo actual.
+                        </p>
+                      )}
+                    </div>
+
+                    {documentosAdjuntos.length > 0 && (
+                      <div className="pt-2 text-xs">
+                        <p className={`mb-1.5 font-semibold ${secundario}`}>
+                          Documentos ({documentosAdjuntos.length})
+                        </p>
+                        <div className="flex flex-wrap gap-2">
+                          {documentosAdjuntos.map((doc) => (
+                            <button
+                              key={doc.itemKey}
+                              type="button"
+                              onClick={() => abrirArchivo(doc)}
+                              className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs ${t.boton}`}
+                            >
+                              <FileText size={13} />
+                              <span className="max-w-[180px] truncate">{doc.name}</span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {pestanaActiva === "resultados" && (
+                  <div className={`space-y-3 rounded-xl border p-4 ${tarjetaBorde}`}>
+                    <h3 className="text-sm font-bold">
+                      Resultados por evidencia · {moduloActual.nombre}
+                    </h3>
+                    {TIPOS.map((tObj) => {
+                      const key = claveEv(alumnoActual.alumnoKey, moduloActual.key, tObj.id);
+                      const regEv = evals[key];
+                      const est = estadoEv(alumnoActual.alumnoKey, moduloActual.key, tObj.id);
+                      const c = COLOR_ESTADO[est];
+                      return (
+                        <div
+                          key={tObj.id}
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs ${campoSuave}`}
+                        >
+                          <div>
+                            <p className="font-bold">{tObj.id}</p>
+                            <p className={`mt-0.5 ${secundario}`}>
+                              {regEv?.comentario || "Sin observaciones registradas."}
+                            </p>
+                            {regEv?.fecha && (
+                              <p className={`mt-1 text-[11px] ${secundario}`}>
+                                Fecha: {regEv.fecha}
+                              </p>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2.5">
+                            {regEv?.calificacion !== "" &&
+                              regEv?.calificacion !== undefined && (
+                                <span className="rounded-lg bg-emerald-600/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                                  {Number(regEv.calificacion).toFixed(2)} / 20
+                                </span>
+                              )}
+                            <span
+                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
+                              style={{ background: `${c}1a`, color: c }}
+                            >
+                              <i
+                                className="h-1.5 w-1.5 rounded-full"
+                                style={{ background: c }}
+                              />
+                              {est}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Estado de guardado / mensajes */}
+                {(aviso || sucio || guardada) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+                    {aviso ? (
+                      <span
+                        className={`inline-flex items-center gap-1 font-semibold ${
+                          aviso.tipo === "ok" ? "text-emerald-600" : "text-rose-500"
+                        }`}
+                      >
+                        {aviso.tipo === "ok" ? (
+                          <CheckCircle2 size={14} />
+                        ) : (
+                          <AlertCircle size={14} />
+                        )}
+                        {aviso.texto}
+                      </span>
+                    ) : sucio ? (
+                      <span className="font-medium text-emerald-700 dark:text-emerald-400">
+                        Cambios sin guardar
+                      </span>
+                    ) : (
+                      <span className={secundario}>Último registro: {guardada.fecha}</span>
+                    )}
+                  </div>
+                )}
+              </div>
+
+            </div>
+          </div>
         ) : (
           <section
-            className={`${t.tarjeta} flex min-h-[380px] flex-col items-center justify-center rounded-xl p-8 text-center`}
+            className={`${tarjetaBorde} flex min-h-[380px] flex-col items-center justify-center rounded-xl border p-8 text-center`}
           >
-            <Users size={28} className="mb-3 text-blue-600" />
+            <Users size={28} className="mb-3 text-emerald-600" />
             <h3 className="text-sm font-bold">Selecciona un estudiante asignado</h3>
             <p className={`mt-1 max-w-xs text-xs ${secundario}`}>
               Elige un alumno de la lista para ver sus evidencias de{" "}
@@ -1561,6 +2370,205 @@ export default function EvaluacionEvidencias({
           </section>
         )}
       </div>
+
+      {camaraAbierta && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) cerrarCamara();
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="camara-evidencias-titulo"
+            className={`w-full max-w-2xl rounded-2xl border p-4 shadow-2xl ${tarjetaBorde}`}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="camara-evidencias-titulo" className="text-sm font-bold">
+                  Tomar fotos de la evidencia
+                </h2>
+                <p className={`text-xs ${secundario}`}>
+                  Las fotos se guardarán al presionar «Guardar cambios».
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={cerrarCamara}
+                aria-label="Cerrar cámara"
+                className={`grid h-9 w-9 place-items-center rounded-lg ${t.boton}`}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            {errorCamara && (
+              <p role="alert" className="mb-3 rounded-lg bg-rose-500/10 p-3 text-xs text-rose-600">
+                {errorCamara}
+              </p>
+            )}
+
+            <div className="overflow-hidden rounded-xl bg-black">
+              {camaraStream ? (
+                <video
+                  ref={videoCamaraRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  className="max-h-[65vh] min-h-56 w-full object-contain"
+                />
+              ) : (
+                <div className="grid min-h-56 place-items-center text-sm text-white/80">
+                  Esperando la cámara...
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              {errorCamara && !camaraStream && (
+                <button
+                  type="button"
+                  onClick={abrirCamara}
+                  className={`rounded-lg px-4 py-2 text-xs font-semibold ${t.boton}`}
+                >
+                  Intentar nuevamente
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={!camaraStream}
+                onClick={capturarFoto}
+                className="inline-flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                <Camera size={15} />
+                Tomar otra foto
+              </button>
+              <button
+                type="button"
+                onClick={cerrarCamara}
+                className={`rounded-lg px-4 py-2 text-xs font-semibold ${t.boton}`}
+              >
+                Listo
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {gestorArchivosAbierto && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/70 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setGestorArchivosAbierto(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="file-manager-evidencias-titulo"
+            className={`flex max-h-[85vh] w-full max-w-xl flex-col rounded-2xl border p-4 shadow-2xl ${tarjetaBorde}`}
+          >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div>
+                <h2 id="file-manager-evidencias-titulo" className="text-sm font-bold">
+                  Adjuntar desde File Manager
+                </h2>
+                <p className={`text-xs ${secundario}`}>
+                  Selecciona fotos o documentos de hasta 15 MB.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGestorArchivosAbierto(false)}
+                aria-label="Cerrar File Manager"
+                className={`grid h-9 w-9 place-items-center rounded-lg ${t.boton}`}
+              >
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="relative mb-3">
+              <Search
+                size={14}
+                className={`absolute left-3 top-1/2 -translate-y-1/2 ${secundario}`}
+              />
+              <input
+                value={busquedaGestor}
+                onChange={(event) => setBusquedaGestor(event.target.value)}
+                placeholder="Buscar por nombre..."
+                aria-label="Buscar archivos del File Manager"
+                className={`w-full rounded-lg border py-2 pl-9 pr-3 text-xs outline-none ${campoSuave}`}
+              />
+            </div>
+
+            {errorGestorArchivos && (
+              <p role="alert" className="mb-3 rounded-lg bg-rose-500/10 p-3 text-xs text-rose-600">
+                {errorGestorArchivos}
+              </p>
+            )}
+
+            <div className="min-h-32 flex-1 overflow-y-auto rounded-lg border">
+              {cargandoGestorArchivos ? (
+                <p className={`p-6 text-center text-xs ${secundario}`}>
+                  Cargando archivos...
+                </p>
+              ) : archivosGestorFiltrados.length === 0 ? (
+                <p className={`p-6 text-center text-xs ${secundario}`}>
+                  No se encontraron archivos compatibles en File Manager.
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-200/70 dark:divide-slate-700">
+                  {archivosGestorFiltrados.map((item) => {
+                    const id = String(item.id);
+                    const seleccionado = seleccionGestor.includes(id);
+                    const peso = Number(item.tam || item.size || 0);
+                    return (
+                      <li key={id}>
+                        <label className="flex cursor-pointer items-center gap-3 p-3 text-xs hover:bg-emerald-500/5">
+                          <input
+                            type="checkbox"
+                            checked={seleccionado}
+                            onChange={() => alternarSeleccionGestor(id)}
+                            className="h-4 w-4 accent-emerald-600"
+                          />
+                          <FileText size={15} className="shrink-0 text-emerald-600" />
+                          <span className="min-w-0 flex-1 truncate font-medium">
+                            {item.nombre}
+                          </span>
+                          <span className={`shrink-0 ${secundario}`}>
+                            {formatoPeso(peso)}
+                          </span>
+                        </label>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setGestorArchivosAbierto(false)}
+                className={`rounded-lg px-4 py-2 text-xs font-semibold ${t.boton}`}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={cargandoGestorArchivos || seleccionGestor.length === 0}
+                onClick={agregarDesdeGestorArchivos}
+                className="rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Adjuntar {seleccionGestor.length || ""} archivo(s)
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }

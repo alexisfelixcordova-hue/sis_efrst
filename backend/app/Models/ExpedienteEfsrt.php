@@ -20,10 +20,17 @@ class ExpedienteEfsrt extends Model
         'fecha_inicio',
         'id_docente_asesor',
         'horas_acumuladas',
+        'nota',
         'estado_efsrt',
         'portafolio_fisico_revisado',
         'observaciones',
-        'fecha_validacion'
+        'detalle_evaluacion',
+        'fecha_validacion',
+        'fecha_fin',
+    ];
+
+    protected $casts = [
+        'detalle_evaluacion' => 'array',
     ];
 
     // Relaciones
@@ -34,7 +41,12 @@ class ExpedienteEfsrt extends Model
 
     public function modulo()
     {
-        return $this->belongsTo(ModuloProfesional::class, 'id_modulo', 'id_modulo');
+        return $this->belongsTo(Modulo::class, 'id_modulo', 'id_modulo');
+    }
+
+    public function docenteAsesor()
+    {
+        return $this->belongsTo(User::class, 'id_docente_asesor', 'id_usuario');
     }
 
     public function empresa()
@@ -54,5 +66,10 @@ class ExpedienteEfsrt extends Model
     public function evidencias()
     {
         return $this->hasMany(EvidenciaEfsrt::class, 'id_expediente', 'id_expediente');
+    }
+
+    public function constancias()
+    {
+        return $this->hasMany(ConstanciaEmitida::class, 'id_expediente', 'id_expediente');
     }
 }

@@ -11,7 +11,7 @@ class NotificacionController extends Controller
         'login' => true,
         'clave' => true,
         'constancias' => true,
-        'revisiones' => false,
+        'revisiones' => true,
         'sistema' => false,
         'asignaciones' => true,
     ];

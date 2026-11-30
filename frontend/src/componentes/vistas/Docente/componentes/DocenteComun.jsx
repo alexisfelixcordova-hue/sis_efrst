@@ -28,10 +28,10 @@ export const iniciales = (n = "") => {
 };
 
 export const colorEstado = (e) =>
-  ({ "Al día": "text-emerald-600", Completado: "text-blue-600", "Revisión pendiente": "text-amber-600", Observado: "text-red-600" }[e] || "text-slate-500");
+  ({ "Al día": "text-emerald-600", Completado: "text-blue-600", "Revisión pendiente": "text-blue-600", Observado: "text-red-600" }[e] || "text-slate-500");
 
 export const puntoEstado = (e) =>
-  ({ "Al día": "bg-emerald-500", Completado: "bg-blue-600", "Revisión pendiente": "bg-amber-500", Observado: "bg-red-500" }[e] || "bg-slate-400");
+  ({ "Al día": "bg-emerald-500", Completado: "bg-blue-600", "Revisión pendiente": "bg-blue-500", Observado: "bg-red-500" }[e] || "bg-slate-400");
 
 /* Alumnos del docente que inició sesión (GET /api/docentes/{id}) */
 export function useMisAlumnos() {

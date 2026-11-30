@@ -48,6 +48,30 @@ const normalizarDatosAsignacion = (est) => {
     est.asesor ||
     est.docente_asesor ||
     "";
+  const representanteNombre =
+    asigObj.representante_empresa_nombre ||
+    expObj.representante_empresa_nombre ||
+    estObj.representante_empresa_nombre ||
+    est.representante_empresa_nombre ||
+    "";
+  const representanteCargo =
+    asigObj.representante_empresa_cargo ||
+    expObj.representante_empresa_cargo ||
+    estObj.representante_empresa_cargo ||
+    est.representante_empresa_cargo ||
+    "";
+  const representanteTelefono =
+    asigObj.representante_empresa_telefono ||
+    expObj.representante_empresa_telefono ||
+    estObj.representante_empresa_telefono ||
+    est.representante_empresa_telefono ||
+    "";
+  const representanteCorreo =
+    asigObj.representante_empresa_correo ||
+    expObj.representante_empresa_correo ||
+    estObj.representante_empresa_correo ||
+    est.representante_empresa_correo ||
+    "";
   const idModulo =
     est.id_modulo ??
     estObj.id_modulo ??
@@ -78,6 +102,10 @@ const normalizarDatosAsignacion = (est) => {
               id_expediente: est.id_expediente ?? expObj.id_expediente ?? null,
               docente_asignado: asesorReal || "Docente no asignado",
               empresa: empresaReal || "Empresa no registrada",
+              representante_empresa_nombre: representanteNombre,
+              representante_empresa_cargo: representanteCargo,
+              representante_empresa_telefono: representanteTelefono,
+              representante_empresa_correo: representanteCorreo,
               horas_acumuladas: est.horas_acumuladas ?? 0,
               horas_requeridas: est.horas_requeridas ?? 160,
               nota: est.nota ?? null,
@@ -96,6 +124,10 @@ const normalizarDatosAsignacion = (est) => {
     id_modulo: idModulo,
     modulos,
     empresa: empresaReal,
+    representante_empresa_nombre: representanteNombre,
+    representante_empresa_cargo: representanteCargo,
+    representante_empresa_telefono: representanteTelefono,
+    representante_empresa_correo: representanteCorreo,
     ubicacion: ubicacionReal,
     asesor: asesorReal,
     docente_asesor: asesorReal,

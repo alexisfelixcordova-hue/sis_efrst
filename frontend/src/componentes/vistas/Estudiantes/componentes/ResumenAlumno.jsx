@@ -4,7 +4,7 @@ import { datosAcademicos, datosDocente, formatCiclo } from "./DatosPersonales";
 // Color según el estado del alumno (no distingue mayúsculas/minúsculas)
 const estados = {
   "al día": "text-emerald-600",
-  "revisión pendiente": "text-amber-600",
+  "revisión pendiente": "text-blue-600",
   observado: "text-red-600",
   completado: "text-blue-600",
 };
@@ -38,7 +38,7 @@ export default function ResumenAlumno({ estudiante, docente, darkMode = false })
     {
       icon: UserCheck,
       etiqueta: "Docente asesor",
-      valor: asesor || <span className="text-amber-600">Sin asignar</span>,
+      valor: asesor || <span className="text-blue-600">Sin asignar</span>,
     },
   ];
 

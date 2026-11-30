@@ -229,6 +229,35 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         estudiante?.empresa_razon_social ||
         estudiante?.empresa_nombre ||
         "Empresa no registrada",
+      id_representante_empresa:
+        m?.id_representante_empresa ??
+        expLocal?.id_representante_empresa ??
+        item?.id_representante_empresa ??
+        null,
+      representante_empresa_nombre:
+        m?.representante_empresa_nombre ||
+        m?.representante?.nombre ||
+        expLocal?.representante_empresa_nombre ||
+        item?.representante_empresa_nombre ||
+        "",
+      representante_empresa_cargo:
+        m?.representante_empresa_cargo ||
+        m?.representante?.cargo ||
+        expLocal?.representante_empresa_cargo ||
+        item?.representante_empresa_cargo ||
+        "",
+      representante_empresa_telefono:
+        m?.representante_empresa_telefono ||
+        m?.representante?.telefono ||
+        expLocal?.representante_empresa_telefono ||
+        item?.representante_empresa_telefono ||
+        "",
+      representante_empresa_correo:
+        m?.representante_empresa_correo ||
+        m?.representante?.correo ||
+        expLocal?.representante_empresa_correo ||
+        item?.representante_empresa_correo ||
+        "",
       horas_acumuladas: Number(
         m?.horas_acumuladas ?? expLocal?.horas_acumuladas ?? item?.horas_acumuladas ?? 0
       ),
@@ -254,6 +283,27 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         m?.comentario ||
         m?.observacion ||
         expLocal?.comentario ||
+        expLocal?.observacion ||
+        "",
+      actividades: Array.isArray(m?.actividades)
+        ? m.actividades
+        : Array.isArray(expLocal?.actividades)
+          ? expLocal.actividades
+          : [],
+      seguimientos: Array.isArray(m?.seguimientos)
+        ? m.seguimientos
+        : Array.isArray(expLocal?.seguimientos)
+          ? expLocal.seguimientos
+          : [],
+      historial: Array.isArray(m?.historial)
+        ? m.historial
+        : Array.isArray(expLocal?.historial)
+          ? expLocal.historial
+          : [],
+      observaciones:
+        m?.observaciones ||
+        m?.observacion ||
+        expLocal?.observaciones ||
         expLocal?.observacion ||
         "",
       adjuntado: adjuntadoMod,
@@ -341,6 +391,30 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         estudiante?.empresa_nombre ||
         estudiante?.empresa ||
         "Empresa no registrada",
+      id_representante_empresa:
+        item?.id_representante_empresa ??
+        expLocalPrin?.id_representante_empresa ??
+        null,
+      representante_empresa_nombre:
+        item?.representante_empresa_nombre ||
+        item?.representante?.nombre ||
+        expLocalPrin?.representante_empresa_nombre ||
+        "",
+      representante_empresa_cargo:
+        item?.representante_empresa_cargo ||
+        item?.representante?.cargo ||
+        expLocalPrin?.representante_empresa_cargo ||
+        "",
+      representante_empresa_telefono:
+        item?.representante_empresa_telefono ||
+        item?.representante?.telefono ||
+        expLocalPrin?.representante_empresa_telefono ||
+        "",
+      representante_empresa_correo:
+        item?.representante_empresa_correo ||
+        item?.representante?.correo ||
+        expLocalPrin?.representante_empresa_correo ||
+        "",
       horas_acumuladas: Number(
         item?.horas_acumuladas ??
           expLocalPrin?.horas_acumuladas ??
@@ -373,6 +447,12 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         expLocalPrin?.comentario ||
         expLocalPrin?.observacion ||
         "",
+      actividades: Array.isArray(item?.actividades) ? item.actividades : [],
+      seguimientos: Array.isArray(item?.seguimientos)
+        ? item.seguimientos
+        : [],
+      historial: Array.isArray(item?.historial) ? item.historial : [],
+      observaciones: item?.observaciones || item?.observacion || "",
       adjuntado: Boolean(
         item?.adjuntado_expediente ||
           item?.calificado ||
@@ -431,6 +511,12 @@ export const normalizarAlumnoRevision = (item, index) => {
     estudiante.imagen ||
     estudiante.avatar ||
     estudiante.foto_perfil ||
+    item.foto_url ||
+    item.fotografia ||
+    item.foto ||
+    item.imagen ||
+    item.avatar ||
+    item.foto_perfil ||
     "";
   const foto =
     fotoCruda && !/^(https?:|data:|blob:)/i.test(fotoCruda)
@@ -465,6 +551,11 @@ export const normalizarAlumnoRevision = (item, index) => {
     modulo: modActivo?.nombre_modulo || "Sin módulo asignado",
     docenteAsignado: modActivo?.docente_asignado || "Docente no asignado",
     empresa: modActivo?.empresa || "Empresa no registrada",
+    id_representante_empresa: modActivo?.id_representante_empresa ?? null,
+    representante_empresa_nombre: modActivo?.representante_empresa_nombre || "",
+    representante_empresa_cargo: modActivo?.representante_empresa_cargo || "",
+    representante_empresa_telefono: modActivo?.representante_empresa_telefono || "",
+    representante_empresa_correo: modActivo?.representante_empresa_correo || "",
     horasAcumuladas: modActivo?.horas_acumuladas ?? 0,
     horasRequeridas: modActivo?.horas_requeridas ?? 160,
     estadoPortafolio: modActivo?.estado_portafolio || "Pendiente de revisión",
@@ -545,10 +636,22 @@ export const inicialesRevision = (nombre = "") =>
 
 export function AvatarRevision({ estudiante, grande = false }) {
   const [errorImagen, setErrorImagen] = useState(false);
+  const fotoCruda =
+    estudiante?.foto ||
+    estudiante?.foto_url ||
+    estudiante?.fotografia ||
+    estudiante?.imagen ||
+    estudiante?.avatar ||
+    estudiante?.foto_perfil ||
+    "";
+  const foto =
+    fotoCruda && !/^(https?:|data:|blob:)/i.test(fotoCruda)
+      ? `${String(api.defaults.baseURL || "").replace(/\/api\/?$/, "")}/${String(fotoCruda).replace(/^\/+/, "")}`
+      : fotoCruda;
 
   useEffect(() => {
     setErrorImagen(false);
-  }, [estudiante?.foto]);
+  }, [foto]);
 
   const dimensiones = grande ? "h-24 w-24 text-2xl" : "h-12 w-12 text-sm";
 
@@ -556,9 +659,9 @@ export function AvatarRevision({ estudiante, grande = false }) {
     <div
       className={`flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-blue-100 font-bold text-blue-700 ${dimensiones}`}
     >
-      {estudiante?.foto && !errorImagen ? (
+      {foto && !errorImagen ? (
         <img
-          src={estudiante.foto}
+          src={foto}
           alt={estudiante.nombre}
           className="h-full w-full object-cover"
           onError={() => setErrorImagen(true)}
@@ -572,7 +675,7 @@ export function AvatarRevision({ estudiante, grande = false }) {
 
 export function EstadoEtiquetaRevision({ estado }) {
   const estilos = {
-    Pendiente: "bg-amber-50 text-amber-700 border-amber-200",
+    Pendiente: "bg-blue-50 text-blue-700 border-blue-200",
     "En revisión": "bg-blue-50 text-blue-700 border-blue-200",
     Aprobado: "bg-emerald-50 text-emerald-700 border-emerald-200",
     Observado: "bg-rose-50 text-rose-700 border-rose-200",
@@ -840,7 +943,7 @@ export default function ListaEstudiantesRevision({
               label: "Evaluaciones pendientes",
               valor: estudiantesPorModulo.filter((e) => !e.adjuntado).length,
               icono: Clock3,
-              color: "amber",
+              color: "blue",
             },
             {
               label: "Evaluaciones registradas",
@@ -868,8 +971,8 @@ export default function ListaEstudiantesRevision({
                     className={`rounded-2xl p-3 ${
                       item.color === "blue"
                         ? "bg-blue-50 text-blue-600"
-                        : item.color === "amber"
-                          ? "bg-amber-50 text-amber-600"
+                        : item.color === "blue"
+                          ? "bg-blue-50 text-blue-600"
                           : "bg-emerald-50 text-emerald-600"
                     }`}
                   >

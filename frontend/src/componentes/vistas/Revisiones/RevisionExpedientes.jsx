@@ -87,7 +87,7 @@ const puntoEstado = {
   "Sin revisar": "bg-slate-400",
 };
 
-const PALETA_MODULO = ["bg-cyan-500", "bg-blue-600", "bg-violet-500", "bg-amber-500", "bg-rose-500"];
+const PALETA_MODULO = ["bg-cyan-500", "bg-blue-600", "bg-violet-500", "bg-indigo-500", "bg-rose-500"];
 
 /* ───────────────────────── Animaciones ───────────────────────── */
 const ESTILOS = `
@@ -774,8 +774,6 @@ export default function RevisionExpedientes({
     : tabs.some((x) => x.id === moduloSeleccionado)
       ? moduloSeleccionado
       : "todos";
-  const idxTab = Math.max(0, tabs.findIndex((x) => x.id === moduloSel));
-
   /* ---------- Revisión de documentos y notas ---------- */
   const kAM = (est, mod) => `${est.k}::${mod.mk}`;
 
@@ -865,6 +863,7 @@ export default function RevisionExpedientes({
   }, [enAlcance, q, filtro]);
 
   const itemsAlcance = enAlcance.flatMap((r) => r.items);
+  const expedientesVisibles = visibles.reduce((total, registro) => total + registro.items.length, 0);
   const totalExp = itemsAlcance.length;
   const completos = itemsAlcance.filter((x) => x.r.estado === "Completo").length;
   const observados = itemsAlcance.filter((x) => x.r.o > 0).length;
@@ -931,7 +930,7 @@ export default function RevisionExpedientes({
         <ExpedienteErrorBoundary
           fallback={(errMsg) => (
             <div className={`${t.tarjeta} space-y-4 p-6`}>
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+              <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-800">
                 No se pudo cargar el componente externo <code>ExpedienteAlumno.jsx</code> ({errMsg}). Mostrando ficha directa del alumno:
               </div>
               <div className="grid gap-3 sm:grid-cols-2 text-xs">
@@ -1003,13 +1002,14 @@ export default function RevisionExpedientes({
 
       {/* División por módulo profesional */}
       {tabs.length > 1 && (
-        <div className={`${t.tarjeta} overflow-x-auto`}>
-          <div
-            role="tablist"
-            aria-label="Módulo profesional"
-            className="relative grid"
-            style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(9rem, 1fr))` }}
-          >
+        <section className={`${t.tarjeta} p-4 sm:p-5`}>
+          <div className="mb-4">
+            <h2 className="text-sm font-bold">Alcance de revisión</h2>
+            <p className={`mt-1 text-xs ${t.suave}`}>
+              Consulta todos tus alumnos o enfócate en un módulo profesional.
+            </p>
+          </div>
+          <div role="tablist" aria-label="Módulo profesional" className="flex flex-wrap gap-2">
             {tabs.map((tb) => {
               const activa = tb.id === moduloSel;
               return (
@@ -1035,24 +1035,31 @@ export default function RevisionExpedientes({
                       });
                     }
                   }}
-                  className={`flex cursor-pointer flex-col items-start gap-1 px-5 pb-4 pt-3.5 text-left transition-colors ${foco}`}
+                  className={`flex min-h-[88px] w-full cursor-pointer flex-col justify-between rounded-xl border p-3 text-left transition sm:w-[240px] ${
+                    activa
+                      ? d
+                        ? "border-blue-500 bg-blue-500/10 text-blue-200 shadow-sm"
+                        : "border-blue-600 bg-blue-50/70 text-blue-800 shadow-sm"
+                      : `${t.boton} ${d ? "bg-slate-900" : "bg-white"}`
+                  } ${foco}`}
                 >
-                  <span className="text-2xl font-extrabold leading-none tabular-nums">{tb.count}</span>
-                  <span className={`flex items-center gap-1.5 text-xs font-semibold ${activa ? "text-blue-600" : t.suave}`}>
-                    {tb.dot && <i className={`h-2 w-2 rounded-full ${tb.dot}`} />}
-                    {tb.label}
+                  <span className="flex w-full items-start justify-between gap-3">
+                    <span className="flex min-w-0 items-start gap-2">
+                      {tb.dot && <i className={`mt-1 h-2 w-2 shrink-0 rounded-full ${tb.dot}`} />}
+                      <span className="line-clamp-2 text-xs font-semibold leading-4">{tb.label}</span>
+                    </span>
+                    <span className={`rounded-lg px-2 py-0.5 text-sm font-bold tabular-nums ${
+                      activa ? "bg-blue-600 text-white" : t.pill
+                    }`}>
+                      {tb.count}
+                    </span>
                   </span>
-                  <span className={`max-w-full truncate text-[11px] ${t.suave}`}>{tb.sub}</span>
+                  <span className={`text-[11px] ${t.suave}`}>{tb.sub}</span>
                 </button>
               );
             })}
-            <span
-              aria-hidden="true"
-              className="absolute bottom-0 left-0 h-0.5 bg-blue-600 transition-transform duration-300 ease-out"
-              style={{ width: `${100 / tabs.length}%`, transform: `translateX(${idxTab * 100}%)` }}
-            />
           </div>
-        </div>
+        </section>
       )}
 
       {/* Resumen del alcance elegido */}
@@ -1096,61 +1103,76 @@ export default function RevisionExpedientes({
       </div>
 
       {/* Filtros */}
-      <section className={`${t.tarjeta} p-6`}>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="relative w-full sm:w-80">
-            <Search
-              size={15}
-              className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 ${t.suave}`}
-            />
-            <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar por DNI, nombres o apellidos…"
-              className={`w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm outline-none focus:ring-2 focus:ring-blue-600/15 ${t.entrada}`}
-            />
+      <section className={`${t.tarjeta} overflow-hidden`}>
+        <div className={`space-y-4 border-b p-4 sm:p-5 ${t.borde}`}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <h2 className="text-base font-bold">Alumnos y expedientes</h2>
+              <p className={`mt-1 text-xs ${t.suave}`}>
+                Mostrando {visibles.length} alumno(s) · {expedientesVisibles} expediente(s)
+              </p>
+            </div>
+            <span className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${t.pill}`}>
+              {filtro}
+            </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap gap-1.5">
-              {FILTROS.map((f) => (
-                <button
-                  key={f}
-                  type="button"
-                  onClick={() => setFiltro(f)}
-                  aria-pressed={filtro === f}
-                  className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${foco} ${
-                    filtro === f ? t.chipOn : t.boton
-                  }`}
-                >
-                  {f}
-                </button>
-              ))}
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="relative w-full xl:max-w-sm">
+              <Search
+                size={15}
+                className={`pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 ${t.suave}`}
+              />
+              <input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar por DNI, nombres o apellidos…"
+                className={`w-full rounded-xl border py-2.5 pl-10 pr-3 text-sm outline-none focus:ring-2 focus:ring-blue-600/15 ${t.entrada}`}
+              />
             </div>
 
-            <div className={`flex items-center gap-1 border-l pl-2 ${t.borde}`}>
-              <button
-                type="button"
-                onClick={() => setVistaActual("tarjetas")}
-                title="Tarjetas: un alumno por tarjeta"
-                aria-pressed={vistaActual === "tarjetas"}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                  vistaActual === "tarjetas" ? t.chipOn : t.boton
-                }`}
-              >
-                <LayoutGrid size={14} /> Tarjetas
-              </button>
-              <button
-                type="button"
-                onClick={() => setVistaActual("matriz")}
-                title="Matriz: alumnos por módulo"
-                aria-pressed={vistaActual === "matriz"}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                  vistaActual === "matriz" ? t.chipOn : t.boton
-                }`}
-              >
-                <TableIcon size={14} /> Matriz
-              </button>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between xl:justify-end">
+              <div role="group" aria-label="Filtrar expedientes" className="flex flex-wrap gap-1.5">
+                {FILTROS.map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    onClick={() => setFiltro(f)}
+                    aria-pressed={filtro === f}
+                    className={`cursor-pointer rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${foco} ${
+                      filtro === f ? t.chipOn : t.boton
+                    }`}
+                  >
+                    {f}
+                  </button>
+                ))}
+              </div>
+
+              <div className={`flex items-center gap-1 border-t pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0 ${t.borde}`}>
+                <span className={`mr-1 text-[11px] font-medium ${t.suave}`}>Vista</span>
+                <button
+                  type="button"
+                  onClick={() => setVistaActual("tarjetas")}
+                  title="Tarjetas: un alumno por tarjeta"
+                  aria-pressed={vistaActual === "tarjetas"}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                    vistaActual === "tarjetas" ? t.chipOn : t.boton
+                  }`}
+                >
+                  <LayoutGrid size={14} /> Tarjetas
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVistaActual("matriz")}
+                  title="Matriz: alumnos por módulo"
+                  aria-pressed={vistaActual === "matriz"}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
+                    vistaActual === "matriz" ? t.chipOn : t.boton
+                  }`}
+                >
+                  <TableIcon size={14} /> Matriz
+                </button>
+              </div>
             </div>
           </div>
         </div>

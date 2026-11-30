@@ -21,4 +21,14 @@ class Modulo extends Model
     {
         return $this->hasMany(ExpedienteEfsrt::class, 'id_modulo', 'id_modulo');
     }
+
+    public function asignacionesAsesor()
+    {
+        return $this->hasMany(AsignacionAsesor::class, 'id_modulo', 'id_modulo');
+    }
+
+    public function constancias()
+    {
+        return $this->hasMany(ConstanciaEmitida::class, 'id_modulo', 'id_modulo');
+    }
 }

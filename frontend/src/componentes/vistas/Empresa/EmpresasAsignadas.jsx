@@ -456,7 +456,7 @@ export default function EmpresasAsignadas({
       />
 
       {avisoApi && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs text-blue-800">
           <span>{avisoApi}</span>
           <button
             type="button"
@@ -500,7 +500,7 @@ export default function EmpresasAsignadas({
         <div className={`${tarjeta} rounded-2xl p-5`}>
           <div className="flex items-center justify-between">
             <span className={textoSecundario}>Horas acumuladas</span>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-500/10 text-amber-500">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-500/10 text-blue-500">
               <Clock size={20} />
             </span>
           </div>

@@ -169,7 +169,10 @@ function App() {
   useEffect(() => {
     const alAbrirExpedienteAlumno = (e) => {
       if (e?.detail) {
-        abrirFichaEstudiante(e.detail, "Constancias");
+        abrirFichaEstudiante(
+          e.detail,
+          e.detail.origenExpediente || "Constancias"
+        );
       }
     };
 

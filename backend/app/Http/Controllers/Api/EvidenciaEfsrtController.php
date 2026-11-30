@@ -5,22 +5,51 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\EvidenciaEfsrt;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 
 class EvidenciaEfsrtController extends Controller
 {
+    private const TIPOS_EVIDENCIA = [
+        'Ficha Asistencia',
+        'Informe Semanal',
+        'Evaluación Empresa',
+        'Enlace Repositorio Web',
+        'Bitácora semanal',
+        'Informe parcial',
+        'Informe final',
+    ];
+
     /**
      * Listar evidencias (con opción de filtrar por id_expediente)
      */
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'id_expediente' => 'sometimes|integer|min:1',
+            'id_estudiante' => 'sometimes|integer|min:1',
+            'id_modulo' => 'sometimes|integer|min:1',
+        ]);
         $query = EvidenciaEfsrt::with('expediente');
 
-        if ($request->has('id_expediente')) {
-            $query->where('id_expediente', $request->id_expediente);
+        if (isset($filters['id_expediente'])) {
+            $query->where('id_expediente', $filters['id_expediente']);
+        } elseif (isset($filters['id_estudiante']) || isset($filters['id_modulo'])) {
+            $query->whereHas('expediente', function ($expediente) use ($filters) {
+                if (isset($filters['id_estudiante'])) {
+                    $expediente->where('id_estudiante', $filters['id_estudiante']);
+                }
+                if (isset($filters['id_modulo'])) {
+                    $expediente->where('id_modulo', $filters['id_modulo']);
+                }
+            });
         }
 
-        $evidencias = $query->orderBy('id_evidencia', 'desc')->paginate(10);
+        $query->orderBy('id_evidencia', 'desc');
+        $evidencias = $filters
+            ? $query->get()
+            : $query->paginate(10);
 
         return response()->json([
             'success' => true,
@@ -33,40 +62,106 @@ class EvidenciaEfsrtController extends Controller
      */
     public function store(Request $request)
     {
-        $request->validate([
-            'id_expediente' => 'required|integer',
-            'tipo_evidencia' => 'required|string|in:Ficha Asistencia,Informe Semanal,Evaluación Empresa,Enlace Repositorio Web',
-            'titulo_evidencia' => 'required|string|max:150',
-            'archivo' => 'nullable|file|mimes:pdf,doc,docx,png,jpg,jpeg|max:10240',
-            'ruta_archivo_o_url' => 'nullable|string|max:255'
+        $validated = $request->validate([
+            'id_expediente' => 'nullable|integer|exists:expediente_efsrt,id_expediente',
+            'id_estudiante' => 'required_without:id_expediente|integer|exists:estudiantes,id_estudiante',
+            'id_modulo' => 'required_with:id_estudiante|integer|exists:modulos_profesionales,id_modulo',
+            'tipo_evidencia' => [
+                'required',
+                'string',
+                'max:50',
+                Rule::in(self::TIPOS_EVIDENCIA),
+            ],
+            'titulo_evidencia' => 'nullable|string|max:150',
+            'archivo' => 'nullable|file|mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg,webp,gif|max:15360',
+            'archivos' => 'sometimes|array|min:1',
+            'archivos.*' => 'file|mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg,webp,gif|max:15360',
+            'ruta_archivo_o_url' => 'nullable|string|max:255',
         ]);
 
-        $rutaFinal = '';
+        $idExpediente = $validated['id_expediente'] ?? DB::table('expediente_efsrt')
+            ->where('id_estudiante', $validated['id_estudiante'])
+            ->where('id_modulo', $validated['id_modulo'])
+            ->orderByDesc('id_expediente')
+            ->value('id_expediente');
 
-        if ($request->hasFile('archivo')) {
-            // Guarda en storage/app/public/evidencias_temp
-            $rutaFinal = $request->file('archivo')->store('evidencias_temp', 'public');
-        } elseif ($request->filled('ruta_archivo_o_url')) {
-            $rutaFinal = $request->ruta_archivo_o_url;
-        } else {
+        if (!$idExpediente) {
             return response()->json([
                 'success' => false,
-                'message' => 'Debe adjuntar un archivo o proporcionar una ruta/URL válida.'
-            ], 400);
+                'message' => 'No existe un expediente para el estudiante y módulo seleccionados.',
+            ], 422);
         }
 
-        $evidencia = EvidenciaEfsrt::create([
-            'id_expediente' => $request->id_expediente,
-            'tipo_evidencia' => $request->tipo_evidencia,
-            'titulo_evidencia' => $request->titulo_evidencia,
-            'ruta_archivo_o_url' => $rutaFinal,
-            'created_at' => now(),
-        ]);
+        $archivos = collect($request->file('archivos', []))
+            ->filter()
+            ->values();
+        if ($request->hasFile('archivo')) {
+            $archivos->push($request->file('archivo'));
+        }
+
+        if ($archivos->isEmpty() && !$request->filled('ruta_archivo_o_url')) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Adjunta al menos un archivo o proporciona una ruta/URL.',
+            ], 422);
+        }
+
+        $rutasGuardadas = [];
+        try {
+            $evidencias = DB::transaction(function () use ($archivos, $validated, $idExpediente, $request, &$rutasGuardadas) {
+                $titulo = $validated['titulo_evidencia']
+                    ?? $validated['tipo_evidencia'];
+                $evidencias = collect();
+
+                foreach ($archivos as $archivo) {
+                    $ruta = $archivo->store('evidencias_temp', 'public');
+                    if (!$ruta) {
+                        throw new \RuntimeException('No se pudo guardar un archivo de evidencia.');
+                    }
+                    $rutasGuardadas[] = $ruta;
+                    $evidencias->push(EvidenciaEfsrt::create([
+                        'id_expediente' => $idExpediente,
+                        'tipo_evidencia' => $validated['tipo_evidencia'],
+                        'titulo_evidencia' => $titulo,
+                        'ruta_archivo_o_url' => $ruta,
+                        'created_at' => now(),
+                    ]));
+                }
+
+                if ($archivos->isEmpty()) {
+                    $evidencias->push(EvidenciaEfsrt::create([
+                        'id_expediente' => $idExpediente,
+                        'tipo_evidencia' => $validated['tipo_evidencia'],
+                        'titulo_evidencia' => $titulo,
+                        'ruta_archivo_o_url' => $request->input('ruta_archivo_o_url'),
+                        'created_at' => now(),
+                    ]));
+                }
+
+                return $evidencias;
+            });
+        } catch (\Throwable $error) {
+            if ($rutasGuardadas) {
+                Storage::disk('public')->delete($rutasGuardadas);
+            }
+            throw $error;
+        }
+
+        $datos = $evidencias->map(function (EvidenciaEfsrt $evidencia) {
+            $ruta = $evidencia->ruta_archivo_o_url;
+            return [
+                ...$evidencia->toArray(),
+                'name' => basename($ruta),
+                'url' => filter_var($ruta, FILTER_VALIDATE_URL)
+                    ? $ruta
+                    : Storage::disk('public')->url($ruta),
+            ];
+        })->values();
 
         return response()->json([
             'success' => true,
-            'message' => 'Evidencia registrada correctamente',
-            'data' => $evidencia
+            'message' => 'Evidencia registrada correctamente.',
+            'data' => $datos->count() === 1 ? $datos->first() : $datos,
         ], 201);
     }
 
@@ -106,7 +201,12 @@ class EvidenciaEfsrtController extends Controller
 
         $request->validate([
             'id_expediente' => 'sometimes|integer',
-            'tipo_evidencia' => 'sometimes|string|in:Ficha Asistencia,Informe Semanal,Evaluación Empresa,Enlace Repositorio Web',
+            'tipo_evidencia' => [
+                'sometimes',
+                'string',
+                'max:50',
+                Rule::in(self::TIPOS_EVIDENCIA),
+            ],
             'titulo_evidencia' => 'sometimes|string|max:150',
             'archivo' => 'nullable|file|mimes:pdf,doc,docx,png,jpg,jpeg|max:10240',
             'ruta_archivo_o_url' => 'nullable|string|max:255'

@@ -33,6 +33,8 @@ import {
   Hash,
   Flag,
   Zap,
+  MapPin,
+  Building2,
 } from "lucide-react";
 import api, { getCachedData, invalidateApiCache } from "../../../api/axios";
 import ModalEstudiante from "./componentes/ModalEstudiante";
@@ -45,18 +47,24 @@ const estados = ["Todos", "En progreso", "Pendiente", "Egresado"];
 
 const estiloEstado = {
   "En progreso": "bg-blue-50 text-blue-700 ring-blue-600/10",
-  Pendiente: "bg-amber-50 text-amber-700 ring-amber-600/10",
+  Pendiente: "bg-sky-50 text-sky-700 ring-sky-600/10",
   Egresado: "bg-emerald-50 text-emerald-700 ring-emerald-600/10",
 };
 
 const colorEstado = {
   "En progreso": "#3b82f6",
-  Pendiente: "#f59e0b",
+  Pendiente: "#0ea5e9",
   Egresado: "#10b981",
 };
 
 const estadoNormalizado = (e) => {
-  const raw = String(e?.estado ?? "").trim();
+  const raw = String(
+    e?.estado ??
+      e?.estado_academico ??
+      e?.situacion_academica ??
+      e?.status ??
+      ""
+  ).trim();
   if (!raw) return "En progreso";
   const low = raw
     .normalize("NFD")
@@ -235,6 +243,44 @@ const estilosAnimaciones = `
 @keyframes barraSube { from { opacity: 0; transform: translate(-50%, 30px); } to { opacity: 1; transform: translate(-50%, 0); } }
 @keyframes barraBrillo { 0% { transform: translateX(-100%); } 60%, 100% { transform: translateX(100%); } }
 @keyframes cargaBarrido { 0% { transform: translateX(-100%); } 100% { transform: translateX(300%); } }
+@keyframes ferrocarrilAvance {
+  0% { transform: translateX(0%); }
+  100% { transform: translateX(-50%); }
+}
+@keyframes rielDurmientes {
+  0% { background-position: 0 0; }
+  100% { background-position: -32px 0; }
+}
+@keyframes vagonBalanceo {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-2px); }
+}
+
+.ferrocarril-convoy {
+  display: flex;
+  width: max-content;
+  animation: ferrocarrilAvance var(--duracion-tren, 28s) linear infinite;
+}
+.ferrocarril-pista:hover .ferrocarril-convoy,
+.ferrocarril-pista:focus-within .ferrocarril-convoy {
+  animation-play-state: paused;
+}
+.ferrocarril-pausado .ferrocarril-convoy {
+  animation-play-state: paused;
+}
+.vagon-anim {
+  animation: vagonBalanceo 1.8s ease-in-out infinite;
+}
+.riel-durmientes {
+  background-image: repeating-linear-gradient(
+    90deg,
+    currentColor 0px,
+    currentColor 6px,
+    transparent 6px,
+    transparent 32px
+  );
+  animation: rielDurmientes 0.9s linear infinite;
+}
 
 .barra-brillo { position: relative; overflow: hidden; }
 .barra-brillo::after {
@@ -304,7 +350,7 @@ function Resaltar({ texto, consulta }) {
     <>
       {partes.map((p, i) =>
         i % 2 === 1 ? (
-          <mark key={i} className="rounded bg-yellow-300/60 px-0.5 text-inherit">
+          <mark key={i} className="rounded bg-blue-300/60 px-0.5 text-inherit">
             {p}
           </mark>
         ) : (
@@ -326,7 +372,7 @@ function Avatar({ estudiante, size = 40, className = "" }) {
     return (
       <div
         style={{ ...px, fontSize: size * 0.36 }}
-        className={`flex shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-violet-600 font-bold text-white ${className}`}
+        className={`flex shrink-0 items-center justify-center rounded-full bg-slate-900 font-bold text-white dark:bg-blue-600 ${className}`}
       >
         {iniciales(estudiante)}
       </div>
@@ -346,6 +392,127 @@ function Avatar({ estudiante, size = 40, className = "" }) {
 }
 
 /* ================================================================== */
+/*  Tarjeta de ferrocarril (paleta limpia blanco / negro / azul)     */
+/* ================================================================== */
+function VagonEstudiantePractica({ registro, darkMode, onVerEstudiante }) {
+  const { estudiante, asignaciones } = registro;
+  const primeraAsignacion = asignaciones[0] || {};
+  const empresa =
+    primeraAsignacion.empresa_razon_social ||
+    estudiante.programa_estudios ||
+    "Práctica activa";
+  const modulo =
+    primeraAsignacion.modulo_nombre ||
+    (estudiante.semestre ? `Semestre ${estudiante.semestre}` : "Módulo EFSRT");
+
+  const vagonClase = darkMode
+    ? "border-slate-800 bg-slate-900 text-slate-100 hover:border-blue-500/70"
+    : "border-slate-200 bg-white text-slate-950 hover:border-blue-500/70";
+  const subTextoClase = darkMode ? "text-slate-400" : "text-slate-500";
+  const franjaInferiorClase = darkMode
+    ? "border-slate-800/90 bg-slate-950/70 text-slate-300"
+    : "border-slate-100 bg-slate-50/90 text-slate-600";
+
+  return (
+    <button
+      type="button"
+      onClick={() => onVerEstudiante(estudiante)}
+      className={`vagon-anim group flex min-h-[154px] w-[370px] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:w-[410px] ${vagonClase}`}
+    >
+      <div className="flex flex-1 items-center gap-4 p-4">
+        <Avatar
+          estudiante={estudiante}
+          size={50}
+          className="ring-1 ring-slate-900/10 dark:ring-white/10"
+        />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-bold leading-snug">
+            {nombreCompleto(estudiante) || "Estudiante"}
+          </p>
+          <p className={`mt-1 flex items-center gap-1.5 truncate text-xs ${subTextoClase}`}>
+            <Building2 size={13} className="shrink-0 text-slate-500 dark:text-slate-400" />
+            <span className="truncate">{empresa}</span>
+          </p>
+          {estudiante.dni && (
+            <p className={`mt-1 text-[11px] font-medium tabular-nums ${subTextoClase}`}>
+              DNI {estudiante.dni}
+            </p>
+          )}
+        </div>
+      </div>
+
+      <div
+        className={`flex items-center justify-between gap-2 border-t px-4 py-2.5 text-xs ${franjaInferiorClase}`}
+      >
+        <span className="flex min-w-0 items-center gap-1.5 font-medium">
+          <BookOpen size={13} className="shrink-0 text-slate-500 dark:text-slate-400" />
+          <span className="truncate">{modulo}</span>
+        </span>
+        <span className="shrink-0 font-semibold text-blue-600 dark:text-blue-400">
+          Ver perfil
+        </span>
+      </div>
+    </button>
+  );
+}
+
+function FerrocarrilEstudiantesPracticas({
+  registros,
+  darkMode,
+  onVerEstudiante,
+  pausado,
+}) {
+  const duracionSegundos = Math.max(18, registros.length * 4.5);
+
+  return (
+    <div
+      className={`ferrocarril-pista relative overflow-hidden rounded-xl border ${
+        pausado ? "ferrocarril-pausado" : ""
+      } ${
+        darkMode
+          ? "border-slate-700/90 bg-slate-900/60"
+          : "border-slate-200 bg-slate-50/80"
+      }`}
+      style={{ "--duracion-tren": `${duracionSegundos}s` }}
+      aria-label="Carrusel animado de estudiantes en prácticas"
+    >
+      <div className="overflow-hidden px-4 pb-2 pt-4">
+        <div className="ferrocarril-convoy items-center">
+          {[0, 1].map((vuelta) => (
+            <div key={vuelta} className="flex shrink-0 items-center gap-4 pr-4">
+              {registros.map((registro, idx) => (
+                <VagonEstudiantePractica
+                  key={`${vuelta}-${idEstudianteDe(registro.estudiante) ?? idx}`}
+                  registro={registro}
+                  darkMode={darkMode}
+                  onVerEstudiante={onVerEstudiante}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Vía férrea inferior */}
+      <div className="px-4 pb-2.5 pt-1">
+        <div className="relative h-2.5 w-full overflow-hidden rounded">
+          <div
+            className={`riel-durmientes h-1.5 w-full ${
+              darkMode ? "text-slate-600" : "text-slate-300"
+            }`}
+          />
+          <div
+            className={`h-0.5 w-full ${
+              darkMode ? "bg-slate-500/80" : "bg-slate-400"
+            }`}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ================================================================== */
 /*  Confeti (para egresados)                                           */
 /* ================================================================== */
 function Confeti() {
@@ -356,7 +523,7 @@ function Confeti() {
         d: Math.random() * 0.7,
         dx: (Math.random() - 0.5) * 120,
         rot: Math.random() * 720 - 360,
-        c: ["#3b82f6", "#10b981", "#f59e0b", "#ec4899", "#8b5cf6", "#06b6d4"][i % 6],
+        c: ["#3b82f6", "#10b981", "#6366f1", "#ec4899", "#8b5cf6", "#06b6d4"][i % 6],
       })),
     []
   );
@@ -431,85 +598,6 @@ function TarjetaEstadistica({
         <p className="mt-4 text-3xl font-bold tabular-nums">{numero}</p>
         <p className={`mt-1 text-sm ${tema.secundario}`}>{descripcion}</p>
       </div>
-    </div>
-  );
-}
-
-/* ================================================================== */
-/*  Gráfico de dona animado                                            */
-/* ================================================================== */
-function DonaEstados({ datos, total, tema }) {
-  const [montado, setMontado] = useState(false);
-  useEffect(() => {
-    const t = setTimeout(() => setMontado(true), 150);
-    return () => clearTimeout(t);
-  }, []);
-
-  const r = 40;
-  const C = 2 * Math.PI * r;
-  let acumulado = 0;
-
-  return (
-    <div className="flex flex-col items-center gap-6 sm:flex-row">
-      <div className="relative h-36 w-36 shrink-0">
-        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
-          <circle cx="50" cy="50" r={r} fill="none" stroke="currentColor" strokeWidth="10" className="opacity-10" />
-          {total > 0 &&
-            datos.map((d) => {
-              const largo = (d.valor / total) * C;
-              const offset = acumulado;
-              acumulado += largo;
-              return (
-                <circle
-                  key={d.nombre}
-                  cx="50"
-                  cy="50"
-                  r={r}
-                  fill="none"
-                  stroke={d.color}
-                  strokeWidth="10"
-                  strokeLinecap="butt"
-                  strokeDasharray={`${montado ? largo : 0} ${C}`}
-                  strokeDashoffset={-offset}
-                  style={{ transition: "stroke-dasharray 1.2s cubic-bezier(.22,1,.36,1)" }}
-                />
-              );
-            })}
-        </svg>
-        <div className="absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-2xl font-bold tabular-nums">{total}</span>
-          <span className={`text-[11px] ${tema.secundario}`}>estudiantes</span>
-        </div>
-      </div>
-
-      <ul className="w-full space-y-3">
-        {datos.map((d) => {
-          const pct = total ? Math.round((d.valor / total) * 100) : 0;
-          return (
-            <li key={d.nombre}>
-              <div className="mb-1 flex items-center justify-between text-sm">
-                <span className="flex items-center gap-2 font-medium">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: d.color }} />
-                  {d.nombre}
-                </span>
-                <span className={tema.secundario}>
-                  {d.valor} · {pct}%
-                </span>
-              </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-500/15">
-                <div
-                  className="barra-brillo h-full rounded-full"
-                  style={{
-                    width: montado ? `${pct}%` : "0%",
-                    background: d.color,
-                    transition: "width 1.2s cubic-bezier(.22,1,.36,1)",
-                  }}
-                />
-              </div>
-            </li>
-          );
-        })}
-      </ul>
     </div>
   );
 }
@@ -1011,6 +1099,7 @@ function PanelRapido({
               <div className="space-y-3">
                 {[
                   { clave: "dni", icono: Hash, etiqueta: "DNI", valor: estudiante.dni },
+                  { clave: "direccion", icono: MapPin, etiqueta: "Dirección", valor: estudiante.direccion },
                   {
                     clave: "correo",
                     icono: Mail,
@@ -1120,9 +1209,14 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
     () => leerCacheEstudiantesInicial().length === 0
   );
   const [error, setError] = useState(null);
+  const [asignacionesPracticas, setAsignacionesPracticas] = useState([]);
+  const [cargandoPracticas, setCargandoPracticas] = useState(true);
+  const [errorPracticas, setErrorPracticas] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const busquedaDif = useDeferredValue(busqueda);
   const [estadoActivo, setEstadoActivo] = useState("Todos");
+  const [filtroPracticas, setFiltroPracticas] = useState("todos");
+  const [trenPausado, setTrenPausado] = useState(false);
   const [alerta, setAlerta] = useState({ mensaje: "", tipo: "", id: 0 });
 
   const [orden, setOrden] = useState({ campo: null, dir: "asc" });
@@ -1141,6 +1235,14 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
   const [recientes, setRecientes] = useState([]);
 
   const inputBusquedaRef = useRef(null);
+  const idsEstudiantesEnPracticas = useMemo(
+    () =>
+      estudiantes
+        .filter((estudiante) => estudiante.practica_activa === true)
+        .map(idEstudianteDe)
+        .filter((id) => id !== null && id !== undefined),
+    [estudiantes]
+  );
 
   const mostrarAlerta = (mensaje, tipo) => {
     const id = Date.now();
@@ -1166,9 +1268,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
       });
       const lista = extraerEstudiantesDePayload(response.data);
 
-      if (lista.length > 0 || forzarRefresco) {
-        setEstudiantes(lista);
-      }
+      setEstudiantes(lista);
     } catch (err) {
       console.error("Error al cargar estudiantes:", err);
       if (estudiantes.length === 0) {
@@ -1183,13 +1283,76 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
     }
   };
 
+  const obtenerAsignacionesPracticas = async ({
+    forzarRefresco = false,
+    idsEstudiantes = idsEstudiantesEnPracticas,
+  } = {}) => {
+    if (!idsEstudiantes.length) {
+      setAsignacionesPracticas([]);
+      setErrorPracticas(null);
+      setCargandoPracticas(false);
+      return;
+    }
+
+    if (forzarRefresco) {
+      invalidateApiCache("/mis-alumnos");
+    }
+
+    setCargandoPracticas(true);
+    setErrorPracticas(null);
+    try {
+      const response = await api.get("/mis-alumnos", {
+        params: { id_estudiantes: idsEstudiantes },
+      });
+      const payload = response.data;
+      const tieneLista =
+        Array.isArray(payload) ||
+        Array.isArray(payload?.data) ||
+        Array.isArray(payload?.data?.data) ||
+        Array.isArray(payload?.estudiantes) ||
+        Array.isArray(payload?.alumnos);
+
+      if (payload?.success === false || !tieneLista) {
+        throw new Error(
+          payload?.message || "El servidor devolvió datos de prácticas no válidos."
+        );
+      }
+
+      setAsignacionesPracticas(extraerEstudiantesDePayload(payload));
+    } catch (err) {
+      console.error("Error al cargar asignaciones de prácticas:", err);
+      setErrorPracticas(
+        err?.response?.data?.message ||
+          err?.message ||
+          "No se pudieron cargar las asignaciones de prácticas."
+      );
+    } finally {
+      setCargandoPracticas(false);
+    }
+  };
+
+  const refrescarListado = () => {
+    obtenerEstudiantes({ forzarRefresco: true });
+    obtenerAsignacionesPracticas({
+      forzarRefresco: true,
+      idsEstudiantes: idsEstudiantesEnPracticas,
+    });
+  };
+
   useEffect(() => {
     obtenerEstudiantes({ forzarRefresco: false });
-    const sincronizar = () => obtenerEstudiantes({ forzarRefresco: true });
+    const sincronizar = () => refrescarListado();
     window.addEventListener("expediente:actualizado", sincronizar);
     return () => window.removeEventListener("expediente:actualizado", sincronizar);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    obtenerAsignacionesPracticas({
+      idsEstudiantes: idsEstudiantesEnPracticas,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [idsEstudiantesEnPracticas]);
 
   const estudiantesFiltrados = useMemo(() => {
     const tokens = normalizar(busquedaDif).split(/\s+/).filter(Boolean);
@@ -1200,11 +1363,47 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
         estadoNormalizado(estudiante) !== estadoActivo
       )
         return false;
+      if (filtroPracticas === "activas" && estudiante.practica_activa !== true) return false;
       if (!tokens.length) return true;
       const texto = textoTabla(estudiante);
       return tokens.every((t) => texto.includes(t));
     });
-  }, [estudiantes, busquedaDif, estadoActivo]);
+  }, [estudiantes, busquedaDif, estadoActivo, filtroPracticas]);
+
+  const listaEstudiantesEnPracticas = useMemo(() => {
+    const estudiantesActivos = estudiantes.filter(
+      (estudiante) => estudiante.practica_activa === true
+    );
+    const idsActivos = new Set(
+      estudiantesActivos
+        .map((estudiante) => idEstudianteDe(estudiante))
+        .filter((id) => id !== null && id !== undefined)
+        .map(String)
+    );
+    const asignacionesPorEstudiante = new Map();
+
+    for (const asignacion of asignacionesPracticas) {
+      const idEstudiante = asignacion.id_estudiante;
+      if (idEstudiante === null || idEstudiante === undefined) continue;
+
+      const nota = asignacion.nota;
+      if (nota !== null && nota !== undefined && String(nota).trim() !== "") {
+        continue;
+      }
+
+      const id = String(idEstudiante);
+      if (!idsActivos.has(id)) continue;
+      const actuales = asignacionesPorEstudiante.get(id) || [];
+      actuales.push(asignacion);
+      asignacionesPorEstudiante.set(id, actuales);
+    }
+
+    return estudiantesActivos.map((estudiante) => ({
+      estudiante,
+      asignaciones:
+        asignacionesPorEstudiante.get(String(idEstudianteDe(estudiante))) || [],
+    }));
+  }, [estudiantes, asignacionesPracticas]);
 
   const estudiantesOrdenados = useMemo(() => {
     if (!orden.campo) return estudiantesFiltrados;
@@ -1238,7 +1437,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
 
   useEffect(() => {
     setPaginaActual(1);
-  }, [busquedaDif, estadoActivo, porPagina]);
+  }, [busquedaDif, estadoActivo, filtroPracticas, porPagina]);
 
   useEffect(() => {
     if (paginaActual > totalPaginas) setPaginaActual(totalPaginas);
@@ -1347,7 +1546,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
       );
     }
 
-    obtenerEstudiantes({ forzarRefresco: true });
+    refrescarListado();
     mostrarAlerta(
       estudianteSeleccionado
         ? "Estudiante actualizado correctamente."
@@ -1357,7 +1556,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
   };
 
   const handleImportadoExitoso = (cantidad) => {
-    obtenerEstudiantes({ forzarRefresco: true });
+    refrescarListado();
     mostrarAlerta(`${cantidad} estudiante(s) importado(s) correctamente.`, "success");
   };
 
@@ -1454,11 +1653,15 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
   const limpiarFiltros = () => {
     setBusqueda("");
     setEstadoActivo("Todos");
+    setFiltroPracticas("todos");
     setOrden({ campo: null, dir: "asc" });
   };
 
   const hayFiltros =
-    busqueda.trim() !== "" || estadoActivo !== "Todos" || orden.campo !== null;
+    busqueda.trim() !== "" ||
+    estadoActivo !== "Todos" ||
+    filtroPracticas !== "todos" ||
+    orden.campo !== null;
 
   const alternarSeleccion = (id) =>
     setSeleccionados((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -1479,7 +1682,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
   const accionesPaleta = [
     { label: "Nuevo estudiante", sub: "Registrar un alumno", icono: Plus, accion: handleAbrirNuevo },
     { label: "Importar estudiantes", sub: "Carga masiva desde archivo", icono: Upload, accion: () => setModalImportarAbierto(true) },
-    { label: "Actualizar listado", sub: "Volver a consultar el servidor", icono: RefreshCcw, accion: () => obtenerEstudiantes({ forzarRefresco: true }) },
+    { label: "Actualizar listado", sub: "Volver a consultar el servidor", icono: RefreshCcw, accion: refrescarListado },
     { label: "Exportar a CSV", sub: `Descargar los ${estudiantesOrdenados.length} alumnos visibles`, icono: Download, accion: () => exportarCSV(estudiantesOrdenados, "estudiantes.csv") },
     { label: "Ver alumnos en progreso", sub: "Filtrar la tabla por estado", icono: GraduationCap, accion: () => setEstadoActivo("En progreso") },
     { label: "Ver alumnos pendientes", sub: "Filtrar la tabla por estado", icono: BookOpen, accion: () => setEstadoActivo("Pendiente") },
@@ -1488,13 +1691,6 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
     { label: "Limpiar filtros", sub: "Búsqueda, estado y orden", icono: Eraser, accion: limpiarFiltros },
     { label: compacto ? "Tabla en modo cómodo" : "Tabla en modo compacto", sub: "Cambiar la densidad de las filas", icono: AlignJustify, accion: () => setCompacto((c) => !c) },
   ];
-
-  const datosDona = [
-    { nombre: "En progreso", valor: contarEstado("En progreso"), color: colorEstado["En progreso"] },
-    { nombre: "Pendiente", valor: contarEstado("Pendiente"), color: colorEstado["Pendiente"] },
-    { nombre: "Egresado", valor: contarEstado("Egresado"), color: colorEstado["Egresado"] },
-  ];
-  const totalDona = datosDona.reduce((acc, d) => acc + d.valor, 0);
 
   const tema = darkMode
     ? {
@@ -1566,10 +1762,13 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
         <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
-            onClick={() => obtenerEstudiantes({ forzarRefresco: true })}
+            onClick={refrescarListado}
             className={`inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition ${tema.panel} ${tema.inactivo}`}
           >
-            <RefreshCcw size={16} className={cargando ? "animate-spin" : ""} />
+            <RefreshCcw
+              size={16}
+              className={cargando || cargandoPracticas ? "animate-spin" : ""}
+            />
             Actualizar
           </button>
 
@@ -1621,8 +1820,8 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <TarjetaEstadistica
           icono={Users}
-          fondo="bg-blue-50"
-          color="text-blue-600"
+          fondo="bg-sky-50"
+          color="text-sky-600"
           etiqueta="Registrados"
           valor={contarEstado("Todos")}
           descripcion="Total de estudiantes"
@@ -1643,8 +1842,8 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
         />
         <TarjetaEstadistica
           icono={BookOpen}
-          fondo="bg-amber-50"
-          color="text-amber-600"
+          fondo="bg-blue-50"
+          color="text-blue-600"
           etiqueta="Pendientes"
           valor={contarEstado("Pendiente")}
           descripcion="Requieren seguimiento"
@@ -1666,14 +1865,83 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
       </section>
 
       {!cargando && !error && (
-        <section className={`fade-anim rounded-xl border p-5 ${tema.tarjeta}`}>
-          <div className="mb-4">
-            <h2 className="text-lg font-bold">Distribución por estado</h2>
-            <p className={`text-sm ${tema.secundario}`}>
-              Así se reparte tu población estudiantil hoy.
-            </p>
+        <section className={`fade-anim rounded-xl border p-4 sm:p-5 ${tema.tarjeta}`}>
+          <div className="mb-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 className="text-lg font-bold">Estudiantes en prácticas</h2>
+              <p className={`mt-1 text-sm ${tema.secundario}`}>
+                Carrusel animado con los estudiantes en prácticas. Pasa el cursor para pausar.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setTrenPausado((p) => !p)}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${tema.panel} ${tema.inactivo}`}
+              >
+                {trenPausado ? "Reanudar tren" : "Pausar tren"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (filtroPracticas === "activas") {
+                    setFiltroPracticas("todos");
+                  } else {
+                    setEstadoActivo("Todos");
+                    setFiltroPracticas("activas");
+                  }
+                  inputBusquedaRef.current?.scrollIntoView({
+                    behavior: "smooth",
+                    block: "center",
+                  });
+                }}
+                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${tema.panel} ${tema.inactivo}`}
+              >
+                {filtroPracticas === "activas"
+                  ? "Quitar filtro del listado"
+                  : "Ver en el listado"}
+              </button>
+            </div>
           </div>
-          <DonaEstados datos={datosDona} total={totalDona} tema={tema} />
+
+          {errorPracticas && listaEstudiantesEnPracticas.length > 0 && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2">
+              <p className={`flex items-center gap-2 text-xs ${tema.secundario}`}>
+                <AlertCircle size={14} className="shrink-0 text-blue-600" />
+                No se cargó la empresa; se muestra el programa o módulo disponible. ({errorPracticas})
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  obtenerAsignacionesPracticas({
+                    forzarRefresco: true,
+                    idsEstudiantes: idsEstudiantesEnPracticas,
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-xs font-semibold text-blue-600 transition hover:bg-blue-500/10"
+              >
+                <RefreshCcw size={13} />
+                Reintentar
+              </button>
+            </div>
+          )}
+
+          {listaEstudiantesEnPracticas.length > 0 ? (
+            <FerrocarrilEstudiantesPracticas
+              registros={listaEstudiantesEnPracticas}
+              darkMode={darkMode}
+              onVerEstudiante={onVerEstudiante || abrirRapido}
+              pausado={trenPausado}
+            />
+          ) : (
+            <div className="rounded-xl border border-dashed border-slate-400/40 px-4 py-10 text-center">
+              <GraduationCap size={30} className="mx-auto text-slate-400" />
+              <p className="mt-3 font-semibold">No hay estudiantes en prácticas activas</p>
+              <p className={`mt-1 text-sm ${tema.secundario}`}>
+                Cuando un estudiante tenga prácticas activas, circulará aquí.
+              </p>
+            </div>
+          )}
         </section>
       )}
 
@@ -1789,7 +2057,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                       />
                       <Avatar
                         estudiante={estudiante}
-                        size="h-10 w-10"
+                        size={40}
                         className="shrink-0"
                       />
                       <div className="min-w-0 flex-1">
@@ -1829,7 +2097,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                                 handleAbrirEditar(estudiante);
                               }}
                               aria-label={`Editar ${nombreCompleto(estudiante)}`}
-                              className="rounded-lg border border-amber-200 p-2 text-amber-600"
+                              className="rounded-lg border border-blue-200 p-2 text-blue-600"
                             >
                               <Pencil size={16} />
                             </button>
@@ -2026,7 +2294,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                             type="button"
                             onClick={() => handleAbrirEditar(estudiante)}
                             title="Editar estudiante"
-                            className="rounded-lg border border-amber-200 p-2 text-amber-600 transition hover:scale-110 hover:bg-amber-50"
+                            className="rounded-lg border border-blue-200 p-2 text-blue-600 transition hover:scale-110 hover:bg-blue-50"
                           >
                             <Pencil size={16} />
                           </button>

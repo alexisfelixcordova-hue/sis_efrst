@@ -11,7 +11,7 @@ const CATS = {
   General:   { punto: "bg-slate-400",   claro: "bg-white border-slate-200",           oscuro: "bg-slate-900 border-gray-800" },
   Bitácora:  { punto: "bg-sky-500",     claro: "bg-sky-50 border-sky-200/70",         oscuro: "bg-sky-950/40 border-sky-900/60" },
   Prácticas: { punto: "bg-emerald-500", claro: "bg-emerald-50 border-emerald-200/70", oscuro: "bg-emerald-950/40 border-emerald-900/60" },
-  Ideas:     { punto: "bg-amber-500",   claro: "bg-amber-50 border-amber-200/80",     oscuro: "bg-amber-950/30 border-amber-900/50" },
+  Ideas:     { punto: "bg-indigo-500", claro: "bg-indigo-50 border-indigo-200/80", oscuro: "bg-indigo-950/30 border-indigo-900/50" },
   Pendiente: { punto: "bg-rose-500",    claro: "bg-rose-50 border-rose-200/70",       oscuro: "bg-rose-950/30 border-rose-900/50" },
 };
 
@@ -542,7 +542,7 @@ function Editor({ inicial, d, t, onGuardar, onCerrar, onEliminar, onArchivar, av
 
           {error && <p role="alert" className="text-xs font-medium text-red-500">{error}</p>}
           {descartar && (
-            <p role="alert" className={`nt-rise rounded-lg px-3 py-2 text-xs font-medium ${d ? "bg-amber-950/60 text-amber-300" : "bg-amber-100 text-amber-800"}`}>
+            <p role="alert" className={`nt-rise rounded-lg px-3 py-2 text-xs font-medium ${d ? "bg-blue-950/60 text-blue-300" : "bg-blue-100 text-blue-800"}`}>
               Tienes cambios sin guardar. Pulsa Esc otra vez para descartarlos o guarda la nota.
             </p>
           )}
@@ -601,7 +601,7 @@ const PLANTILLAS = [
   {
     id: "cornell", nombre: "Notas Cornell", desc: "Palabras clave, notas y resumen.",
     grupo: "Estudio", categoria: "General", forma: "cornell",
-    banda: "bg-amber-400 text-amber-950", suave: "bg-amber-100", relleno: "bg-amber-400",
+    banda: "bg-blue-400 text-blue-950", suave: "bg-blue-100", relleno: "bg-blue-400",
     crear: () => ({
       titulo: "Notas Cornell", tipo: "texto", items: [],
       contenido: lineas("Tema:", "Fecha:", "", "Palabras clave y preguntas", "- ", "- ", "", "Notas", "", "", "Resumen", "En una o dos frases:"),
@@ -637,7 +637,7 @@ const PLANTILLAS = [
   {
     id: "ideas", nombre: "Ideas del proyecto", desc: "Problema, idea, beneficio y siguiente paso.",
     grupo: "Planificación", categoria: "Ideas", forma: "texto",
-    banda: "bg-orange-400 text-orange-950", suave: "bg-orange-100", relleno: "bg-orange-400",
+    banda: "bg-blue-400 text-blue-950", suave: "bg-blue-100", relleno: "bg-blue-400",
     crear: () => ({
       titulo: "Idea para el proyecto", tipo: "texto", items: [],
       contenido: lineas("Problema que resuelve", "", "", "Idea", "", "", "Beneficio", "", "", "Siguiente paso", ""),

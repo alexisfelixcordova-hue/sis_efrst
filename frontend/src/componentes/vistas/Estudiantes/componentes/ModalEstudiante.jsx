@@ -21,6 +21,7 @@ const formularioVacio = {
   semestre: "VI Semestre",
   correo: "",
   telefono: "",
+  direccion: "",
   estado: "En progreso",
 };
 
@@ -51,10 +52,11 @@ export default function ModalEstudiante({
         dni: estudianteActual.dni || "",
         nombres: estudianteActual.nombres || "",
         apellidos: estudianteActual.apellidos || "",
-        programa_estudios: estudianteActual.programa_estudios || "Diseño y Programación Web",
+        programa_estudios: "Diseño y Programación Web",
         semestre: estudianteActual.semestre || "VI Semestre",
         correo: estudianteActual.correo || "",
         telefono: estudianteActual.telefono || "",
+        direccion: estudianteActual.direccion || "",
         estado: estudianteActual.estado || "En progreso",
       });
       const fotoUrl = estudianteActual.foto_url || "";
@@ -332,7 +334,7 @@ export default function ModalEstudiante({
                       <input
                         type="text"
                         inputMode="numeric"
-                        maxLength="15"
+                        maxLength="8"
                         required
                         value={formData.dni}
                         onChange={(e) => setFormData({ ...formData, dni: e.target.value.trim() })}
@@ -383,6 +385,7 @@ export default function ModalEstudiante({
                   <div className="sm:col-span-8">
                     <input
                       type="text"
+                      maxLength="100"
                       required
                       value={formData.nombres}
                       onChange={(e) => setFormData({ ...formData, nombres: e.target.value })}
@@ -399,6 +402,7 @@ export default function ModalEstudiante({
                   <div className="sm:col-span-8">
                     <input
                       type="text"
+                      maxLength="100"
                       required
                       value={formData.apellidos}
                       onChange={(e) => setFormData({ ...formData, apellidos: e.target.value })}
@@ -420,21 +424,13 @@ export default function ModalEstudiante({
                     Programa de Estudios <span className="text-rose-500">*</span>
                   </label>
                   <div className="sm:col-span-8">
-                    <select
+                    <input
+                      type="text"
                       value={formData.programa_estudios}
-                      onChange={(e) =>
-                        setFormData({ ...formData, programa_estudios: e.target.value })
-                      }
-                      className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/20 ${tema.input}`}
-                    >
-                      <option value="Diseño y Programación Web">Diseño y Programación Web</option>
-                      <option value="Arquitectura de Plataformas y Servicios de TI">
-                        Arquitectura de Plataformas y Servicios de TI
-                      </option>
-                      <option value="Contabilidad">Contabilidad</option>
-                      <option value="Enfermería Técnica">Enfermería Técnica</option>
-                      <option value="Mecatrónica Automotriz">Mecatrónica Automotriz</option>
-                    </select>
+                      readOnly
+                      required
+                      className={`w-full rounded-lg border px-3 py-2 text-sm outline-none ${tema.input}`}
+                    />
                   </div>
                 </div>
 
@@ -444,6 +440,7 @@ export default function ModalEstudiante({
                   </label>
                   <div className="sm:col-span-4">
                     <select
+                      required
                       value={formData.semestre}
                       onChange={(e) => setFormData({ ...formData, semestre: e.target.value })}
                       className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/20 ${tema.input}`}
@@ -480,6 +477,7 @@ export default function ModalEstudiante({
                   <div className="sm:col-span-8">
                     <input
                       type="email"
+                      maxLength="100"
                       value={formData.correo}
                       onChange={(e) => setFormData({ ...formData, correo: e.target.value })}
                       placeholder="estudiante@iestpaacd.edu.pe"
@@ -495,6 +493,7 @@ export default function ModalEstudiante({
                   <div className="sm:col-span-8 flex items-center gap-3">
                     <input
                       type="text"
+                      maxLength="20"
                       value={formData.telefono}
                       onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
                       placeholder="987654321"
@@ -503,6 +502,22 @@ export default function ModalEstudiante({
                     <span className="inline-flex items-center gap-1 text-xs text-emerald-600 font-medium shrink-0">
                       <CheckCircle2 size={16} /> Verificado
                     </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
+                  <label className={`sm:col-span-4 text-xs font-semibold sm:text-right pr-2 ${tema.label}`}>
+                    Dirección
+                  </label>
+                  <div className="sm:col-span-8">
+                    <input
+                      type="text"
+                      maxLength="150"
+                      value={formData.direccion}
+                      onChange={(e) => setFormData({ ...formData, direccion: e.target.value })}
+                      placeholder="Dirección del estudiante"
+                      className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/20 ${tema.input}`}
+                    />
                   </div>
                 </div>
               </fieldset>

@@ -17,6 +17,7 @@ class ConstanciaEmitida extends Model
     protected $fillable = [
         'id_estudiante',
         'id_modulo',
+        'id_expediente',
         'id_administrador',
         'codigo_documento',
         'tipo_emision',
@@ -32,11 +33,16 @@ class ConstanciaEmitida extends Model
 
     public function modulo()
     {
-        return $this->belongsTo(ModuloProfesional::class, 'id_modulo', 'id_modulo');
+        return $this->belongsTo(Modulo::class, 'id_modulo', 'id_modulo');
+    }
+
+    public function expediente()
+    {
+        return $this->belongsTo(ExpedienteEfsrt::class, 'id_expediente', 'id_expediente');
     }
 
     public function administrador()
     {
-        return $this->belongsTo(Usuario::class, 'id_administrador', 'id_usuario');
+        return $this->belongsTo(User::class, 'id_administrador', 'id_usuario');
     }
 }

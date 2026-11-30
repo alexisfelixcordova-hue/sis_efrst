@@ -7,6 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use App\Models\User;
+use App\Support\TextoUnicode;
+use Throwable;
 
 class AuthController extends Controller
 {
@@ -82,6 +84,8 @@ class AuthController extends Controller
 
     public function register(Request $request)
     {
+        TextoUnicode::normalizarCampos($request, ['name', 'nombres', 'apellidos']);
+
         $request->validate([
             'dni'       => 'required|string|numeric|digits:8|unique:usuarios,dni',
             'name'      => 'required_without:nombres|string|max:100',
@@ -99,24 +103,35 @@ class AuthController extends Controller
         $idRolAsignado = $request->rol_id ?? $request->id_rol ?? 2;
 
         $fotoPerfil = null;
-        if ($request->hasFile('foto')) {
-            $archivo = $request->file('foto');
-            $nombreArchivo = 'usuario_' . time() . '_' . uniqid() . '.' . $archivo->getClientOriginalExtension();
-            $rutaGuardada = $archivo->storeAs('perfiles', $nombreArchivo, 'public');
-            $fotoPerfil = '/storage/' . $rutaGuardada;
-        }
+        $rutaGuardada = null;
+        try {
+            if ($request->hasFile('foto')) {
+                $archivo = $request->file('foto');
+                $nombreArchivo = 'usuario_' . time() . '_' . uniqid() . '.' . $archivo->getClientOriginalExtension();
+                $rutaGuardada = $archivo->storeAs('perfiles', $nombreArchivo, 'public');
+                if (!$rutaGuardada) {
+                    throw new \RuntimeException('No se pudo guardar la foto del usuario.');
+                }
+                $fotoPerfil = '/storage/' . $rutaGuardada;
+            }
 
-        $user = User::create([
-            'dni'             => $request->dni ?? '00000000',
-            'nombres'         => $request->name ?? $request->nombres,
-            'apellidos'       => $request->apellidos,
-            'correo'          => $request->correo,
-            'telefono'        => $request->telefono,
-            'foto_perfil'     => $fotoPerfil,
-            'contrasena_hash' => Hash::make($request->password),
-            'estado_cuenta'   => 'Activo',
-            'id_rol'          => $idRolAsignado
-        ]);
+            $user = User::create([
+                'dni'             => $request->dni ?? '00000000',
+                'nombres'         => $request->name ?? $request->nombres,
+                'apellidos'       => $request->apellidos,
+                'correo'          => $request->correo,
+                'telefono'        => $request->telefono,
+                'foto_perfil'     => $fotoPerfil,
+                'contrasena_hash' => Hash::make($request->password),
+                'estado_cuenta'   => 'Activo',
+                'id_rol'          => $idRolAsignado
+            ]);
+        } catch (Throwable $error) {
+            if ($rutaGuardada) {
+                Storage::disk('public')->delete($rutaGuardada);
+            }
+            throw $error;
+        }
 
         // Cargamos la relación del rol directamente desde la base de datos para la respuesta
         $user->load('rol');
@@ -156,6 +171,8 @@ class AuthController extends Controller
 
     public function update(Request $request, $id = null)
     {
+        TextoUnicode::normalizarCampos($request, ['name', 'nombres', 'apellidos']);
+
         $idObjetivo = $id ?? $request->user()->getKey();
         $usuario = User::findOrFail($idObjetivo);
         $primaryKey = $usuario->getKey();

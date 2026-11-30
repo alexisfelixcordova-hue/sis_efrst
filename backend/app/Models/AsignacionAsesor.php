@@ -28,7 +28,7 @@ class AsignacionAsesor extends Model
         return $this->belongsTo(Modulo::class, 'id_modulo', 'id_modulo');
     }
 
-    // Relación con la tabla users (docentes) corregida a id_usuario
+    // Las asignaciones guardan el id_usuario del docente, no id_docente.
     public function docente()
     {
         return $this->belongsTo(User::class, 'id_docente', 'id_usuario');

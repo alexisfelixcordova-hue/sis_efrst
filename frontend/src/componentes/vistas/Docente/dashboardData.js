@@ -133,7 +133,7 @@ export const resumirProyectos = (payload) => {
   const estados = [
     { nombre: "Por iniciar", total: Number(resumen.por_iniciar) || 0, color: "#94a3b8" },
     { nombre: "En curso", total: Number(resumen.en_curso) || 0, color: "#3b82f6" },
-    { nombre: "En revisión", total: Number(resumen.en_revision) || 0, color: "#f59e0b" },
+    { nombre: "En revisión", total: Number(resumen.en_revision) || 0, color: "#3b82f6" },
     { nombre: "Finalizado", total: Number(resumen.finalizado) || 0, color: "#10b981" },
   ];
 

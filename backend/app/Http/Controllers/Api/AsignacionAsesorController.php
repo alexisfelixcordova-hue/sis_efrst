@@ -120,6 +120,25 @@ class AsignacionAsesorController extends Controller
             }
         }
 
+        if ($request->has('id_estudiantes')) {
+            $idsEstudiantes = $request->input('id_estudiantes');
+            if (!is_array($idsEstudiantes)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'El filtro de estudiantes debe ser una lista.',
+                ], 422);
+            }
+
+            $idsEstudiantes = array_values(array_unique(array_filter(
+                array_map('intval', $idsEstudiantes),
+                fn ($id) => $id > 0
+            )));
+            if (empty($idsEstudiantes)) {
+                return response()->json(['success' => true, 'data' => []], 200);
+            }
+            $query->whereIn('a.id_estudiante', $idsEstudiantes);
+        }
+
         $tablaModulos = 'modulos_profesionales';
         $colModId = $this->existeTabla($tablaModulos)
             ? collect(['id_modulo', 'id'])->first(fn ($c) => $this->existeColumna($tablaModulos, $c))
@@ -198,6 +217,9 @@ class AsignacionAsesorController extends Controller
             if ($this->existeColumna('expediente_efsrt', 'estado_efsrt')) {
                 $columnas[] = 'exp.estado_efsrt';
             }
+            if ($this->existeColumna('expediente_efsrt', 'portafolio_fisico_revisado')) {
+                $columnas[] = 'exp.portafolio_fisico_revisado';
+            }
             if ($this->existeColumna('expediente_efsrt', 'nota')) {
                 $columnas[] = 'exp.nota';
             } elseif ($this->existeColumna('expediente_efsrt', 'calificacion')) {
@@ -208,10 +230,9 @@ class AsignacionAsesorController extends Controller
         $tieneEmpresaExpediente = $this->existeTabla('expediente_efsrt')
             && $this->existeColumna('expediente_efsrt', 'id_empresa');
         $tieneEmpresaAsignacion = $this->existeColumna('asignacion_asesores', 'id_empresa');
-        if (
-            $this->existeTabla('empresas_convenio')
-            && ($tieneEmpresaExpediente || $tieneEmpresaAsignacion)
-        ) {
+        $tieneEmpresaJoin = $this->existeTabla('empresas_convenio')
+            && ($tieneEmpresaExpediente || $tieneEmpresaAsignacion);
+        if ($tieneEmpresaJoin) {
             $empresaId = $tieneEmpresaExpediente && $tieneEmpresaAsignacion
                 ? 'COALESCE(exp.id_empresa, a.id_empresa)'
                 : ($tieneEmpresaExpediente ? 'exp.id_empresa' : 'a.id_empresa');
@@ -233,6 +254,45 @@ class AsignacionAsesorController extends Controller
             ] as $columnaEmpresa) {
                 if ($this->existeColumna('empresas_convenio', $columnaEmpresa)) {
                     $columnas[] = "emp.$columnaEmpresa";
+                }
+            }
+            foreach (['telefono', 'correo_electronico', 'direccion'] as $columnaEmpresa) {
+                if ($this->existeColumna('empresas_convenio', $columnaEmpresa)) {
+                    $columnas[] = DB::raw(
+                        "emp.$columnaEmpresa as empresa_$columnaEmpresa"
+                    );
+                }
+            }
+        }
+
+        $idRepresentanteExpediente = $this->existeTabla('expediente_efsrt')
+            && $this->existeColumna('expediente_efsrt', 'id_representante_empresa');
+        $idRepresentanteEmpresa = $tieneEmpresaJoin
+            && $this->existeColumna('empresas_convenio', 'id_representante_empresa');
+        if ($idRepresentanteExpediente || $idRepresentanteEmpresa) {
+            $idsRepresentante = [];
+            if ($idRepresentanteExpediente) {
+                $idsRepresentante[] = 'exp.id_representante_empresa';
+            }
+            if ($idRepresentanteEmpresa) {
+                $idsRepresentante[] = 'emp.id_representante_empresa';
+            }
+            $idRepresentante = count($idsRepresentante) > 1
+                ? 'COALESCE(' . implode(', ', $idsRepresentante) . ')'
+                : $idsRepresentante[0];
+
+            $columnas[] = DB::raw("$idRepresentante as id_representante_empresa");
+            if (
+                $this->existeTabla('empresa_representantes')
+                && $this->existeColumna('empresa_representantes', 'id_representante_empresa')
+            ) {
+                $query->leftJoin('empresa_representantes as rep', function ($join) use ($idRepresentante) {
+                    $join->on('rep.id_representante_empresa', '=', DB::raw($idRepresentante));
+                });
+                foreach (['nombre', 'cargo', 'telefono', 'correo'] as $campo) {
+                    if ($this->existeColumna('empresa_representantes', $campo)) {
+                        $columnas[] = "rep.$campo as representante_empresa_$campo";
+                    }
                 }
             }
         }

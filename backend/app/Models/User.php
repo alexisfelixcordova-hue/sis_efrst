@@ -59,4 +59,24 @@ class User extends Authenticatable
     {
         return $this->belongsTo(Role::class, 'id_rol', 'id_rol');
     }
+
+    public function docenteProfile()
+    {
+        return $this->hasOne(Docente::class, 'id_usuario', 'id_usuario');
+    }
+
+    public function asignacionesAsesor()
+    {
+        return $this->hasMany(AsignacionAsesor::class, 'id_docente', 'id_usuario');
+    }
+
+    public function expedientesAsesorados()
+    {
+        return $this->hasMany(ExpedienteEfsrt::class, 'id_docente_asesor', 'id_usuario');
+    }
+
+    public function constanciasAdministradas()
+    {
+        return $this->hasMany(ConstanciaEmitida::class, 'id_administrador', 'id_usuario');
+    }
 }

@@ -110,11 +110,13 @@ Route::middleware('auth:sanctum')->group(function () {
     // Evidencias EFSRT (evidencias_efsrt)
     Route::apiResource('evidencias', EvidenciaEfsrtController::class);
     Route::get('/evidencias-efsrt', [EvidenciaEfsrtController::class, 'index']);
+    Route::post('/evidencias-efsrt', [EvidenciaEfsrtController::class, 'store']);
     Route::get('/expediente-efsrt/{id}/evidencias', [EvidenciaEfsrtController::class, 'porExpediente']);
     Route::get('/alumnos/{id}/evidencias-efsrt', [EvidenciaEfsrtController::class, 'porAlumno']);
 
     // Constancias EFSRT (constancias_emitidas)
     Route::get('/constancias-efsrt', [ConstanciaEmitidaController::class, 'index']);
+    Route::get('/constancias-efsrt/detalle/{idEstudiante}/{idModulo}', [ConstanciaEmitidaController::class, 'detalle']);
     Route::post('/constancias/generar', [ConstanciaEmitidaController::class, 'generar']);
     Route::apiResource('constancias', ConstanciaEmitidaController::class)->except(['store', 'update']);
 

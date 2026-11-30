@@ -436,7 +436,7 @@ function ReportesAdministrador({ darkMode }) {
           </p>
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-600">
-          <i className={`h-2 w-2 rounded-full ${cargando ? "animate-pulse bg-slate-400" : fuenteReal ? "bg-emerald-500" : "bg-amber-500"}`} />
+          <i className={`h-2 w-2 rounded-full ${cargando ? "animate-pulse bg-slate-400" : fuenteReal ? "bg-emerald-500" : "bg-blue-500"}`} />
           {cargando ? "Sincronizando datos…" : fuenteReal ? "Conectado a PostgreSQL" : "Vista previa local"}
         </span>
       </header>

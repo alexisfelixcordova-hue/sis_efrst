@@ -9,22 +9,34 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('empresa_representantes', function (Blueprint $table) {
-            $table->bigIncrements('id_representante_empresa');
-            $table->unsignedBigInteger('id_empresa');
-            $table->string('nombre', 150);
-            $table->string('cargo', 100)->nullable();
-            $table->string('telefono', 50)->nullable();
-            $table->string('correo', 150)->nullable();
-            $table->timestamps();
+        $crearTabla = ! Schema::hasTable('empresa_representantes');
+        if ($crearTabla) {
+            Schema::create('empresa_representantes', function (Blueprint $table) {
+                $table->bigIncrements('id_representante_empresa');
+                $table->unsignedBigInteger('id_empresa');
+                $table->string('nombre', 150);
+                $table->string('cargo', 100)->nullable();
+                $table->string('telefono', 50)->nullable();
+                $table->string('correo', 150)->nullable();
+                $table->timestamps();
+            });
+        }
 
-            $table->foreign('id_empresa')
-                ->references('id_empresa')
-                ->on('empresas_convenio')
-                ->cascadeOnDelete();
-        });
+        if (
+            ! Schema::hasForeignKey('empresa_representantes', ['id_empresa'])
+        ) {
+            Schema::table('empresa_representantes', function (Blueprint $table) {
+                $table->foreign('id_empresa')
+                    ->references('id_empresa')
+                    ->on('empresas_convenio')
+                    ->cascadeOnDelete();
+            });
+        }
 
-        if (Schema::hasColumn('empresas_convenio', 'supervisor_empresa_nombre')) {
+        if (
+            $crearTabla &&
+            Schema::hasColumn('empresas_convenio', 'supervisor_empresa_nombre')
+        ) {
             $columnas = ['id_empresa', 'supervisor_empresa_nombre'];
             if (Schema::hasColumn('empresas_convenio', 'supervisor_empresa_cargo')) {
                 $columnas[] = 'supervisor_empresa_cargo';
@@ -51,13 +63,25 @@ return new class extends Migration
         }
 
         if (Schema::hasTable('expediente_efsrt')) {
-            Schema::table('expediente_efsrt', function (Blueprint $table) {
-                $table->unsignedBigInteger('id_representante_empresa')->nullable();
-                $table->foreign('id_representante_empresa')
-                    ->references('id_representante_empresa')
-                    ->on('empresa_representantes')
-                    ->nullOnDelete();
-            });
+            if (! Schema::hasColumn('expediente_efsrt', 'id_representante_empresa')) {
+                Schema::table('expediente_efsrt', function (Blueprint $table) {
+                    $table->unsignedBigInteger('id_representante_empresa')->nullable();
+                });
+            }
+
+            if (
+                ! Schema::hasForeignKey(
+                    'expediente_efsrt',
+                    ['id_representante_empresa']
+                )
+            ) {
+                Schema::table('expediente_efsrt', function (Blueprint $table) {
+                    $table->foreign('id_representante_empresa')
+                        ->references('id_representante_empresa')
+                        ->on('empresa_representantes')
+                        ->nullOnDelete();
+                });
+            }
         }
     }
 

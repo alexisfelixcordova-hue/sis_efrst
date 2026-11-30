@@ -55,6 +55,7 @@ const ETIQUETAS = {
 };
 
 const REQUERIDOS = ["dni", "nombres", "apellidos", "semestre"];
+const PROGRAMA_ESTUDIOS = "Diseño y Programación Web";
 
 const normalizarClave = (texto) =>
   String(texto)
@@ -63,10 +64,29 @@ const normalizarClave = (texto) =>
     .toLowerCase()
     .replace(/[^a-z0-9]/g, "");
 
+const decodificarCsv = (buffer) => {
+  const bytes = new Uint8Array(buffer);
+
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) {
+    return new TextDecoder("utf-16le").decode(bytes.subarray(2));
+  }
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) {
+    return new TextDecoder("utf-16be").decode(bytes.subarray(2));
+  }
+
+  try {
+    return new TextDecoder("utf-8", { fatal: true })
+      .decode(bytes)
+      .replace(/^\uFEFF/, "");
+  } catch {
+    return new TextDecoder("windows-1252").decode(bytes);
+  }
+};
+
 const convertirFila = (filaCruda) => {
   const mapa = {};
   Object.entries(filaCruda).forEach(([k, v]) => {
-    mapa[normalizarClave(k)] = String(v ?? "").trim();
+    mapa[normalizarClave(k)] = String(v ?? "").trim().normalize("NFC");
   });
 
   const fila = {};
@@ -138,6 +158,9 @@ export default function ModalImportarEstudiantes({
       if (fila.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fila.correo)) {
         errores.push("Correo no válido");
       }
+      if (fila.programa_estudios && fila.programa_estudios !== PROGRAMA_ESTUDIOS) {
+        errores.push(`El único programa permitido es ${PROGRAMA_ESTUDIOS}`);
+      }
 
       if (fila.dni) {
         if (dnisSistema.has(fila.dni)) errores.push("DNI ya registrado");
@@ -182,7 +205,9 @@ export default function ModalImportarEstudiantes({
 
     try {
       const buffer = await file.arrayBuffer();
-      const libro = XLSX.read(buffer, { type: "array" });
+      const libro = file.name.toLowerCase().endsWith(".csv")
+        ? XLSX.read(decodificarCsv(buffer), { type: "string" })
+        : XLSX.read(buffer, { type: "array" });
       const hoja = libro.Sheets[libro.SheetNames[0]];
       const datos = XLSX.utils.sheet_to_json(hoja, { defval: "", raw: false });
 
@@ -215,7 +240,7 @@ export default function ModalImportarEstudiantes({
       "12345678",
       "Juan Carlos",
       "Pérez Gómez",
-      "Enfermería Técnica",
+      PROGRAMA_ESTUDIOS,
       "I",
       "juan@correo.com",
       "987654321",
@@ -242,6 +267,7 @@ export default function ModalImportarEstudiantes({
       const datos = Object.fromEntries(
         Object.entries(completo).filter(([, v]) => v !== "")
       );
+      datos.programa_estudios = PROGRAMA_ESTUDIOS;
       try {
         // Mismo endpoint de creación que usa el registro individual
         await api.post("/estudiantes", datos);

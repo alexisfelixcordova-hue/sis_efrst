@@ -490,7 +490,7 @@ CREATE TABLE public.evidencias_efsrt (
     titulo_evidencia character varying(150) NOT NULL,
     ruta_archivo_o_url character varying(255) NOT NULL,
     created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
-    CONSTRAINT evidencias_efsrt_tipo_evidencia_check CHECK (((tipo_evidencia)::text = ANY (ARRAY[('Ficha Asistencia'::character varying)::text, ('Informe Semanal'::character varying)::text, ('Evaluación Empresa'::character varying)::text, ('Enlace Repositorio Web'::character varying)::text])))
+    CONSTRAINT evidencias_efsrt_tipo_evidencia_check CHECK (((tipo_evidencia)::text = ANY (ARRAY[('Ficha Asistencia'::character varying)::text, ('Informe Semanal'::character varying)::text, ('Evaluación Empresa'::character varying)::text, ('Enlace Repositorio Web'::character varying)::text, ('Bitácora semanal'::character varying)::text, ('Informe parcial'::character varying)::text, ('Informe final'::character varying)::text])))
 );
 
 

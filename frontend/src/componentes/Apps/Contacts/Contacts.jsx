@@ -6,7 +6,7 @@ import AvatarEstudiante from "../../AvatarEstudiante.jsx";
 const TIPOS = {
   Docente: "bg-blue-600",
   Alumno: "bg-emerald-500",
-  Entidad: "bg-amber-500",
+  Entidad: "bg-blue-500",
 };
 
 const extraerLista = (payload) => {
@@ -263,7 +263,7 @@ export default function Contacts({ usuario }) {
         </button>
       </div>
 
-      {errorCarga && <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2 text-amber-800">{errorCarga}</p>}
+      {errorCarga && <p role="alert" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-2 text-blue-800">{errorCarga}</p>}
 
       <div className="grid items-start gap-4 lg:grid-cols-[360px_1fr]">
         <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">

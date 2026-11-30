@@ -7,7 +7,7 @@ const DIAS = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "
 
 const TIPOS = {
   Reunión: { punto: "bg-blue-600", barra: "border-l-blue-600", claro: "bg-blue-50 text-blue-700", oscuro: "bg-blue-500/15 text-blue-300" },
-  Entrega: { punto: "bg-amber-500", barra: "border-l-amber-500", claro: "bg-amber-50 text-amber-700", oscuro: "bg-amber-500/15 text-amber-300" },
+  Entrega: { punto: "bg-blue-500", barra: "border-l-blue-500", claro: "bg-blue-50 text-blue-700", oscuro: "bg-blue-500/15 text-blue-300" },
   Visita: { punto: "bg-emerald-500", barra: "border-l-emerald-500", claro: "bg-emerald-50 text-emerald-700", oscuro: "bg-emerald-500/15 text-emerald-300" },
   Otro: { punto: "bg-violet-500", barra: "border-l-violet-500", claro: "bg-violet-50 text-violet-700", oscuro: "bg-violet-500/15 text-violet-300" },
 };

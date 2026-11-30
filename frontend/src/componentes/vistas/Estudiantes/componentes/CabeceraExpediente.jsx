@@ -106,7 +106,7 @@ export default function CabeceraExpediente({
           <div className="relative">
             <div
               className={`h-28 w-28 overflow-hidden rounded-full text-3xl font-bold ring-4 ring-offset-4 sm:h-32 sm:w-32 sm:text-4xl ${
-                asignado ? "ring-emerald-500/50" : "ring-amber-400/50"
+                asignado ? "ring-emerald-500/50" : "ring-blue-400/50"
               } ${
                 dm
                   ? "ring-offset-[#1e293b]"
@@ -123,7 +123,7 @@ export default function CabeceraExpediente({
             <span
               className={`absolute bottom-1 right-1 flex h-8 w-8 items-center justify-center rounded-full border-[3px] text-white shadow ${
                 dm ? "border-[#1e293b]" : "border-white"
-              } ${asignado ? "bg-emerald-500" : "bg-amber-500"}`}
+              } ${asignado ? "bg-emerald-500" : "bg-blue-500"}`}
               title={asignado ? "Docente asignado" : "Sin docente"}
             >
               {asignado ? <UserCheck size={15} /> : <UserPlus size={15} />}
@@ -223,7 +223,7 @@ export default function CabeceraExpediente({
                   dm ? "border-slate-600" : "border-slate-300"
                 }`}
               >
-                <p className="text-sm font-semibold text-amber-600">Sin docente asignado</p>
+                <p className="text-sm font-semibold text-blue-600">Sin docente asignado</p>
                 <p className={`mt-0.5 text-xs leading-relaxed ${suave}`}>
                   Cuando se asigne un docente asesor, aquí verás su información y el avance de las
                   prácticas.

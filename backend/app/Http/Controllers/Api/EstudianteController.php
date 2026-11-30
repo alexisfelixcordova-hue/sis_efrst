@@ -4,16 +4,77 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Estudiante;
+use App\Support\TextoUnicode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class EstudianteController extends Controller
 {
+    private const PROGRAMA_ESTUDIOS = 'Diseño y Programación Web';
     private const CACHE_TODOS = 'estudiantes_todos';
     private const CACHE_SEGUNDOS = 30;
     private const MAX_POR_PAGINA = 1000;
+
+    private function agregarEstadoPracticasActivas(array $estudiantes): array
+    {
+        $ids = array_values(array_filter(array_map(
+            fn ($estudiante) => $estudiante['id_estudiante'] ?? null,
+            $estudiantes
+        )));
+
+        if (!$ids || !Schema::hasTable('asignacion_asesores')) {
+            return array_map(
+                fn ($estudiante) => array_merge($estudiante, ['practica_activa' => false]),
+                $estudiantes
+            );
+        }
+
+        $asignaciones = DB::table('asignacion_asesores as asign')
+            ->whereIn('asign.id_estudiante', $ids);
+
+        if (Schema::hasTable('expediente_efsrt') && Schema::hasColumn('expediente_efsrt', 'id_estudiante')) {
+            $columnaNota = collect(['nota', 'calificacion'])
+                ->first(fn ($columna) => Schema::hasColumn('expediente_efsrt', $columna));
+
+            if ($columnaNota) {
+                $asignaciones->whereNotExists(function ($query) use ($columnaNota) {
+                    $query->selectRaw('1')
+                        ->from('expediente_efsrt as exp')
+                        ->whereColumn('exp.id_estudiante', 'asign.id_estudiante')
+                        ->whereNotNull("exp.{$columnaNota}");
+
+                    if (
+                        Schema::hasColumn('asignacion_asesores', 'id_modulo')
+                        && Schema::hasColumn('expediente_efsrt', 'id_modulo')
+                    ) {
+                        $query->whereColumn('exp.id_modulo', 'asign.id_modulo');
+                    }
+                    if (
+                        Schema::hasColumn('asignacion_asesores', 'periodo_academico')
+                        && Schema::hasColumn('expediente_efsrt', 'periodo_academico')
+                    ) {
+                        $query->whereColumn('exp.periodo_academico', 'asign.periodo_academico');
+                    }
+                });
+            }
+        }
+
+        $activos = array_fill_keys(
+            $asignaciones->distinct()->pluck('asign.id_estudiante')->map(fn ($id) => (string) $id)->all(),
+            true
+        );
+
+        return array_map(
+            fn ($estudiante) => array_merge($estudiante, [
+                'practica_activa' => isset($activos[(string) ($estudiante['id_estudiante'] ?? '')]),
+            ]),
+            $estudiantes
+        );
+    }
 
     public function index(Request $request)
     {
@@ -32,6 +93,7 @@ class EstudianteController extends Controller
                     ->get()
                     ->toArray()
             );
+            $estudiantes = $this->agregarEstadoPracticasActivas($estudiantes);
 
             return response()->json([
                 'success' => true,
@@ -57,6 +119,13 @@ class EstudianteController extends Controller
             $porPagina = max(1, min($perPageInput, self::MAX_POR_PAGINA));
             $estudiantes = $query->paginate($porPagina);
         }
+        if ($todos) {
+            $estudiantes = $this->agregarEstadoPracticasActivas($estudiantes);
+        } else {
+            $estudiantes->setCollection(collect(
+                $this->agregarEstadoPracticasActivas($estudiantes->getCollection()->toArray())
+            ));
+        }
 
         return response()->json([
             'success' => true,
@@ -66,18 +135,29 @@ class EstudianteController extends Controller
 
     public function store(Request $request)
     {
+        TextoUnicode::normalizarCampos($request, [
+            'nombres',
+            'apellidos',
+            'programa_estudios',
+            'semestre',
+            'estado',
+            'direccion',
+        ]);
+
         $validated = $request->validate([
             'dni' => 'required|string|max:8|unique:estudiantes,dni',
-            'nombres' => 'required|string|max:255',
-            'apellidos' => 'required|string|max:255',
-            'correo' => 'nullable|email|max:150|unique:estudiantes,correo',
-            'telefono' => 'nullable|string|max:15',
-            'programa_estudios' => 'nullable|string|max:255',
-            'semestre' => 'nullable|string|max:50',
+            'nombres' => 'required|string|max:100',
+            'apellidos' => 'required|string|max:100',
+            'correo' => 'nullable|email|max:100|unique:estudiantes,correo',
+            'telefono' => 'nullable|string|max:20',
+            'programa_estudios' => 'nullable|string|in:Diseño y Programación Web|max:100',
+            'semestre' => 'required|string|max:20',
+            'direccion' => 'nullable|string|max:150',
             'estado' => 'nullable|string|max:50',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ]);
 
+        $validated['programa_estudios'] = self::PROGRAMA_ESTUDIOS;
         if (empty($validated['estado'])) {
             $validated['estado'] = 'En progreso';
         }
@@ -137,18 +217,31 @@ class EstudianteController extends Controller
             ], 404);
         }
 
+        TextoUnicode::normalizarCampos($request, [
+            'nombres',
+            'apellidos',
+            'programa_estudios',
+            'semestre',
+            'estado',
+            'direccion',
+        ]);
+
         $validated = $request->validate([
             'dni' => 'sometimes|string|max:8|unique:estudiantes,dni,' . $id . ',id_estudiante',
-            'nombres' => 'sometimes|string|max:255',
-            'apellidos' => 'sometimes|string|max:255',
-            'correo' => 'nullable|email|max:150|unique:estudiantes,correo,' . $id . ',id_estudiante',
-            'telefono' => 'nullable|string|max:15',
-            'programa_estudios' => 'nullable|string|max:255',
-            'semestre' => 'nullable|string|max:50',
+            'nombres' => 'sometimes|string|max:100',
+            'apellidos' => 'sometimes|string|max:100',
+            'correo' => 'nullable|email|max:100|unique:estudiantes,correo,' . $id . ',id_estudiante',
+            'telefono' => 'nullable|string|max:20',
+            'programa_estudios' => 'sometimes|nullable|string|in:Diseño y Programación Web|max:100',
+            'semestre' => 'sometimes|string|max:20',
+            'direccion' => 'sometimes|nullable|string|max:150',
             'estado' => 'sometimes|string|max:50',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'eliminar_foto' => 'nullable',
         ]);
+        if (array_key_exists('programa_estudios', $validated)) {
+            $validated['programa_estudios'] = self::PROGRAMA_ESTUDIOS;
+        }
 
         $eliminarFoto = filter_var($request->input('eliminar_foto', false), FILTER_VALIDATE_BOOLEAN);
         $fotoAnterior = $estudiante->foto_url;
@@ -239,8 +332,8 @@ class EstudianteController extends Controller
         curl_setopt_array($curl, [
             CURLOPT_URL => $url,
             CURLOPT_RETURNTRANSFER => true,
-            CURLOPT_SSL_VERIFYPEER => false,
-            CURLOPT_SSL_VERIFYHOST => 0,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
             CURLOPT_TIMEOUT => 15,
             CURLOPT_HTTPHEADER => [
                 'Accept: application/json',

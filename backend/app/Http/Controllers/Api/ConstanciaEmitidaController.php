@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\ConstanciaEmitida;
+use App\Models\User;
+use App\Support\NotificadorEfsrt;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -11,6 +13,143 @@ use Illuminate\Support\Str;
 
 class ConstanciaEmitidaController extends Controller
 {
+    public function detalle(Request $request, $idEstudiante, $idModulo)
+    {
+        $estudiante = DB::table('estudiantes')
+            ->where('id_estudiante', (int) $idEstudiante)
+            ->first();
+
+        if (!$estudiante) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Estudiante no encontrado.',
+            ], 404);
+        }
+
+        $constancia = DB::table('constancias_emitidas')
+            ->where('id_estudiante', (int) $idEstudiante)
+            ->where('id_modulo', (int) $idModulo)
+            ->orderByDesc('id_constancia')
+            ->first();
+
+        $expedienteQuery = DB::table('expediente_efsrt')
+            ->where('id_estudiante', (int) $idEstudiante)
+            ->where('id_modulo', (int) $idModulo);
+        if (
+            $constancia
+            && Schema::hasColumn('constancias_emitidas', 'id_expediente')
+            && $constancia->id_expediente
+        ) {
+            $expedienteQuery->where('id_expediente', $constancia->id_expediente);
+        }
+        $expediente = $expedienteQuery
+            ->orderByDesc('id_expediente')
+            ->first();
+
+        $modulo = null;
+        if (Schema::hasTable('modulos_profesionales')) {
+            $modulo = DB::table('modulos_profesionales')
+                ->where('id_modulo', (int) $idModulo)
+                ->first();
+        }
+
+        $empresa = null;
+        $representante = null;
+        if ($expediente && Schema::hasColumn('expediente_efsrt', 'id_empresa') && $expediente->id_empresa) {
+            $empresa = DB::table('empresas_convenio')
+                ->where('id_empresa', $expediente->id_empresa)
+                ->first();
+
+            if (Schema::hasTable('empresa_representantes')) {
+                $representanteId = Schema::hasColumn('expediente_efsrt', 'id_representante_empresa')
+                    ? ($expediente->id_representante_empresa ?? null)
+                    : null;
+                if (Schema::hasColumn('empresas_convenio', 'id_representante_empresa')) {
+                    $representanteId = $representanteId
+                        ?: ($empresa->id_representante_empresa ?? null);
+                }
+                if ($representanteId) {
+                    $representante = DB::table('empresa_representantes')
+                        ->where('id_representante_empresa', $representanteId)
+                        ->first();
+                }
+            }
+        }
+
+        $asesor = null;
+        if ($expediente && Schema::hasColumn('expediente_efsrt', 'id_docente_asesor') && $expediente->id_docente_asesor) {
+            $asesor = DB::table('usuarios')
+                ->where('id_usuario', $expediente->id_docente_asesor)
+                ->first();
+        }
+
+        $horas = (int) ($expediente->horas_acumuladas ?? 0);
+        $horasRequeridas = max(160, (int) ($modulo->horas_requeridas ?? 160));
+        $nota = null;
+        foreach (['nota', 'calificacion'] as $columna) {
+            if ($expediente && Schema::hasColumn('expediente_efsrt', $columna) && is_numeric($expediente->{$columna})) {
+                $nota = (float) $expediente->{$columna};
+                break;
+            }
+        }
+
+        $apellidos = trim((string) ($estudiante->apellidos ?? ''));
+        $nombres = trim((string) ($estudiante->nombres ?? ''));
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'id_estudiante' => (int) $idEstudiante,
+                'id_expediente' => $expediente->id_expediente ?? null,
+                'dni' => $estudiante->dni ?? '',
+                'nombres' => $nombres,
+                'apellidos' => $apellidos,
+                'nombre' => trim($apellidos . ', ' . $nombres, ', '),
+                'correo' => $estudiante->correo ?? '',
+                'telefono' => $estudiante->telefono ?? '',
+                'direccion_estudiante' => $estudiante->direccion ?? '',
+                'programa_estudios' => $estudiante->programa_estudios ?? 'Diseño y Programación Web',
+                'semestre' => $estudiante->semestre ?? '',
+                'id_modulo' => (int) $idModulo,
+                'numero_modulo' => $modulo->numero_modulo ?? (int) $idModulo,
+                'nombre_modulo' => $modulo->nombre_modulo ?? match ((int) $idModulo) {
+                    1 => 'MÓDULO I',
+                    2 => 'MÓDULO II',
+                    3 => 'MÓDULO III',
+                    default => 'MÓDULO EFSRT',
+                },
+                'horas_acumuladas' => $horas,
+                'horas_requeridas' => $horasRequeridas,
+                'nota' => $nota,
+                'fecha_inicio' => $expediente->fecha_inicio ?? null,
+                'fecha_fin' => $expediente->fecha_fin ?? $expediente->fecha_validacion ?? null,
+                'fecha_validacion' => $expediente->fecha_validacion ?? null,
+                'estado_efsrt' => $expediente->estado_efsrt ?? $expediente->estado ?? null,
+                'observaciones' => $expediente->observaciones ?? null,
+                'empresa' => [
+                    'razon_social' => $empresa->razon_social ?? 'Empresa formadora asignada',
+                    'ruc' => $empresa->ruc ?? '',
+                    'direccion' => $empresa->direccion ?? '',
+                    'ubicacion' => $empresa
+                        ? implode(', ', array_filter([
+                            $empresa->distrito ?? null,
+                            $empresa->provincia ?? null,
+                            $empresa->departamento ?? null,
+                        ], fn ($parte) => is_string($parte) && trim($parte) !== ''))
+                        : '',
+                    'area' => $expediente->area_empresa ?? $expediente->area ?? '',
+                    'representante' => $representante->nombre ?? $empresa->supervisor_empresa_nombre ?? '',
+                    'cargo_representante' => $representante->cargo ?? $empresa->supervisor_empresa_cargo ?? '',
+                ],
+                'asesor' => $asesor
+                    ? trim(($asesor->nombres ?? '') . ' ' . ($asesor->apellidos ?? ''))
+                    : 'Docente asesor EFSRT',
+                'codigo_documento' => $constancia->codigo_documento ?? null,
+                'fecha_emision' => $constancia->fecha_emision ?? null,
+            ],
+        ], 200);
+    }
+
     public function index(Request $request)
     {
         $query = DB::table('estudiantes as e')
@@ -101,10 +240,7 @@ class ConstanciaEmitidaController extends Controller
         $expedientes = $filas->map(function ($row) {
             $emitida = !is_null($row->id_constancia) || !empty($row->codigo_documento);
             $horas = (int) ($row->horas_acumuladas ?? 0);
-            $metaHoras = (int) ($row->horas_requeridas ?? 160);
-            if ($metaHoras <= 0) {
-                $metaHoras = 160;
-            }
+            $metaHoras = max(160, (int) ($row->horas_requeridas ?? 160));
 
             $idModulo = (int) ($row->id_modulo ?? 1);
             if (!in_array($idModulo, [1, 2, 3], true)) {
@@ -119,16 +255,7 @@ class ConstanciaEmitidaController extends Controller
             };
 
             $notaNum = is_numeric($row->nota) ? (float) $row->nota : null;
-            $cumpleRequisitos = $horas >= $metaHoras
-                || (!empty($row->verificado_docente) && !is_null($notaNum) && $notaNum >= 13)
-                || in_array(strtolower((string) ($row->estado_expediente ?? '')), [
-                    'apto',
-                    'apto para constancia',
-                    'listo',
-                    'listo para constancia',
-                    'validado',
-                    'aprobado',
-                ], true);
+            $cumpleRequisitos = $horas >= $metaHoras;
 
             if ($emitida) {
                 $estado = 'Constancia Emitida';
@@ -201,12 +328,55 @@ class ConstanciaEmitidaController extends Controller
             ], 409);
         }
 
-        $adminId = $request->user()->id_usuario ?? $request->user()->id ?? 1;
+        $expediente = DB::table('expediente_efsrt')
+            ->where('id_estudiante', (int) $request->id_estudiante)
+            ->where('id_modulo', (int) $request->id_modulo)
+            ->orderByDesc('id_expediente')
+            ->first();
+
+        if (!$expediente) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No existe un expediente para el estudiante y módulo seleccionados.',
+            ], 422);
+        }
+
+        $horasAcumuladas = (int) ($expediente->horas_acumuladas ?? 0);
+        if ($horasAcumuladas < 160) {
+            return response()->json([
+                'success' => false,
+                'message' => "Se requieren al menos 160 horas para emitir la constancia. Horas registradas: {$horasAcumuladas}.",
+                'horas_requeridas' => 160,
+                'horas_acumuladas' => $horasAcumuladas,
+            ], 422);
+        }
+
+        $administrador = $request->user();
+        $adminId = $administrador ? (int) $administrador->getAuthIdentifier() : 0;
+        if ($adminId < 1) {
+            return response()->json([
+                'success' => false,
+                'message' => 'No se pudo identificar al usuario que emite la constancia.',
+            ], 401);
+        }
+
+        if (
+            !Schema::hasColumn('constancias_emitidas', 'id_administrador')
+            || !Schema::hasColumn('constancias_emitidas', 'id_expediente')
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Falta aplicar la migración que vincula la constancia con el expediente y el administrador.',
+            ], 503);
+        }
+
         $codigoDocumento = 'CONST-EFSRT-2026-' . strtoupper(Str::random(4));
         $rutaPdf = 'storage/constancias/constancia_' . $codigoDocumento . '.pdf';
 
         $payload = [
             'id_estudiante'    => $request->id_estudiante,
+            'id_expediente'    => $expediente->id_expediente,
+            'id_administrador' => $adminId,
             'codigo_documento' => $codigoDocumento,
             'tipo_emision'     => $request->input('tipo_emision', 'Original'),
             'fecha_emision'    => now(),
@@ -218,11 +388,40 @@ class ConstanciaEmitidaController extends Controller
             $payload['id_modulo'] = $request->id_modulo;
         }
 
-        if (Schema::hasColumn('constancias_emitidas', 'id_administrador')) {
-            $payload['id_administrador'] = $adminId;
+        $constancia = ConstanciaEmitida::create($payload);
+
+        $estudiante = DB::table('estudiantes')
+            ->where('id_estudiante', (int) $request->id_estudiante)
+            ->first();
+        $destinatarios = collect();
+        if ($estudiante && !empty($estudiante->dni)) {
+            $destinatarios = $destinatarios->merge(
+                User::query()->where('dni', $estudiante->dni)->get()
+            );
+        }
+        if (
+            isset($expediente->id_docente_asesor)
+            && Schema::hasColumn('expediente_efsrt', 'id_docente_asesor')
+        ) {
+            $docente = User::find((int) $expediente->id_docente_asesor);
+            if ($docente) {
+                $destinatarios->push($docente);
+            }
         }
 
-        $constancia = ConstanciaEmitida::create($payload);
+        foreach ($destinatarios->unique('id_usuario') as $destinatario) {
+            NotificadorEfsrt::enviar(
+                $destinatario,
+                'constancias',
+                'Constancia EFSRT emitida',
+                sprintf(
+                    'La constancia %s de %s fue emitida.',
+                    $codigoDocumento,
+                    trim(($estudiante->nombres ?? '') . ' ' . ($estudiante->apellidos ?? '')) ?: 'un estudiante'
+                ),
+                (int) $destinatario->id_rol === 2 ? 'Mis Alumnos' : 'Constancias'
+            );
+        }
 
         return response()->json([
             'success'    => true,

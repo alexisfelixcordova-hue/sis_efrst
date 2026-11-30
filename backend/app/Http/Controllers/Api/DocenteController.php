@@ -37,6 +37,57 @@ class DocenteController extends Controller
         return in_array($columna, $this->columnasPorTabla[$tabla], true);
     }
 
+    private function asignacionesActivas(array $idsEstudiantes): array
+    {
+        if (
+            !$idsEstudiantes
+            || !$this->existeColumna('asignacion_asesores', 'id_estudiante')
+            || !$this->existeColumna('asignacion_asesores', 'id_docente')
+            || !$this->existeColumna('asignacion_asesores', 'id_modulo')
+        ) {
+            return [];
+        }
+
+        $columnas = ['asign.id_estudiante', 'asign.id_docente', 'asign.id_modulo'];
+        $tienePeriodoAsignacion = $this->existeColumna('asignacion_asesores', 'periodo_academico');
+        if ($tienePeriodoAsignacion) {
+            $columnas[] = 'asign.periodo_academico';
+        }
+
+        $query = DB::table('asignacion_asesores as asign')
+            ->whereIn('asign.id_estudiante', $idsEstudiantes);
+
+        if (
+            $this->existeColumna('expediente_efsrt', 'id_estudiante')
+        ) {
+            $columnaNota = collect(['nota', 'calificacion'])
+                ->first(fn ($columna) => $this->existeColumna('expediente_efsrt', $columna));
+
+            if ($columnaNota) {
+                $query->whereNotExists(function ($expediente) use ($columnaNota, $tienePeriodoAsignacion) {
+                    $expediente->selectRaw('1')
+                        ->from('expediente_efsrt as exp')
+                        ->whereColumn('exp.id_estudiante', 'asign.id_estudiante')
+                        ->whereNotNull("exp.{$columnaNota}");
+
+                    if (
+                        $this->existeColumna('expediente_efsrt', 'id_modulo')
+                    ) {
+                        $expediente->whereColumn('exp.id_modulo', 'asign.id_modulo');
+                    }
+                    if (
+                        $tienePeriodoAsignacion
+                        && $this->existeColumna('expediente_efsrt', 'periodo_academico')
+                    ) {
+                        $expediente->whereColumn('exp.periodo_academico', 'asign.periodo_academico');
+                    }
+                });
+            }
+        }
+
+        return $query->select($columnas)->get()->all();
+    }
+
     public function index()
     {
         $tieneFoto = $this->existeColumna('usuarios', 'foto_perfil');
@@ -386,6 +437,38 @@ class DocenteController extends Controller
         $idsPrevios = $asignacionesPrevias->pluck('id_estudiante')
             ->map(fn ($idEstudiante) => (int) $idEstudiante)
             ->all();
+
+        $idsParaValidar = array_values(array_unique(array_merge($idsEstudiantes, $idsPrevios)));
+        $idsPreviosSet = array_fill_keys(array_map('strval', $idsPrevios), true);
+        $idsSolicitadosSet = array_fill_keys(array_map('strval', $idsEstudiantes), true);
+        foreach ($this->asignacionesActivas($idsParaValidar) as $asignacionActiva) {
+            $idEstudianteActivo = (int) $asignacionActiva->id_estudiante;
+            $mismaAsignacion = (int) $asignacionActiva->id_docente === (int) $id
+                && (int) $asignacionActiva->id_modulo === $idModulo
+                && (
+                    !$tienePeriodo
+                    || (string) $asignacionActiva->periodo_academico === $periodo
+                );
+
+            if (
+                !$mismaAsignacion
+                && isset($idsSolicitadosSet[(string) $idEstudianteActivo])
+            ) {
+                throw ValidationException::withMessages([
+                    'estudiantes' => 'El estudiante ya tiene una práctica activa. Solo podrá asignarse nuevamente cuando el docente registre su calificación final.',
+                ]);
+            }
+
+            if (
+                $mismaAsignacion
+                && isset($idsPreviosSet[(string) $idEstudianteActivo])
+                && !isset($idsSolicitadosSet[(string) $idEstudianteActivo])
+            ) {
+                throw ValidationException::withMessages([
+                    'estudiantes' => 'No se puede retirar a un estudiante cuya práctica sigue activa; primero debe registrar su calificación final.',
+                ]);
+            }
+        }
 
         DB::transaction(function () use (
             $id,

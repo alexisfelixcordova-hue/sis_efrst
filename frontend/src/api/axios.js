@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 const api = axios.create({
-    baseURL: 'http://127.0.0.1:8000/api',
+    baseURL: (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, ''),
     timeout: 20000,
     headers: {
         'Content-Type': 'application/json',
@@ -116,7 +116,7 @@ const RUTAS_RELACIONADAS = {
     'modulos-profesionales': ['/modulos-profesionales', '/expedientes', '/reportes', '/dashboard/resumen'],
     expedientes: ['/expedientes', '/constancias', '/constancias-efsrt', '/reportes', '/mis-alumnos', '/dashboard/resumen'],
     evidencias: ['/evidencias', '/expedientes', '/constancias', '/reportes', '/dashboard/resumen'],
-    'evidencias-efsrt': ['/evidencias', '/expedientes', '/constancias', '/reportes', '/dashboard/resumen'],
+    'evidencias-efsrt': ['/evidencias-efsrt', '/evidencias', '/expedientes', '/constancias', '/reportes', '/dashboard/resumen'],
     efsrt: ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],
     'calificaciones-efsrt': ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],
     calificaciones: ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],

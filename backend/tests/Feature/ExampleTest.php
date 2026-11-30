@@ -16,4 +16,11 @@ class ExampleTest extends TestCase
 
         $response->assertStatus(200);
     }
+
+    public function test_unauthenticated_api_requests_return_json_without_a_redirect(): void
+    {
+        $this->get('/api/evidencias-efsrt')
+            ->assertUnauthorized()
+            ->assertExactJson(['message' => 'Unauthenticated.']);
+    }
 }

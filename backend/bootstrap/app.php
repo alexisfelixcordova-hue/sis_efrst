@@ -15,6 +15,9 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         // Asegurando que el middleware de API maneje cors si es necesario
         // (Laravel 11 lo trae por defecto en las peticiones api/*)
+        $middleware->redirectGuestsTo(
+            fn (Request $request) => $request->is('api/*') ? null : route('login'),
+        );
         $middleware->alias([
             // Aquí puedes registrar aliases si los necesitas
         ]);

@@ -25,8 +25,8 @@ const FilterIcon = () => <Icon d={<path d="M3 5h18l-7 8v6l-4 2v-8L3 5z" />} />
 const estadoStyle = {
   Aprobado: 'bg-[#e6f7ee] text-[#16a34a]',
   APROBADO: 'bg-[#e6f7ee] text-[#16a34a]',
-  'En Progreso': 'bg-[#fff3df] text-[#f59e0b]',
-  'EN PROGRESO': 'bg-[#fff3df] text-[#f59e0b]',
+  'En Progreso': 'bg-[#eff6ff] text-[#3b82f6]',
+  'EN PROGRESO': 'bg-[#eff6ff] text-[#3b82f6]',
   Observado: 'bg-[#fde8ea] text-[#ef4444]',
   OBSERVADO: 'bg-[#fde8ea] text-[#ef4444]',
 }
@@ -271,7 +271,7 @@ const normalizarAlumno = (a = {}, idx = 0) => {
     a.usuario?.name ||
     `Alumno ${idx + 1}`
   const tag = String(a.tag || a.rol || a.tipo || a.estado || 'ALUMNO').toUpperCase()
-  const color = tag.includes('DOC') ? 'text-[#f59e0b]' : 'text-[#16a34a]'
+  const color = tag.includes('DOC') ? 'text-[#3b82f6]' : 'text-[#16a34a]'
   const rawImg = a.img || a.foto_url || a.foto || a.avatar || ''
   const foto = urlFotoPublica(rawImg)
   const img =
@@ -392,7 +392,7 @@ export default function Dashboard({ setVista, setEstudiante, darkMode }) {
   })
 
   const [filtroRolAlumno, setFiltroRolAlumno] = useState('')
-  const [ordenAlumnoAsc, setOrdenAlumnoAsc] = useState(true)
+  const [masRecientesPrimero, setMasRecientesPrimero] = useState(true)
 
   // Carga paralela de datos reales con respaldo inmediato en caché y localStorage
   useEffect(() => {
@@ -538,10 +538,13 @@ export default function Dashboard({ setVista, setEstudiante, darkMode }) {
       return String(a.tag).toUpperCase().includes(filtroRolAlumno)
     })
     return [...base].sort((a, b) => {
+      const fechaA = Date.parse(a.raw?.created_at || a.raw?.createdAt || '') || 0
+      const fechaB = Date.parse(b.raw?.created_at || b.raw?.createdAt || '') || 0
+      if (fechaA !== fechaB) return masRecientesPrimero ? fechaB - fechaA : fechaA - fechaB
       const cmp = String(a.name).localeCompare(String(b.name), 'es', { sensitivity: 'base' })
-      return ordenAlumnoAsc ? cmp : -cmp
+      return cmp
     })
-  }, [listaAlumnosCompleta, filtroRolAlumno, ordenAlumnoAsc])
+  }, [listaAlumnosCompleta, filtroRolAlumno, masRecientesPrimero])
 
   const alternarFiltroEstado = () => {
     const ciclos = ['', 'Aprobado', 'En Progreso', 'Observado']
@@ -954,19 +957,24 @@ export default function Dashboard({ setVista, setEstudiante, darkMode }) {
         {/* Fila 4: todos los alumnos reales */}
         <Card>
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="text-[13px] font-bold">
+            <div>
+              <h3 className="text-[13px] font-bold">
               Alumnos Registrados ({alumnosFiltrados.length})
-            </h3>
+              </h3>
+              <p className="mt-0.5 text-[9px] text-[#8b92a5]">
+                Los registros {masRecientesPrimero ? 'más recientes' : 'más antiguos'} aparecen primero.
+              </p>
+            </div>
             <div className="flex flex-wrap gap-2">
-              <GhostBtn icon={<SortIcon />} onClick={() => setOrdenAlumnoAsc((v) => !v)}>
-                Ordenar
+              <GhostBtn icon={<SortIcon />} onClick={() => setMasRecientesPrimero((v) => !v)}>
+                {masRecientesPrimero ? 'Más recientes' : 'Más antiguos'}
               </GhostBtn>
               <GhostBtn icon={<FilterIcon />} onClick={alternarFiltroAlumno}>
                 {filtroRolAlumno || 'Filtrar'}
               </GhostBtn>
             </div>
           </div>
-          <div className="mt-3 grid max-h-[420px] grid-cols-2 gap-3 overflow-y-auto pr-1 sm:grid-cols-3 lg:grid-cols-5 sm:gap-4">
+          <div className="mt-3 grid max-h-[520px] grid-cols-1 gap-3 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 sm:gap-4">
             {alumnosFiltrados.length === 0 ? (
               <div className="col-span-full py-6 text-center text-[10px] text-[#8b92a5]">
                 No hay alumnos registrados en la base de datos.
@@ -976,11 +984,11 @@ export default function Dashboard({ setVista, setEstudiante, darkMode }) {
                 <div
                   key={a.id ?? `alu-${idx}`}
                   onClick={() => { setEstudiante && setEstudiante(a); setVista && setVista('Ficha Docente') }}
-                  className="border border-[#eceef3] rounded-xl p-2 text-center cursor-pointer hover:shadow-md transition-shadow"
+                  className="border border-[#eceef3] rounded-xl p-3 text-center cursor-pointer hover:shadow-md transition-shadow"
                 >
-                  <img src={a.img} alt={a.name || 'Alumno'} className="w-full h-[90px] object-cover rounded-lg" />
+                  <img src={a.img} alt={a.name || 'Alumno'} className="w-full h-[132px] object-cover rounded-lg" />
                   <div className={`text-[8px] font-bold tracking-wider mt-2 ${a.color}`}>{a.tag}</div>
-                  <div className="text-[11px] font-bold mt-0.5">{a.name}</div>
+                  <div className="text-[12px] font-bold mt-1">{a.name}</div>
                 </div>
               ))
             )}

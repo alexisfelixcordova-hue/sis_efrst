@@ -103,28 +103,6 @@ const estilosAnim = `
 @media (prefers-reduced-motion:reduce){.pd-up{animation:none!important}}
 `;
 
-/* Medidor de carga: bloques llenos = alumnos, vacíos = cupos libres */
-function Carga({ alumnos, capacidad, oscuro }) {
-  const ratio = capacidad ? alumnos / capacidad : 0;
-  const color = ratio >= 1 ? "bg-red-500" : ratio >= 0.75 ? "bg-amber-500" : "bg-blue-600";
-  const vacio = oscuro ? "bg-slate-700" : "bg-slate-200";
-
-  if (capacidad > 16) {
-    return (
-      <div className={`h-2 overflow-hidden rounded-full ${vacio}`}>
-        <div className={`h-full rounded-full ${color}`} style={{ width: `${Math.min(100, ratio * 100)}%` }} />
-      </div>
-    );
-  }
-  return (
-    <div className="flex gap-1" role="img" aria-label={`${alumnos} de ${capacidad} cupos ocupados`}>
-      {Array.from({ length: capacidad }, (_, i) => (
-        <span key={i} className={`h-2 flex-1 rounded-full ${i < alumnos ? color : vacio}`} />
-      ))}
-    </div>
-  );
-}
-
 export default function PlantelDocente({
   onVerFicha,
   onAsignarEstudiantes,
@@ -340,7 +318,7 @@ export default function PlantelDocente({
   const filtrosRapidos = [
     { id: "todos", titulo: "Todos los docentes", valor: totalDocentes, nota: "Ver el plantel completo", Icono: Users, color: "bg-blue-50 text-blue-600", aro: "ring-blue-600" },
     { id: "disponibles", titulo: "Con cupo", valor: totalDisponibles, nota: "Pueden recibir alumnos", Icono: UserCheck, color: "bg-emerald-50 text-emerald-600", aro: "ring-emerald-500" },
-    { id: "sesion", titulo: "Asesorando", valor: totalEnSesion, nota: "Ya tienen alumnos", Icono: BookOpen, color: "bg-amber-50 text-amber-600", aro: "ring-amber-500" },
+    { id: "sesion", titulo: "Asesorando", valor: totalEnSesion, nota: "Ya tienen alumnos", Icono: BookOpen, color: "bg-blue-50 text-blue-600", aro: "ring-blue-500" },
   ];
 
   const botonAsignar = (docente, extra = "") => (
@@ -631,7 +609,6 @@ export default function PlantelDocente({
                     {docente.modulo || "Módulo EFSRT"}
                   </p>
 
-                  {/* Carga de alumnos */}
                   <div className="mt-4">
                     <div className="mb-2 flex items-baseline justify-between text-xs">
                       <span className="font-semibold">{alumnos} de {capacidad} alumnos</span>
@@ -639,7 +616,6 @@ export default function PlantelDocente({
                         {libres === 0 ? "Sin cupos" : `${libres} ${libres === 1 ? "cupo libre" : "cupos libres"}`}
                       </span>
                     </div>
-                    <Carga alumnos={alumnos} capacidad={capacidad} oscuro={darkMode} />
                   </div>
 
                   <div className={`mt-4 flex items-center justify-between gap-2 border-t pt-3 text-xs ${darkMode ? "border-slate-700" : "border-slate-100"}`}>
@@ -701,8 +677,12 @@ export default function PlantelDocente({
                       </td>
 
                       <td className="w-44 px-5 py-4">
-                        <p className="mb-1.5 text-xs font-semibold">{alumnos} de {capacidad}</p>
-                        <Carga alumnos={alumnos} capacidad={capacidad} oscuro={darkMode} />
+                        <p className="text-xs font-semibold">
+                          {alumnos} de {capacidad}
+                          <span className={`ml-2 font-normal ${tema.secundario}`}>
+                            · {Math.max(0, capacidad - alumnos)} cupos libres
+                          </span>
+                        </p>
                       </td>
 
                       <td className="px-5 py-4">
@@ -710,7 +690,7 @@ export default function PlantelDocente({
                         <p
                           className={`mt-1 text-xs ${
                             docente.detalle === "En validación"
-                              ? "text-orange-500"
+                              ? "text-blue-500"
                               : docente.estado === "En Sesión"
                               ? "text-blue-600"
                               : "text-emerald-500"

@@ -10,7 +10,6 @@ import {
   CheckCircle2,
   Clock3,
   CircleAlert,
-  Trash2,
   Award,
   Target,
   X,
@@ -27,6 +26,10 @@ import {
   Info,
   MoreVertical,
   Users,
+  Camera,
+  ClipboardList,
+  History,
+  FolderOpen,
 } from "lucide-react";
 import {
   publicarModuloSistema,
@@ -34,6 +37,7 @@ import {
 } from "../../../utils/moduloSistema";
 
 import api, { invalidateApiCache } from "../../../api/axios";
+import { copiarImagenesEfsrtAlFileManager } from "../../../utils/fileManagerEfsrt";
 import {
   LS_REVISION_ESTUDIANTES,
   CACHE_REVISION_MEM,
@@ -112,6 +116,16 @@ const NIVELES = [
 const esImagen = (nombre = "", mime = "") => {
   if (String(mime).startsWith("image/")) return true;
   return /\.(jpe?g|png|gif|webp|bmp)$/i.test(String(nombre));
+};
+
+const urlArchivoEvidencia = (ruta = "") => {
+  const valor = String(ruta || "").trim();
+  if (!valor || /^(https?:|data:|blob:)/i.test(valor)) return valor;
+  const base = String(api.defaults.baseURL || "").replace(/\/api\/?$/, "");
+  const path = valor.startsWith("/storage/")
+    ? valor
+    : `/storage/${valor.replace(/^\/+/, "")}`;
+  return `${base}${path}`;
 };
 
 const normalizarEstadoEv = (val) => {
@@ -200,7 +214,7 @@ function AnilloNota({ nota, aprobado, size = 140 }) {
           strokeDashoffset={montado ? C - pct * C : C}
           style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1), stroke .4s" }}
         />
-        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#f29900" strokeWidth="2.5" strokeLinecap="round" />
+        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-3xl font-medium tabular-nums leading-none">{formatoNota(nota)}</span>
@@ -266,7 +280,7 @@ function CampoRelleno({ etiqueta, children, k }) {
   );
 }
 
-/* Menú de tres puntos (Editar / Eliminar / …) */
+/* Menú de opciones */
 function Kebab({ id, abierto, setAbierto, items, k, etiqueta = "Más opciones" }) {
   return (
     <div className="relative" data-kebab>
@@ -409,6 +423,7 @@ export default function DetalleRevisionEstudiante({
   const [horasPorModulo, setHorasPorModulo] = useState({});
   const [empresaPorModulo, setEmpresaPorModulo] = useState({});
   const [guardando, setGuardando] = useState(false);
+  const [subiendoEvidencia, setSubiendoEvidencia] = useState(false);
   const [aviso, setAviso] = useState(null);
   const [filtroEvidencia, setFiltroEvidencia] = useState("Todas");
   const [evAbierta, setEvAbierta] = useState(null);
@@ -473,48 +488,22 @@ export default function DetalleRevisionEstudiante({
     if (!estudiante || !moduloActivo) return;
     setCargandoEvBD(true);
     try {
-      const params = {
-        id_estudiante: estudiante.estudianteId,
-        id_modulo: moduloActivo.id_modulo,
-        numero_modulo: moduloActivo.numero_modulo,
-        ...(moduloActivo.id_expediente
-          ? { id_expediente: moduloActivo.id_expediente }
-          : {}),
-        ...(estudiante.dni && estudiante.dni !== "Sin DNI"
-          ? { dni: estudiante.dni }
-          : {}),
-      };
-
-      const endpoints = [
-        "/evidencias-efsrt",
-        `/expediente-efsrt/${estudiante.estudianteId}/evidencias`,
-        `/alumnos/${estudiante.estudianteId}/evidencias-efsrt`,
-      ];
-
-      let registrosBD = [];
-      for (const ep of endpoints) {
-        try {
-          const res = await api.get(ep, {
-            params,
+      const idExpediente =
+        moduloActivo.id_expediente ?? estudiante.idExpediente ?? null;
+      const puedeConsultarPorEstudianteYModulo =
+        estudiante.estudianteId && moduloActivo.id_modulo;
+      const res = idExpediente || puedeConsultarPorEstudianteYModulo
+        ? await api.get("/evidencias-efsrt", {
+            params: idExpediente
+              ? { id_expediente: idExpediente }
+              : {
+                  id_estudiante: estudiante.estudianteId,
+                  id_modulo: moduloActivo.id_modulo,
+                },
             headers: obtenerHeadersRevision(),
-          });
-          const lista = extraerListaRevision(res?.data);
-          if (lista.length > 0 || Array.isArray(res?.data?.data)) {
-            registrosBD = lista.filter((r) => {
-              const rNum = Number(r?.numero_modulo ?? r?.modulo_numero ?? 0);
-              const rMod = r?.id_modulo ?? r?.modulo_id ?? null;
-              if (!rNum && !rMod) return true;
-              return (
-                rNum === Number(moduloActivo.numero_modulo) ||
-                (rMod && String(rMod) === String(moduloActivo.id_modulo))
-              );
-            });
-            break;
-          }
-        } catch {
-          /* probar siguiente endpoint */
-        }
-      }
+          })
+        : null;
+      const registrosBD = extraerListaRevision(res?.data);
 
       const desdeEvalModulo = leerStorageRevision(
         `expediente_evaluaciones_${estudiante.estudianteId}_m${moduloActivo.numero_modulo}`,
@@ -599,6 +588,7 @@ export default function DetalleRevisionEstudiante({
         const normalizadas = combinadas.map((row, idx) => {
           const titulo =
             row.titulo ||
+            row.titulo_evidencia ||
             row.tipo_evidencia ||
             row.tipo ||
             row.nombre_evidencia ||
@@ -628,7 +618,25 @@ export default function DetalleRevisionEstudiante({
                       seleccionada: f.seleccionada !== false,
                     }
               )
-            : [];
+            : row.ruta_archivo_o_url || row.archivo || row.url || row.ruta
+              ? [{
+                  id: row.id_evidencia ?? row.id ?? `f-${idx}`,
+                  name:
+                    row.nombre_archivo ||
+                    String(row.ruta_archivo_o_url || row.archivo || row.url || row.ruta)
+                      .split("/")
+                      .pop() ||
+                    `archivo_${idx + 1}`,
+                  url: urlArchivoEvidencia(
+                    row.url || row.archivo || row.ruta_archivo_o_url || row.ruta
+                  ),
+                  esFoto: esImagen(
+                    row.nombre_archivo || row.ruta_archivo_o_url || row.archivo || row.url || "",
+                    row.mime_type || ""
+                  ),
+                  seleccionada: true,
+                }]
+              : [];
 
           return {
             id: String(
@@ -641,7 +649,12 @@ export default function DetalleRevisionEstudiante({
               row.descripcion ?? row.comentario ?? row.observacion ?? "",
             fechaLimite: row.fecha_limite || row.fechaLimite || "",
             estado: normalizarEstadoEv(row.estado_revision ?? row.estado),
-            archivo: row.archivo || row.url || row.ruta || archs[0]?.url || "",
+            archivo:
+              row.archivo ||
+              row.url ||
+              urlArchivoEvidencia(row.ruta_archivo_o_url || row.ruta || "") ||
+              archs[0]?.url ||
+              "",
             archivos: archs,
             fechaCreacion: String(
               row.fecha_creacion || row.created_at || row.fecha || fechaActual()
@@ -651,11 +664,34 @@ export default function DetalleRevisionEstudiante({
           };
         });
 
+        const normalizadasAgrupadas = Array.from(
+          normalizadas.reduce((grupos, evidencia) => {
+            const clave = canonTexto(evidencia.titulo);
+            const existente = grupos.get(clave);
+            if (!existente) {
+              grupos.set(clave, evidencia);
+              return grupos;
+            }
+            const archivosPorClave = new Map(
+              [...(existente.archivos || []), ...(evidencia.archivos || [])].map((archivo) => [
+                String(archivo.id || archivo.url || archivo.name),
+                archivo,
+              ])
+            );
+            grupos.set(clave, {
+              ...existente,
+              archivos: Array.from(archivosPorClave.values()),
+              archivo: existente.archivo || evidencia.archivo,
+            });
+            return grupos;
+          }, new Map()).values()
+        );
+
         setEvidencias((prev) => {
           const prevLista = prev[claveModulo] || [];
           const manuales = prevLista.filter((x) => !x.desdeBD);
           const unificados = [
-            ...normalizadas.map((nItem) => {
+            ...normalizadasAgrupadas.map((nItem) => {
               const previa = prevLista.find(
                 (p) => p.id === nItem.id || p.titulo === nItem.titulo
               );
@@ -677,6 +713,12 @@ export default function DetalleRevisionEstudiante({
           return next;
         });
       }
+    } catch (error) {
+      mostrarAviso(
+        "error",
+        error?.response?.data?.message ||
+          "No se pudieron cargar las evidencias del expediente."
+      );
     } finally {
       setCargandoEvBD(false);
     }
@@ -684,6 +726,15 @@ export default function DetalleRevisionEstudiante({
 
   useEffect(() => {
     cargarEvidenciasDeModulo();
+  }, [cargarEvidenciasDeModulo]);
+
+  useEffect(() => {
+    window.addEventListener("evidencias:actualizadas", cargarEvidenciasDeModulo);
+    return () =>
+      window.removeEventListener(
+        "evidencias:actualizadas",
+        cargarEvidenciasDeModulo
+      );
   }, [cargarEvidenciasDeModulo]);
 
   const moduloYaCalificado = Boolean(moduloActivo?.adjuntado);
@@ -694,6 +745,24 @@ export default function DetalleRevisionEstudiante({
   ).length;
 
   const tareasActuales = evidencias[claveModulo] || [];
+  const actividadesModulo = Array.isArray(moduloActivo?.actividades)
+    ? moduloActivo.actividades
+    : [];
+  const seguimientoModulo = [
+    ...(Array.isArray(moduloActivo?.historial) ? moduloActivo.historial : []),
+    ...actividadesModulo.map((item) =>
+      item && typeof item === "object"
+        ? { ...item, tipo: "Actividad" }
+        : { nombre: String(item), tipo: "Actividad" }
+    ),
+    ...(Array.isArray(moduloActivo?.seguimientos)
+      ? moduloActivo.seguimientos.map((item) =>
+          item && typeof item === "object"
+            ? { ...item, tipo: item.tipo || "Seguimiento" }
+            : { nombre: String(item), tipo: "Seguimiento" }
+        )
+      : []),
+  ];
   const evidenciasElegidas = tareasActuales.filter(
     (e) => e.seleccionada !== false
   );
@@ -711,6 +780,22 @@ export default function DetalleRevisionEstudiante({
     empresaPorModulo[claveModulo] ??
     moduloActivo?.empresa ??
     "Empresa no registrada";
+  const contactoEmpresa =
+    moduloActivo?.representante_empresa_nombre ||
+    estudiante?.representante_empresa_nombre ||
+    "";
+  const cargoContactoEmpresa =
+    moduloActivo?.representante_empresa_cargo ||
+    estudiante?.representante_empresa_cargo ||
+    "";
+  const telefonoContactoEmpresa =
+    moduloActivo?.representante_empresa_telefono ||
+    estudiante?.representante_empresa_telefono ||
+    "";
+  const correoContactoEmpresa =
+    moduloActivo?.representante_empresa_correo ||
+    estudiante?.representante_empresa_correo ||
+    "";
   const horasAcumuladasActuales = Number(
     horasPorModulo[claveModulo] ?? moduloActivo?.horas_acumuladas ?? 0
   );
@@ -806,8 +891,8 @@ export default function DetalleRevisionEstudiante({
     }));
   };
 
-  const conectarEvidenciasAlHacerClick = async (destinoSeccion = "evidencias") => {
-    await cargarEvidenciasDeModulo();
+  const conectarEvidenciasAlHacerClick = (destinoSeccion = "evidencias") => {
+    if (destinoSeccion) setSeccion(destinoSeccion);
     setEvidencias((prev) => {
       const lista = prev[claveModulo] || [];
       if (lista.length === 0) return prev;
@@ -818,50 +903,170 @@ export default function DetalleRevisionEstudiante({
         [claveModulo]: lista.map((e) => ({ ...e, seleccionada: true })),
       };
     });
-    if (destinoSeccion) {
-      setSeccion(destinoSeccion);
-    }
   };
 
-  const adjuntarArchivosAEvidencia = (evId, fileList) => {
+  const adjuntarArchivosAEvidencia = async (evId, fileList) => {
     if (!fileList?.length) return;
-    const nuevos = Array.from(fileList).map((f, i) => ({
-      id: `att-${Date.now()}-${i}`,
-      name: f.name,
-      url: URL.createObjectURL(f),
-      esFoto: esImagen(f.name, f.type),
-      seleccionada: true,
-    }));
+    const evidencia = tareasActuales.find((item) => item.id === evId);
+    const idExpediente =
+      moduloActivo.id_expediente ?? estudiante.idExpediente ?? null;
+    if (!estudiante.estudianteId || !moduloActivo.id_modulo) {
+      mostrarAviso("error", "Falta el estudiante o módulo para guardar la evidencia.");
+      return;
+    }
 
-    setEvidencias((prev) => ({
-      ...prev,
-      [claveModulo]: (prev[claveModulo] || []).map((e) =>
-        e.id === evId
-          ? {
-              ...e,
-              archivo: e.archivo || nuevos[0]?.url || "",
-              archivos: [...(e.archivos || []), ...nuevos],
-            }
-          : e
-      ),
-    }));
-  };
+    const archivos = Array.from(fileList);
+    const maxBytes = 15 * 1024 * 1024;
+    const fueraDeLimite = archivos.find((archivo) => archivo.size > maxBytes);
+    if (fueraDeLimite) {
+      mostrarAviso("error", "Cada evidencia debe pesar como máximo 15 MB.");
+      return;
+    }
 
-  const cambiarEstadoEvidencia = (id, estado) => {
-    setEvidencias((prev) => ({
-      ...prev,
-      [claveModulo]: (prev[claveModulo] || []).map((e) =>
-        e.id === id ? { ...e, estado } : e
-      ),
-    }));
-  };
+    const datos = new FormData();
+    if (idExpediente) datos.append("id_expediente", String(idExpediente));
+    datos.append("id_estudiante", String(estudiante.estudianteId));
+    datos.append("id_modulo", String(moduloActivo.id_modulo));
+    const tituloEvidencia = evidencia?.titulo || "Evidencia EFSRT";
+    const tituloCanonico = canonTexto(tituloEvidencia);
+    const tipoCanonico = tituloCanonico.includes("informe parcial")
+      ? "Informe parcial"
+      : tituloCanonico.includes("informe final")
+        ? "Informe final"
+        : "Bitácora semanal";
+    datos.append("tipo_evidencia", tipoCanonico);
+    datos.append("titulo_evidencia", tituloEvidencia);
+    archivos.forEach((archivo) => datos.append("archivos[]", archivo, archivo.name));
 
-  const eliminarEvidencia = (id) => {
-    setEvidencias((prev) => ({
-      ...prev,
-      [claveModulo]: (prev[claveModulo] || []).filter((e) => e.id !== id),
-    }));
-    mostrarAviso("ok", "Evidencia eliminada.");
+    setSubiendoEvidencia(true);
+    try {
+      const respuesta = await api.post("/evidencias-efsrt", datos, {
+        headers: {
+          ...obtenerHeadersRevision(),
+          "Content-Type": "multipart/form-data",
+        },
+      });
+      const registros = extraerListaRevision(respuesta?.data);
+      const guardados = registros.length > 0
+        ? registros
+        : respuesta?.data?.data
+          ? [respuesta.data.data]
+          : [];
+      if (guardados.length === 0) {
+        throw new Error("El servidor no devolvió las evidencias guardadas.");
+      }
+
+      let errorCopiaFileManager = "";
+      try {
+        const resultadoFileManager = await copiarImagenesEfsrtAlFileManager({
+          archivos,
+          idExpediente,
+          idEstudiante: estudiante.estudianteId,
+          idModulo: moduloActivo.id_modulo,
+          nombreEstudiante: estudiante.nombre,
+          nombreModulo: moduloActivo.nombre_modulo,
+        });
+        if (resultadoFileManager.fallidas > 0) {
+          errorCopiaFileManager =
+            `${resultadoFileManager.fallidas} foto(s) no se copiaron al Administrador de archivos.` +
+            (resultadoFileManager.mensajeError
+              ? ` ${resultadoFileManager.mensajeError}`
+              : "");
+        }
+      } catch (error) {
+        errorCopiaFileManager =
+          error?.response?.data?.message ||
+          error?.message ||
+          "No se pudieron copiar las fotos al Administrador de archivos.";
+      }
+
+      const nuevos = guardados.map((registro, index) => {
+        const ruta = registro.url || registro.ruta_archivo_o_url || "";
+        const nombre =
+          registro.name ||
+          registro.nombre_archivo ||
+          String(ruta).split("/").pop() ||
+          archivos[index]?.name ||
+          `evidencia_${index + 1}`;
+        return {
+          id: registro.id_evidencia ?? registro.id ?? `att-${Date.now()}-${index}`,
+          name: nombre,
+          url: urlArchivoEvidencia(ruta),
+          esFoto: esImagen(nombre, registro.mime_type || ""),
+          seleccionada: true,
+          desdeBD: true,
+        };
+      });
+
+      setEvidencias((prev) => ({
+        ...prev,
+        [claveModulo]: (prev[claveModulo] || []).map((item) =>
+          item.id === evId
+            ? {
+                ...item,
+                desdeBD: true,
+                archivos: [...(item.archivos || []), ...nuevos],
+                archivo: item.archivo || nuevos[0]?.url || "",
+              }
+            : item
+        ),
+      }));
+
+      const claveSesionEvidencias = `ev_efsrt_evals_${claveSesion}`;
+      const claveAlumno = String(estudiante.dni || "").trim();
+      const claveModuloEvidencias = canonTexto(moduloActivo.nombre_modulo)
+        .replace(/\s+/g, " ");
+      const claveEval = `${claveAlumno ? `dni:${claveAlumno}` : `id:${estudiante.estudianteId}`}|${claveModuloEvidencias}|${tipoCanonico}`;
+      const evalsGlobales = leerStorageRevision(claveSesionEvidencias, {});
+      const evalAnterior = evalsGlobales[claveEval] || {};
+      const archivosGlobales = nuevos.map((archivo) => ({
+        id: archivo.id,
+        name: archivo.name,
+        url: archivo.url,
+        esFoto: archivo.esFoto,
+        seleccionada: true,
+        desdeBD: true,
+      }));
+      guardarStorageRevision(claveSesionEvidencias, {
+        ...evalsGlobales,
+        [claveEval]: {
+          ...evalAnterior,
+          id_evidencia: evalAnterior.id_evidencia ?? nuevos[0]?.id,
+          id_expediente: idExpediente,
+          id_estudiante: estudiante.estudianteId,
+          dni: estudiante.dni,
+          modulo_key: claveModuloEvidencias,
+          modulo_nombre: moduloActivo.nombre_modulo,
+          tipo: tipoCanonico,
+          estado: evalAnterior.estado || "Por revisar",
+          comentario: evidencia?.descripcion || evalAnterior.comentario || "",
+          archivosBD: [...(evalAnterior.archivosBD || []), ...archivosGlobales],
+          cantidadArchivos: (evalAnterior.archivosBD || []).length + archivosGlobales.length,
+          nombresArchivos: [
+            ...(evalAnterior.archivosBD || []).map((item) => item.name),
+            ...archivosGlobales.map((item) => item.name),
+          ],
+        },
+      });
+      window.dispatchEvent(new Event("evidencias:actualizadas"));
+      mostrarAviso(
+        errorCopiaFileManager ? "error" : "ok",
+        errorCopiaFileManager
+          ? `Evidencia guardada en el expediente. ${errorCopiaFileManager}`
+          : archivos.some((archivo) => esImagen(archivo.name, archivo.type))
+            ? "Evidencia guardada para el estudiante y el módulo; las fotos también están en el Administrador de archivos."
+            : "Evidencia guardada para el estudiante y el módulo."
+      );
+    } catch (error) {
+      mostrarAviso(
+        "error",
+        error?.response?.data?.message ||
+          error.message ||
+          "No se pudieron guardar los archivos de evidencia."
+      );
+    } finally {
+      setSubiendoEvidencia(false);
+    }
   };
 
   const guardarCalificacion = async () => {
@@ -920,6 +1125,7 @@ export default function DetalleRevisionEstudiante({
         horas_acumuladas: horasAcumuladasActuales,
         horas_requeridas: horasRequeridasActuales,
         estado_portafolio: estadoPortafolioActual,
+        portafolio_fisico_revisado: portafolioConforme,
         verificado_docente: verificadoDocenteActual,
         listo_para_constancia: listoParaConstancia,
         estado_constancia: estadoConstanciaModulo,
@@ -1078,6 +1284,24 @@ export default function DetalleRevisionEstudiante({
         : "Resumen y estado final",
       icono: ChartNoAxesCombined,
     },
+    {
+      id: "actividades",
+      nombre: "Actividades",
+      descripcion: `${actividadesModulo.length} registradas`,
+      icono: ClipboardList,
+    },
+    {
+      id: "seguimiento",
+      nombre: "Seguimiento",
+      descripcion: `${seguimientoModulo.length} registros`,
+      icono: History,
+    },
+    {
+      id: "documentacion",
+      nombre: "Documentación",
+      descripcion: `${tareasActuales.length} evidencias`,
+      icono: FolderOpen,
+    },
   ];
 
   const pasos = [
@@ -1171,10 +1395,13 @@ export default function DetalleRevisionEstudiante({
   };
 
   /* ───────────────────────── Apoyos de la vista ───────────────────────── */
-  const marcarTodas = (campo, valor) =>
+  const marcarTodasSeleccionadas = (valor) =>
     setEvidencias((prev) => ({
       ...prev,
-      [claveModulo]: (prev[claveModulo] || []).map((e) => ({ ...e, [campo]: valor })),
+      [claveModulo]: (prev[claveModulo] || []).map((e) => ({
+        ...e,
+        seleccionada: valor,
+      })),
     }));
 
   // Niveles ya evaluados de cada módulo (el activo en vivo; los demás, lo guardado en el expediente)
@@ -1262,11 +1489,8 @@ export default function DetalleRevisionEstudiante({
       : "Registrar en expediente";
 
   const accionesMasivas = [
-    { t: "Elegir todas las evidencias", fn: () => marcarTodas("seleccionada", true), off: tareasActuales.length === 0 },
-    { t: "Quitar la selección", fn: () => marcarTodas("seleccionada", false), off: tareasActuales.length === 0 },
-    "---",
-    { t: "Aprobar todas", fn: () => marcarTodas("estado", "Aprobado"), off: tareasActuales.length === 0 || moduloYaCalificado },
-    { t: "Marcar todas como pendientes", fn: () => marcarTodas("estado", "Pendiente"), off: tareasActuales.length === 0 || moduloYaCalificado },
+    { t: "Elegir todas las evidencias", fn: () => marcarTodasSeleccionadas(true), off: tareasActuales.length === 0 },
+    { t: "Quitar la selección", fn: () => marcarTodasSeleccionadas(false), off: tareasActuales.length === 0 },
     "---",
     { t: "Recargar desde el servidor", fn: cargarEvidenciasDeModulo },
   ];
@@ -1310,11 +1534,14 @@ export default function DetalleRevisionEstudiante({
             <ArrowLeft size={20} />
           </button>
 
-          <div className="min-w-0 leading-tight">
-            <p className="max-w-[320px] truncate text-[15px] font-medium">{estudiante.nombre}</p>
-            <p className={`max-w-[320px] truncate text-xs ${k.suave}`}>
-              {moduloActivo.nombre_modulo} · {estudiante.expediente}
-            </p>
+          <div className="flex min-w-0 items-center gap-3">
+            <AvatarRevision estudiante={estudiante} />
+            <div className="min-w-0 leading-tight">
+              <p className="max-w-[320px] truncate text-[15px] font-medium">{estudiante.nombre}</p>
+              <p className={`max-w-[320px] truncate text-xs ${k.suave}`}>
+                {moduloActivo.nombre_modulo} · {estudiante.expediente}
+              </p>
+            </div>
           </div>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -1327,7 +1554,7 @@ export default function DetalleRevisionEstudiante({
                       key={i}
                       className="rv-burst"
                       style={{
-                        background: ["#188038", "#1a73e8", "#f29900", "#a142f4"][i % 4],
+                        background: ["#188038", "#1a73e8", "#3b82f6", "#a142f4"][i % 4],
                         "--dx": `${Math.cos(ang) * 46}px`,
                         "--dy": `${Math.sin(ang) * 46}px`,
                       }}
@@ -1368,24 +1595,44 @@ export default function DetalleRevisionEstudiante({
           </div>
         </div>
 
+        <div>
+          <p className="mb-1.5 text-sm font-medium">Encargado de la empresa</p>
+          <div className={`rounded-md border px-3 py-2 ${k.borde}`}>
+            <p className="truncate text-sm">
+              {contactoEmpresa || "Sin contacto asignado"}
+            </p>
+            {(cargoContactoEmpresa || telefonoContactoEmpresa || correoContactoEmpresa) && (
+              <p className={`mt-1 break-words text-xs ${k.suave}`}>
+                {[cargoContactoEmpresa, telefonoContactoEmpresa, correoContactoEmpresa]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            )}
+          </div>
+        </div>
+
         <div role="tablist" aria-label="Secciones" className="flex gap-1 overflow-x-auto px-2 sm:px-4">
           {secciones.map((item) => {
             const activa = seccion === item.id;
+            const Icono = item.icono;
             return (
               <button
                 key={item.id}
                 type="button"
                 role="tab"
                 aria-selected={activa}
-                onClick={() =>
-                  item.id === "evidencias"
-                    ? conectarEvidenciasAlHacerClick("evidencias")
-                    : setSeccion(item.id)
-                }
+                onClick={() => {
+                  if (item.id === "evidencias") {
+                    conectarEvidenciasAlHacerClick("evidencias");
+                  } else {
+                    setSeccion(item.id);
+                  }
+                }}
                 className={`relative flex shrink-0 items-center gap-2 px-5 py-3.5 text-sm font-medium transition-colors ${
                   activa ? k.acento : `${k.suave} hover:text-current`
                 }`}
               >
+                {Icono && <Icono size={15} />}
                 {item.nombre}
                 {item.id === "evidencias" && (
                   <span className={`rounded-full px-1.5 text-[11px] ${k.relleno}`}>
@@ -1794,14 +2041,20 @@ export default function DetalleRevisionEstudiante({
               <div className={`rounded-lg border border-dashed py-16 text-center ${k.borde}`}>
                 <FileText className={`mx-auto ${k.suave}`} size={40} />
                 <h3 className="mt-3 text-base font-medium">
-                  {tareasActuales.length === 0 ? "No hay evidencias para este módulo" : "Ninguna evidencia con este estado"}
+                  {cargandoEvBD
+                    ? "Cargando evidencias..."
+                    : tareasActuales.length === 0
+                      ? "No hay evidencias para este módulo"
+                      : "Ninguna evidencia con este estado"}
                 </h3>
                 <p className={`mt-1 text-sm ${k.suave}`}>
-                  {tareasActuales.length === 0
+                  {cargandoEvBD
+                    ? "Se están consultando las evidencias del expediente."
+                    : tareasActuales.length === 0
                     ? `Crea o adjunta evidencias para ${moduloActivo.nombre_modulo}.`
                     : "Prueba con otro filtro."}
                 </p>
-                {tareasActuales.length === 0 && (
+                {!cargandoEvBD && tareasActuales.length === 0 && (
                   <button
                     type="button"
                     onClick={() => setModalEvidencia(true)}
@@ -1817,7 +2070,10 @@ export default function DetalleRevisionEstudiante({
                   const elegida = evidencia.seleccionada !== false;
                   const dias = diasPara(evidencia.fechaLimite);
                   const abierta = evAbierta === evidencia.id;
-                  const tieneFoto = (evidencia.archivos || []).some((a) => a.esFoto);
+                  const fotosAdjuntas = (evidencia.archivos || []).filter(
+                    (archivo) => archivo.esFoto && archivo.url
+                  );
+                  const tieneFoto = fotosAdjuntas.length > 0;
                   const textoVence =
                     dias === null
                       ? "Sin fecha límite"
@@ -1858,6 +2114,28 @@ export default function DetalleRevisionEstudiante({
                           <p className={`truncate text-xs ${k.suave}`}>
                             Publicada {evidencia.fechaCreacion} · <span className={dias !== null && dias < 0 ? "text-[#d93025]" : ""}>{textoVence}</span>
                           </p>
+                          {fotosAdjuntas.length > 0 && (
+                            <div
+                              className="mt-2 flex items-center gap-1.5"
+                              aria-label={`${fotosAdjuntas.length} imagen(es) adjunta(s)`}
+                            >
+                              {fotosAdjuntas.slice(0, 4).map((foto, fotoIdx) => (
+                                <img
+                                  key={foto.id || `${foto.name}-${fotoIdx}`}
+                                  src={foto.url}
+                                  alt=""
+                                  title={foto.name}
+                                  loading="lazy"
+                                  className={`h-9 w-9 rounded-md border object-cover ${k.borde}`}
+                                />
+                              ))}
+                              {fotosAdjuntas.length > 4 && (
+                                <span className={`text-xs ${k.suave}`}>
+                                  +{fotosAdjuntas.length - 4}
+                                </span>
+                              )}
+                            </div>
+                          )}
                         </div>
                         <span className={`hidden shrink-0 text-sm font-medium sm:block ${colorEstadoEv(evidencia.estado, darkMode)}`}>
                           {evidencia.estado}
@@ -1870,11 +2148,6 @@ export default function DetalleRevisionEstudiante({
                           items={[
                             { t: abierta ? "Ocultar detalle" : "Ver detalle", fn: () => setEvAbierta(abierta ? null : evidencia.id) },
                             { t: "Abrir archivo", fn: () => window.open(evidencia.archivo, "_blank", "noopener"), off: !evidencia.archivo },
-                            "---",
-                            { t: "Marcar como aprobada", fn: () => cambiarEstadoEvidencia(evidencia.id, "Aprobado"), off: moduloYaCalificado },
-                            { t: "Marcar como observada", fn: () => cambiarEstadoEvidencia(evidencia.id, "Observado"), off: moduloYaCalificado },
-                            "---",
-                            { t: "Eliminar", fn: () => eliminarEvidencia(evidencia.id), off: moduloYaCalificado, peligro: true },
                           ]}
                         />
                       </div>
@@ -1913,30 +2186,30 @@ export default function DetalleRevisionEstudiante({
                           )}
 
                           <div className="flex flex-wrap items-center gap-3">
-                            <div className={`inline-flex overflow-hidden rounded-full border ${k.borde}`} role="group" aria-label="Estado de la evidencia">
-                              {["Pendiente", "En revisión", "Aprobado", "Observado"].map((est) => (
-                                <button
-                                  key={est}
-                                  type="button"
-                                  disabled={moduloYaCalificado}
-                                  aria-pressed={evidencia.estado === est}
-                                  onClick={() => cambiarEstadoEvidencia(evidencia.id, est)}
-                                  className={`border-r px-3.5 py-1.5 text-xs font-medium transition last:border-r-0 disabled:cursor-not-allowed ${k.borde} ${
-                                    evidencia.estado === est ? k.seleccion : k.hover
-                                  }`}
-                                >
-                                  {est}
-                                </button>
-                              ))}
-                            </div>
-
-                            <label className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition ${k.hover} ${k.acento}`}>
+                            <label className={`inline-flex ${subiendoEvidencia ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition ${k.hover} ${k.acento}`}>
                               <Paperclip size={15} />
-                              Adjuntar archivos
+                              {subiendoEvidencia ? "Guardando..." : "Adjuntar archivos"}
                               <input
                                 type="file"
                                 multiple
+                                disabled={subiendoEvidencia}
                                 accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                                onChange={(e) => {
+                                  adjuntarArchivosAEvidencia(evidencia.id, e.target.files);
+                                  e.target.value = "";
+                                }}
+                                className="hidden"
+                              />
+                            </label>
+
+                            <label className={`inline-flex ${subiendoEvidencia ? "cursor-not-allowed opacity-60" : "cursor-pointer"} items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition ${k.hover} ${k.acento}`}>
+                              <Camera size={15} />
+                              Tomar foto
+                              <input
+                                type="file"
+                                disabled={subiendoEvidencia}
+                                accept="image/*"
+                                capture="environment"
                                 onChange={(e) => {
                                   adjuntarArchivosAEvidencia(evidencia.id, e.target.files);
                                   e.target.value = "";
@@ -1957,16 +2230,6 @@ export default function DetalleRevisionEstudiante({
                               </a>
                             )}
 
-                            {!moduloYaCalificado && (
-                              <button
-                                type="button"
-                                onClick={() => eliminarEvidencia(evidencia.id)}
-                                className="ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-[#d93025] transition hover:bg-[#fce8e6]/60"
-                              >
-                                <Trash2 size={15} />
-                                Eliminar
-                              </button>
-                            )}
                           </div>
                         </div>
                       )}
@@ -1974,6 +2237,235 @@ export default function DetalleRevisionEstudiante({
                   );
                 })}
               </ul>
+            )}
+          </section>
+        )}
+
+        {seccion === "actividades" && (
+          <section className={`space-y-4 rounded-lg border p-5 ${k.tarjeta}`}>
+            <div>
+              <h2 className="text-base font-medium">Actividades del módulo</h2>
+              <p className={`mt-1 text-sm ${k.suave}`}>
+                Actividades registradas para {moduloActivo.nombre_modulo}.
+              </p>
+            </div>
+            {actividadesModulo.length > 0 ? (
+              <ul className="space-y-3">
+                {actividadesModulo.map((actividad, index) => {
+                  const registro =
+                    actividad && typeof actividad === "object"
+                      ? actividad
+                      : { nombre: String(actividad) };
+                  return (
+                    <li
+                      key={registro.id ?? index}
+                      className={`flex gap-3 rounded-md border p-4 ${k.borde}`}
+                    >
+                      <ClipboardList
+                        size={18}
+                        className={`mt-0.5 shrink-0 ${k.acento}`}
+                      />
+                      <div className="min-w-0">
+                        <h3 className="text-sm font-medium">
+                          {registro.titulo ||
+                            registro.nombre ||
+                            registro.actividad ||
+                            `Actividad ${index + 1}`}
+                        </h3>
+                        <p className={`mt-1 whitespace-pre-wrap text-sm ${k.suave}`}>
+                          {registro.descripcion ||
+                            registro.detalle ||
+                            "Sin descripción adicional."}
+                        </p>
+                        {(registro.fecha || registro.created_at) && (
+                          <p className={`mt-2 text-xs ${k.suave}`}>
+                            {registro.fecha || registro.created_at}
+                          </p>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <div className={`rounded-md border border-dashed p-6 text-center text-sm ${k.borde} ${k.suave}`}>
+                No hay actividades registradas para este módulo.
+              </div>
+            )}
+          </section>
+        )}
+
+        {seccion === "seguimiento" && (
+          <section className="space-y-4">
+            <div className={`rounded-lg border p-5 ${k.tarjeta}`}>
+              <h2 className="text-base font-medium">Estado de seguimiento</h2>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <div className={`rounded-md border p-3 ${k.borde}`}>
+                  <p className={`text-xs ${k.suave}`}>Horas acumuladas</p>
+                  <p className="mt-1 text-sm font-medium">
+                    {horasAcumuladasActuales} / {horasRequeridasActuales}
+                  </p>
+                </div>
+                <div className={`rounded-md border p-3 ${k.borde}`}>
+                  <p className={`text-xs ${k.suave}`}>Portafolio</p>
+                  <p className="mt-1 text-sm font-medium">
+                    {estadoPortafolioActual}
+                  </p>
+                </div>
+                <div className={`rounded-md border p-3 ${k.borde}`}>
+                  <p className={`text-xs ${k.suave}`}>Verificación docente</p>
+                  <p className="mt-1 text-sm font-medium">
+                    {verificadoDocenteActual ? "Verificado" : "Pendiente"}
+                  </p>
+                </div>
+              </div>
+              <div className={`mt-4 rounded-md border p-4 ${k.borde}`}>
+                <p className={`text-xs font-medium ${k.suave}`}>
+                  Observaciones de la evaluación
+                </p>
+                <p className="mt-2 whitespace-pre-wrap text-sm">
+                  {observaciones[claveModulo] ||
+                    moduloActivo.observaciones ||
+                    moduloActivo.comentario ||
+                    "No hay observaciones registradas."}
+                </p>
+              </div>
+            </div>
+
+            <div className={`rounded-lg border p-5 ${k.tarjeta}`}>
+              <h2 className="text-base font-medium">Historial del módulo</h2>
+              {seguimientoModulo.length > 0 ? (
+                <ul className="mt-4 space-y-3">
+                  {seguimientoModulo.map((item, index) => {
+                    const registro =
+                      item && typeof item === "object"
+                        ? item
+                        : { nombre: String(item) };
+                    return (
+                      <li
+                        key={registro.id ?? index}
+                        className={`rounded-md border p-4 ${k.borde}`}
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-sm font-medium">
+                            {registro.titulo ||
+                              registro.nombre ||
+                              registro.actividad ||
+                              `${registro.tipo || "Registro"} ${index + 1}`}
+                          </h3>
+                          {registro.tipo && (
+                            <span className={`rounded-full px-2 py-1 text-xs ${k.relleno} ${k.suave}`}>
+                              {registro.tipo}
+                            </span>
+                          )}
+                        </div>
+                        <p className={`mt-2 whitespace-pre-wrap text-sm ${k.suave}`}>
+                          {registro.descripcion ||
+                            registro.observacion ||
+                            registro.detalle ||
+                            "Sin descripción adicional."}
+                        </p>
+                        {(registro.fecha || registro.created_at) && (
+                          <p className={`mt-2 text-xs ${k.suave}`}>
+                            {registro.fecha || registro.created_at}
+                          </p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : (
+                <p className={`mt-3 rounded-md border border-dashed p-5 text-sm ${k.borde} ${k.suave}`}>
+                  Todavía no hay registros de seguimiento para este módulo.
+                </p>
+              )}
+            </div>
+          </section>
+        )}
+
+        {seccion === "documentacion" && (
+          <section className={`space-y-4 rounded-lg border p-5 ${k.tarjeta}`}>
+            <div>
+              <h2 className="text-base font-medium">Documentación del módulo</h2>
+              <p className={`mt-1 text-sm ${k.suave}`}>
+                Evidencias vinculadas a {moduloActivo.nombre_modulo}.
+              </p>
+            </div>
+            {tareasActuales.length > 0 ? (
+              <div className="space-y-3">
+                {tareasActuales.map((evidencia, index) => {
+                  const rutaArchivo =
+                    typeof evidencia.archivo === "string"
+                      ? evidencia.archivo
+                      : "";
+                  const archivos = Array.isArray(evidencia.archivos)
+                    ? evidencia.archivos
+                    : rutaArchivo
+                      ? [
+                          {
+                            name: rutaArchivo.split("/").pop(),
+                            url: rutaArchivo,
+                          },
+                        ]
+                      : [];
+                  return (
+                    <article
+                      key={evidencia.id ?? index}
+                      className={`rounded-md border p-4 ${k.borde}`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="text-sm font-medium">
+                            {evidencia.titulo || `Evidencia ${index + 1}`}
+                          </h3>
+                          <p className={`mt-1 text-sm ${k.suave}`}>
+                            {evidencia.descripcion || "Sin descripción adicional."}
+                          </p>
+                        </div>
+                        <span className={`rounded-full px-2 py-1 text-xs ${k.relleno} ${k.suave}`}>
+                          {evidencia.estado || "Pendiente"}
+                        </span>
+                      </div>
+                      {archivos.length > 0 ? (
+                        <ul className="mt-3 space-y-2">
+                          {archivos.map((archivo, archivoIndex) => (
+                            <li
+                              key={archivo.id ?? archivo.url ?? archivoIndex}
+                              className={`flex items-center gap-2 text-sm ${k.suave}`}
+                            >
+                              <Paperclip size={15} className="shrink-0" />
+                              {archivo.url ? (
+                                <a
+                                  href={archivo.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className={`truncate underline underline-offset-2 ${k.acento}`}
+                                >
+                                  {archivo.name || archivo.nombre || "Ver archivo"}
+                                </a>
+                              ) : (
+                                <span className="truncate">
+                                  {archivo.name || archivo.nombre || "Archivo adjunto"}
+                                </span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : (
+                        <p className={`mt-3 text-xs ${k.suave}`}>
+                          No hay archivos adjuntos a esta evidencia.
+                        </p>
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className={`rounded-md border border-dashed p-6 text-center text-sm ${k.borde} ${k.suave}`}>
+                {cargandoEvBD
+                  ? "Cargando documentación del módulo..."
+                  : "No hay documentación vinculada a este módulo."}
+              </div>
             )}
           </section>
         )}
@@ -2109,7 +2601,7 @@ export default function DetalleRevisionEstudiante({
 
               <aside className={`rv-up rounded-lg border p-5 ${k.tarjeta}`} style={{ animationDelay: "60ms" }}>
                 <div className="flex items-center gap-2">
-                  <Award className="text-[#f29900]" size={19} />
+                  <Award className="text-[#3b82f6]" size={19} />
                   <h3 className="text-base font-medium">Estado de constancia</h3>
                 </div>
 

@@ -38,6 +38,8 @@ import {
   useModuloSistema,
 } from "../../../utils/moduloSistema.js";
 
+const NOTA_MINIMA = 13;
+
 const leerJSON = (key, fallback = null) => {
   try {
     const raw = sessionStorage.getItem(key) ?? localStorage.getItem(key);
@@ -249,6 +251,15 @@ const leerLista = (res) => listaDe(res?.data);
 
 const esVerdadero = (v) =>
   v === true || v === 1 || v === "1" || v === "t" || v === "true";
+
+const urlEvidencia = (ruta = "") => {
+  const valor = String(ruta || "").trim();
+  if (!valor || /^(https?:|data:|blob:)/i.test(valor)) return valor;
+
+  const base = String(api.defaults.baseURL || "").replace(/\/api\/?$/, "");
+  const path = valor.replace(/^\/+/, "");
+  return `${base}/${path.startsWith("storage/") ? path : `storage/${path}`}`;
+};
 
 const ROMANOS = ["I", "II", "III"];
 
@@ -646,7 +657,7 @@ const IconoSeccion = ({ icon: Icon, color = "blue" }) => {
     blue: "bg-blue-50 text-blue-600",
     emerald: "bg-emerald-50 text-emerald-600",
     violet: "bg-violet-50 text-violet-600",
-    amber: "bg-amber-50 text-amber-600",
+    blue: "bg-blue-50 text-blue-600",
     slate: "bg-slate-100 text-slate-600",
   };
 
@@ -727,7 +738,7 @@ const Estado = ({ valor }) => {
     estado.includes("pendiente") ||
     estado.includes("incomplet")
   ) {
-    estilo = "bg-amber-50 text-amber-700";
+    estilo = "bg-blue-50 text-blue-700";
   }
 
   return (
@@ -772,13 +783,36 @@ export default function ExpedienteAlumno({
         resAlumno,
         resModulos,
         resEv,
+        resConstancias,
         resCatalogoMod,
         resEmpresas,
         resDocentes,
       ] = await Promise.all([
         api.get(`/estudiantes/${idEstudiante}`).catch(() => null),
         api.get(`/estudiantes/${idEstudiante}/expediente-modulos`).catch(() => null),
-        api.get("/evidencias-efsrt", { params: { id_estudiante: idEstudiante } }).catch(() => null),
+        api
+          .get("/evidencias-efsrt", {
+            params: { id_estudiante: idEstudiante },
+            sinCache: true,
+          })
+          .catch((error) => {
+            setAviso(
+              (actual) =>
+                actual ||
+                error?.response?.data?.message ||
+                "No se pudieron cargar las evidencias del expediente."
+            );
+            return null;
+          }),
+        api.get("/constancias-efsrt", { sinCache: true }).catch((error) => {
+          setAviso(
+            (actual) =>
+              actual ||
+              error?.response?.data?.message ||
+              "No se pudo consultar el estado de la constancia."
+          );
+          return null;
+        }),
         api.get("/modulos-profesionales").catch(() => null),
         api.get("/empresas", { params: { per_page: 500, todos: 1 } }).catch(() => null),
         api.get("/docentes", { params: { per_page: 500, todos: 1 } }).catch(() => null),
@@ -832,31 +866,58 @@ export default function ExpedienteAlumno({
           : Array.isArray(dataEv?.data)
             ? dataEv.data
             : [];
-        evidenciasAPI = rawEv.map((ev, i) => ({
+        evidenciasAPI = rawEv.map((ev, i) => {
+          const ruta = primerTexto(
+          ev.ruta_archivo_o_url,
+          ev.archivo,
+          ev.url
+          );
+          const nombreArchivo =
+          primerTexto(ev.nombre_archivo, ruta.split("/").pop()) ||
+          `Evidencia ${i + 1}`;
+
+          return {
           id: ev.id_evidencia ?? ev.id ?? `ev-api-${i}`,
+          id_expediente:
+            ev.id_expediente ?? ev.expediente?.id_expediente ?? null,
           nombre: primerTexto(
             ev.titulo,
+            ev.titulo_evidencia,
             ev.tipo_evidencia,
-            ev.tipo,
-            `Evidencia ${i + 1}`
+            nombreArchivo
           ),
-          descripcion: primerTexto(ev.descripcion, ev.comentario),
-          fecha: primerTexto(ev.fecha_creacion, ev.created_at, ev.fecha).slice(
-            0,
-            10
+          descripcion: primerTexto(
+            ev.descripcion,
+            ev.comentario,
+            ev.titulo_evidencia
           ),
-          archivo: primerTexto(ev.archivo, ev.url, ev.nombre_archivo),
-          archivo_url: primerTexto(ev.archivo, ev.url),
+          fecha: primerTexto(
+            ev.fecha_creacion,
+            ev.created_at,
+            ev.fecha
+          ).slice(0, 10),
+          archivo: nombreArchivo,
+          archivo_url: ruta ? urlEvidencia(ruta) : "",
           nota: ev.nota ?? ev.calificacion ?? null,
           estado_revision: primerTexto(
             ev.estado_revision,
             ev.estado,
             ev.revisado ? "Revisado" : ""
           ),
-          id_modulo: ev.id_modulo ?? ev.modulo_id ?? null,
-          numero_modulo: ev.numero_modulo ?? ev.modulo_numero ?? null,
-        }));
+          id_modulo:
+            ev.id_modulo ??
+            ev.modulo_id ??
+            ev.expediente?.id_modulo ??
+            null,
+          numero_modulo:
+            ev.numero_modulo ??
+            ev.modulo_numero ??
+            ev.expediente?.modulo?.numero_modulo ??
+            null,
+          };
+        });
       }
+      const constanciasDB = leerLista(resConstancias);
 
       const evidenciasLocales = leerEvidenciasEstudiante(idEstudiante);
       const todasEvidencias =
@@ -986,6 +1047,12 @@ export default function ExpedienteAlumno({
           mod.evidencias.length > 0
             ? mod.evidencias
             : todasEvidencias.filter((ev) => {
+                const expedienteReal =
+                  mod.id_expediente &&
+                  !String(mod.id_expediente).startsWith("exp-");
+                if (ev.id_expediente && expedienteReal) {
+                  return String(ev.id_expediente) === String(mod.id_expediente);
+                }
                 if (ev.numero_modulo) {
                   return Number(ev.numero_modulo) === Number(numMod);
                 }
@@ -1206,12 +1273,42 @@ export default function ExpedienteAlumno({
           expAnidado?.observaciones
         );
 
+        const estadoPortafolioGuardado = String(
+          revGuardada?.estado_portafolio ??
+            asigLocal?.estado_portafolio ??
+            ""
+        ).toLowerCase();
         const portafolioFinal = Boolean(
           mod.portafolio ||
             esVerdadero(revGuardada?.portafolio_conforme) ||
             esVerdadero(revGuardada?.portafolio_fisico_revisado) ||
             esVerdadero(asigLocal?.portafolio_conforme) ||
-            esVerdadero(asigLocal?.portafolio_fisico_revisado)
+            esVerdadero(asigLocal?.portafolio_fisico_revisado) ||
+            ["conforme", "aprobado", "validado"].some((estado) =>
+              estadoPortafolioGuardado.includes(estado)
+            )
+        );
+
+        const constanciaDelModulo =
+          constanciasDB.find(
+            (constancia) =>
+              constancia.id_expediente &&
+              String(constancia.id_expediente) === String(mod.id_expediente)
+          ) ||
+          constanciasDB.find(
+            (constancia) =>
+              String(constancia.id_estudiante) === String(idEstudiante) &&
+              constancia.id_modulo != null &&
+              (String(constancia.id_modulo) === String(mod.id_modulo) ||
+                String(constancia.id_modulo) === String(mod.numero_modulo))
+          );
+        const constanciaEmitida = Boolean(
+          esVerdadero(mod.constancia_emitida) ||
+            mod.id_constancia ||
+            mod.codigo_constancia ||
+            esVerdadero(constanciaDelModulo?.emitida) ||
+            constanciaDelModulo?.id_constancia ||
+            constanciaDelModulo?.codigo_documento
         );
 
         const estadoModuloFinal = primerTexto(
@@ -1259,6 +1356,17 @@ export default function ExpedienteAlumno({
           comentario_revision: comentarioRevFinal,
           observaciones: observacionesFinales,
           estado_modulo: estadoModuloFinal,
+          constancia_emitida: constanciaEmitida,
+          id_constancia:
+            constanciaDelModulo?.id_constancia ?? mod.id_constancia ?? null,
+          codigo_constancia:
+            constanciaDelModulo?.codigo_documento ??
+            mod.codigo_constancia ??
+            null,
+          fecha_emision_constancia:
+            constanciaDelModulo?.fecha_emision ??
+            mod.fecha_emision_constancia ??
+            null,
           evidencias: evsDelModulo,
         };
       });
@@ -1361,19 +1469,7 @@ export default function ExpedienteAlumno({
     !!moduloActual &&
     moduloActual.horas_acumuladas >= moduloActual.horas_requeridas;
   const portafolioOk = !!moduloActual?.portafolio;
-  const validadoOk =
-    String(moduloActual?.estado_modulo || "")
-      .toLowerCase()
-      .includes("validado") ||
-    String(moduloActual?.estado_modulo || "")
-      .toLowerCase()
-      .includes("apto") ||
-    String(moduloActual?.estado_modulo || "")
-      .toLowerCase()
-      .includes("listo") ||
-    String(moduloActual?.estado_modulo || "")
-      .toLowerCase()
-      .includes("emitid");
+  const constanciaEmitida = Boolean(moduloActual?.constancia_emitida);
 
   const totalHoras = modulos.reduce(
     (total, m) => total + m.horas_acumuladas,
@@ -1546,7 +1642,7 @@ export default function ExpedienteAlumno({
       />
 
       {aviso && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
           <span>{aviso}</span>
 
           <button
@@ -1963,7 +2059,7 @@ export default function ExpedienteAlumno({
                         <span className={`inline-flex rounded-full px-3 py-1 text-xs font-bold ${
                           Number(moduloActual.nota) >= NOTA_MINIMA
                             ? "bg-emerald-500/10 text-emerald-600"
-                            : "bg-amber-500/10 text-amber-600"
+                            : "bg-blue-500/10 text-blue-600"
                         }`}>
                           {Number(moduloActual.nota) >= NOTA_MINIMA ? "Aprobado" : "Requiere seguimiento"}
                           {moduloActual.estado_revision ? ` · ${moduloActual.estado_revision}` : ""}
@@ -2052,12 +2148,15 @@ export default function ExpedienteAlumno({
                     />
                     <PasoValidacion
                       n={3}
-                      cumplido={validadoOk}
-                      titulo="Validación del EFSRT"
+                      cumplido={constanciaEmitida}
+                      titulo="Constancia emitida"
                       detalle={
-                        validadoOk && moduloActual.fecha_validacion
-                          ? fechaFormato(moduloActual.fecha_validacion)
-                          : moduloActual.estado_modulo
+                        constanciaEmitida
+                          ? moduloActual.codigo_constancia ||
+                            (moduloActual.fecha_emision_constancia
+                              ? `Emitida ${fechaFormato(moduloActual.fecha_emision_constancia)}`
+                              : "Emitida por administración")
+                          : "Pendiente de emisión por administración"
                       }
                       subpanel={subpanel}
                       secundario={textoSecundario}

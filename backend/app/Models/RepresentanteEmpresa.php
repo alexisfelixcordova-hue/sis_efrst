@@ -21,4 +21,9 @@ class RepresentanteEmpresa extends Model
     {
         return $this->belongsTo(Empresa::class, 'id_empresa', 'id_empresa');
     }
+
+    public function expedientes()
+    {
+        return $this->hasMany(ExpedienteEfsrt::class, 'id_representante_empresa', 'id_representante_empresa');
+    }
 }
