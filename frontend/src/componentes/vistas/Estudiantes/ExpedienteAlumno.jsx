@@ -33,7 +33,6 @@ import DatosPersonales, { sinVacios } from "./componentes/DatosPersonales";
 import DocumentosAlumnos from "./componentes/DocumentosAlumnos";
 import api from "../../../api/axios.js";
 import {
-  normalizarNombreModulo,
   publicarModuloSistema,
   useModuloSistema,
 } from "../../../utils/moduloSistema.js";
@@ -76,6 +75,27 @@ const numeroValido = (...valores) => {
     }
   }
   return 0;
+};
+
+const esNombreGenericoModulo = (nombre) => {
+  const limpio = textoValido(nombre).toLowerCase();
+  if (!limpio) return true;
+  return /^(m[oó]dulo\s*(i|ii|iii|iv|v|1|2|3|4|5|1°|2°|3°)|mod\.?\s*(i|ii|iii|1|2|3))$/i.test(
+    limpio
+  );
+};
+
+const resolverNombreModulo = (nombreCatalogo, nombreRegistro, numeroModulo) => {
+  const cat = textoValido(nombreCatalogo);
+  if (cat && !esNombreGenericoModulo(cat)) return cat;
+
+  const reg = textoValido(nombreRegistro);
+  if (reg && !esNombreGenericoModulo(reg)) return reg;
+
+  if (cat) return cat;
+  if (reg) return reg;
+
+  return `Módulo ${ROMANOS[numeroModulo - 1] || numeroModulo}`;
 };
 
 const leerEvidenciasEstudiante = (idEstudiante) => {
@@ -267,19 +287,19 @@ const MODULOS_CATALOGO = [
   {
     id_modulo: 1,
     numero_modulo: 1,
-    nombre_modulo: "Módulo I",
+    nombre_modulo: "Diseño web y Aplicaciones Multimedia",
     horas_requeridas: 160,
   },
   {
     id_modulo: 2,
     numero_modulo: 2,
-    nombre_modulo: "Módulo II",
+    nombre_modulo: "Aplicaciones Web",
     horas_requeridas: 160,
   },
   {
     id_modulo: 3,
     numero_modulo: 3,
-    nombre_modulo: "Módulo III",
+    nombre_modulo: "Integración de Aplicaciones Web y Móviles",
     horas_requeridas: 160,
   },
 ];
@@ -291,9 +311,15 @@ const detectarNumeroModulo = (mod, indice = 0) => {
   const texto = String(
     mod?.nombre_modulo || mod?.modulo_nombre || mod?.modulo || ""
   ).toLowerCase();
-  if (/\b(3|iii|3°)\b/i.test(texto)) return 3;
-  if (/\b(2|ii|2°)\b/i.test(texto)) return 2;
-  if (/\b(1|i|1°)\b/i.test(texto)) return 1;
+  if (/\b(3|iii|3°)\b/i.test(texto) || texto.includes("integración") || texto.includes("integracion") || texto.includes("móviles") || texto.includes("moviles")) {
+    return 3;
+  }
+  if (/\b(2|ii|2°)\b/i.test(texto) || texto.includes("aplicaciones web")) {
+    return 2;
+  }
+  if (/\b(1|i|1°)\b/i.test(texto) || texto.includes("multimedia")) {
+    return 1;
+  }
 
   const idNum = Number(mod?.id_modulo ?? mod?.modulo_id);
   if ([1, 2, 3].includes(idNum)) return idNum;
@@ -346,6 +372,13 @@ const normalizarModulo = (mod, indice = 0) => {
     revObj?.comentario
   );
 
+  const nombreModuloRaw = primerTexto(
+    mod?.nombre_modulo,
+    mod?.modulo_nombre,
+    mod?.modulo,
+    `Módulo ${ROMANOS[numeroModulo - 1] || numeroModulo}`
+  );
+
   return {
     id_expediente:
       mod?.id_expediente ??
@@ -355,14 +388,7 @@ const normalizarModulo = (mod, indice = 0) => {
     id_modulo: idModulo,
     numero_modulo: numeroModulo,
 
-    nombre_modulo: normalizarNombreModulo(
-      primerTexto(
-        mod?.nombre_modulo,
-        mod?.modulo_nombre,
-        mod?.modulo,
-        `Módulo ${ROMANOS[numeroModulo - 1] || numeroModulo}`
-      )
-    ),
+    nombre_modulo: nombreModuloRaw,
 
     periodo_academico: primerTexto(
       mod?.periodo_academico,
@@ -536,27 +562,41 @@ const completarModulos = (lista, catalogoModulos = []) => {
   const resultado = [];
   for (let num = 1; num <= 3; num += 1) {
     const modCatalogo = baseCatalogo.find(
-      (cm) => Number(cm.numero_modulo ?? cm.numero ?? cm.id_modulo) === num
+      (cm) =>
+        Number(cm.numero_modulo ?? cm.numero ?? cm.id_modulo) === num ||
+        detectarNumeroModulo(cm, num - 1) === num
     );
     const modActual = porNumero.get(num);
+
+    const nombreCatalogo = primerTexto(
+      modCatalogo?.nombre_modulo,
+      modCatalogo?.modulo_nombre,
+      modCatalogo?.nombre
+    );
+    const nombreActual = primerTexto(
+      modActual?.nombre_modulo,
+      modActual?.modulo_nombre
+    );
+    const nombreFinal = resolverNombreModulo(nombreCatalogo, nombreActual, num);
+
+    const horasCatalogo =
+      modCatalogo?.horas_requeridas && Number(modCatalogo.horas_requeridas) > 0
+        ? Number(modCatalogo.horas_requeridas)
+        : 160;
+    const horasFinales =
+      modActual?.horas_requeridas && Number(modActual.horas_requeridas) > 0
+        ? Number(modActual.horas_requeridas)
+        : horasCatalogo;
 
     if (modActual) {
       resultado.push(
         normalizarModulo(
           {
-            ...modCatalogo,
             ...modActual,
             numero_modulo: num,
             id_modulo: modActual.id_modulo ?? modCatalogo?.id_modulo ?? num,
-            nombre_modulo: primerTexto(
-              modActual.nombre_modulo,
-              modCatalogo?.nombre_modulo,
-              `Módulo ${ROMANOS[num - 1]}`
-            ),
-            horas_requeridas:
-              modActual.horas_requeridas && Number(modActual.horas_requeridas) > 0
-                ? modActual.horas_requeridas
-                : modCatalogo?.horas_requeridas || 160,
+            nombre_modulo: nombreFinal,
+            horas_requeridas: horasFinales,
           },
           num - 1
         )
@@ -567,11 +607,8 @@ const completarModulos = (lista, catalogoModulos = []) => {
           {
             id_modulo: modCatalogo?.id_modulo ?? num,
             numero_modulo: num,
-            nombre_modulo: primerTexto(
-              modCatalogo?.nombre_modulo,
-              `Módulo ${ROMANOS[num - 1]}`
-            ),
-            horas_requeridas: modCatalogo?.horas_requeridas || 160,
+            nombre_modulo: nombreFinal,
+            horas_requeridas: horasCatalogo,
           },
           num - 1
         )
@@ -657,14 +694,13 @@ const IconoSeccion = ({ icon: Icon, color = "blue" }) => {
     blue: "bg-blue-50 text-blue-600",
     emerald: "bg-emerald-50 text-emerald-600",
     violet: "bg-violet-50 text-violet-600",
-    blue: "bg-blue-50 text-blue-600",
     slate: "bg-slate-100 text-slate-600",
   };
 
   return (
     <div
       className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
-        colores[color]
+        colores[color] || colores.blue
       }`}
     >
       <Icon size={19} />
@@ -813,7 +849,7 @@ export default function ExpedienteAlumno({
           );
           return null;
         }),
-        api.get("/modulos-profesionales").catch(() => null),
+        api.get("/modulos_profesionales", { sinCache: true }).catch(() => null),
         api.get("/empresas", { params: { per_page: 500, todos: 1 } }).catch(() => null),
         api.get("/docentes", { params: { per_page: 500, todos: 1 } }).catch(() => null),
       ]);
@@ -830,12 +866,7 @@ export default function ExpedienteAlumno({
 
       let catalogoBD = MODULOS_CATALOGO;
       if (resCatalogoMod) {
-        const dataCat = resCatalogoMod.data;
-        const rawCat = Array.isArray(dataCat)
-          ? dataCat
-          : Array.isArray(dataCat?.data)
-            ? dataCat.data
-            : [];
+        const rawCat = leerLista(resCatalogoMod);
         if (rawCat.length > 0) {
           catalogoBD = rawCat;
         }
@@ -868,52 +899,52 @@ export default function ExpedienteAlumno({
             : [];
         evidenciasAPI = rawEv.map((ev, i) => {
           const ruta = primerTexto(
-          ev.ruta_archivo_o_url,
-          ev.archivo,
-          ev.url
+            ev.ruta_archivo_o_url,
+            ev.archivo,
+            ev.url
           );
           const nombreArchivo =
-          primerTexto(ev.nombre_archivo, ruta.split("/").pop()) ||
-          `Evidencia ${i + 1}`;
+            primerTexto(ev.nombre_archivo, ruta.split("/").pop()) ||
+            `Evidencia ${i + 1}`;
 
           return {
-          id: ev.id_evidencia ?? ev.id ?? `ev-api-${i}`,
-          id_expediente:
-            ev.id_expediente ?? ev.expediente?.id_expediente ?? null,
-          nombre: primerTexto(
-            ev.titulo,
-            ev.titulo_evidencia,
-            ev.tipo_evidencia,
-            nombreArchivo
-          ),
-          descripcion: primerTexto(
-            ev.descripcion,
-            ev.comentario,
-            ev.titulo_evidencia
-          ),
-          fecha: primerTexto(
-            ev.fecha_creacion,
-            ev.created_at,
-            ev.fecha
-          ).slice(0, 10),
-          archivo: nombreArchivo,
-          archivo_url: ruta ? urlEvidencia(ruta) : "",
-          nota: ev.nota ?? ev.calificacion ?? null,
-          estado_revision: primerTexto(
-            ev.estado_revision,
-            ev.estado,
-            ev.revisado ? "Revisado" : ""
-          ),
-          id_modulo:
-            ev.id_modulo ??
-            ev.modulo_id ??
-            ev.expediente?.id_modulo ??
-            null,
-          numero_modulo:
-            ev.numero_modulo ??
-            ev.modulo_numero ??
-            ev.expediente?.modulo?.numero_modulo ??
-            null,
+            id: ev.id_evidencia ?? ev.id ?? `ev-api-${i}`,
+            id_expediente:
+              ev.id_expediente ?? ev.expediente?.id_expediente ?? null,
+            nombre: primerTexto(
+              ev.titulo,
+              ev.titulo_evidencia,
+              ev.tipo_evidencia,
+              nombreArchivo
+            ),
+            descripcion: primerTexto(
+              ev.descripcion,
+              ev.comentario,
+              ev.titulo_evidencia
+            ),
+            fecha: primerTexto(
+              ev.fecha_creacion,
+              ev.created_at,
+              ev.fecha
+            ).slice(0, 10),
+            archivo: nombreArchivo,
+            archivo_url: ruta ? urlEvidencia(ruta) : "",
+            nota: ev.nota ?? ev.calificacion ?? null,
+            estado_revision: primerTexto(
+              ev.estado_revision,
+              ev.estado,
+              ev.revisado ? "Revisado" : ""
+            ),
+            id_modulo:
+              ev.id_modulo ??
+              ev.modulo_id ??
+              ev.expediente?.id_modulo ??
+              null,
+            numero_modulo:
+              ev.numero_modulo ??
+              ev.modulo_numero ??
+              ev.expediente?.modulo?.numero_modulo ??
+              null,
           };
         });
       }
@@ -1759,7 +1790,9 @@ export default function ExpedienteAlumno({
           {
             titulo: "Módulos EFSRT",
             valor: modulos.length,
-            detalle: "Módulos I, II y III",
+            detalle:
+              modulos.map((m) => m.nombre_modulo).join(" · ") ||
+              "Módulos profesionales",
             icon: Layers3,
             color: "blue",
           },
@@ -1792,7 +1825,7 @@ export default function ExpedienteAlumno({
                   {item.valor}
                 </p>
 
-                <p className={`mt-1 text-[10px] ${textoSecundario}`}>
+                <p className={`mt-1 truncate text-[10px] ${textoSecundario}`}>
                   {item.detalle}
                 </p>
               </div>
@@ -1929,7 +1962,7 @@ export default function ExpedienteAlumno({
             <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-[.2em] text-blue-600">
-                  Expediente / Módulo {romano}
+                  Expediente / {moduloActual.nombre_modulo}
                 </p>
 
                 <h2 className="mt-1 text-xl font-extrabold">
