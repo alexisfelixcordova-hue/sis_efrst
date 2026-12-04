@@ -3,12 +3,12 @@ import {
   FiSearch, FiChevronDown, FiGrid, FiList, FiRefreshCw, FiFolder, FiFileText,
   FiCheckCircle, FiChevronLeft, FiChevronRight, FiAward, FiLoader, FiPrinter,
   FiClock, FiX, FiAlertCircle, FiArrowUp, FiShield, FiCalendar, FiFilter, FiLayers,
+  FiZoomIn, FiZoomOut, FiArrowLeft,
 } from 'react-icons/fi';
 import api, { getCachedData, invalidateApiCache } from '../../../api/axios';
 import VistaConstanciaPDF from './VistaConstanciaPDF';
 import AvatarEstudiante from '../../AvatarEstudiante.jsx';
 
-/* ═════════════ Sistema de animación ═════════════ */
 const ESTILOS = `
 @keyframes cs-up { from { opacity:0; transform:translateY(14px);} to { opacity:1; transform:translateY(0);} }
 @keyframes cs-pop { 0% { opacity:0; transform:scale(.96);} 100% { opacity:1; transform:scale(1);} }
@@ -37,7 +37,6 @@ const ESTILOS = `
 @media (prefers-reduced-motion: reduce) { .cs-up,.cs-pop,.cs-modal,.cs-fade,.cs-toast,.cs-skel,.cs-pulse,.cs-draw,.cs-spin,.cs-grow { animation:none !important; } .cs-lift:hover { transform:none; } }
 `;
 
-/* ═════════════ Catálogo de los 3 Módulos Formativos ═════════════ */
 const MODULOS_INFO = {
   modulo1: {
     id: 1,
@@ -57,6 +56,12 @@ const MODULOS_INFO = {
     nombre: 'Módulo III – Gestión de Aplicaciones para Internet y Producción Multimedia',
     punto: 'bg-violet-500',
   },
+};
+
+const ORDEN_MODULO = {
+  modulo1: 1,
+  modulo2: 2,
+  modulo3: 3,
 };
 
 const moduloPunto = {
@@ -104,7 +109,6 @@ const POR_PAGINA = 6;
 const card = 'bg-white rounded-2xl border border-slate-200 shadow-[0_1px_2px_rgba(15,23,42,0.04)]';
 const fv = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40';
 
-/* ═════════════ Lectura segura de almacenamiento local ═════════════ */
 const leerStorageSeguro = (clave) => {
   try {
     const raw = sessionStorage.getItem(clave) ?? localStorage.getItem(clave);
@@ -129,7 +133,6 @@ const buscarDatosGuardadosModulo = (idEstudiante, idModulo) => {
   return null;
 };
 
-/* ═════════════ Resolución de Módulos (I, II, III) ═════════════ */
 const resolverModulo = (raw = {}) => {
   const idNum = Number(
     raw.id_modulo ??
@@ -199,7 +202,6 @@ const resolverModulo = (raw = {}) => {
   return { key: 'modulo1', id: 1, etiqueta: MODULOS_INFO.modulo1.nombre };
 };
 
-/* ═════════════ Validación de constancia emitida / ID / impresión previa ═════════════ */
 const tieneConstanciaYaEmitida = (item) => {
   if (!item || typeof item !== 'object') return false;
   const estadoRaw = String(item.estado || item.estado_constancia || '').toLowerCase();
@@ -213,7 +215,6 @@ const tieneConstanciaYaEmitida = (item) => {
   );
 };
 
-/* ═════════════ Normalización, cumplimiento de práctica y vínculo con expediente ═════════════ */
 const extraerArreglo = (payload) => {
   if (!payload) return [];
   if (Array.isArray(payload)) return payload;
@@ -395,7 +396,6 @@ const calcular = (e) => {
   return { horas, meta, completas, emitida, apto, estadoVisual, pct };
 };
 
-/* ───── Fechas ───── */
 const fechaDe = (e) => {
   const bruta = e.fecha_emision || e.fecha_constancia || e.fecha || e.created_at || e.fecha_fin || '';
   const m = String(bruta).match(/^\d{4}-\d{2}-\d{2}/);
@@ -441,7 +441,6 @@ const dentroDeRango = (e, desde, hasta) => {
   return (!lo || f >= lo) && (!hi || f <= hi);
 };
 
-/* ═════════════ Componentes base ═════════════ */
 function useContador(objetivo, duracion = 500) {
   const [v, setV] = useState(objetivo);
   const ref = useRef(objetivo);
@@ -536,7 +535,7 @@ const Kpi = ({ icon: Icon, valor, label, detalle, color, delay, anillo }) => {
       {anillo !== undefined ? (
         <Anillo pct={anillo} size={52} color={color}>{anillo}%</Anillo>
       ) : (
-        <span className={`grid h-[52px] w-[52px] shrink-0 place-items-center rounded-full border border-slate-200 bg-white ${color}`}><Icon className="h-5 w-5" /></span>
+        <span className={`grid h-13 w-13 shrink-0 place-items-center rounded-full border border-slate-200 bg-white ${color}`}><Icon className="h-5 w-5" /></span>
       )}
       <div className="min-w-0">
         <div className="text-[12px] font-medium text-slate-500">{label}</div>
@@ -679,13 +678,13 @@ function TablaExpedientes({ lista, onVerExpediente, onVerConstancia, onPedirEmis
                     </button>
                   </td>
                   <td className="px-4 font-mono text-slate-500">{e.exp}</td>
-                  <td className="max-w-[230px] px-4"><ModuloChip e={e} /></td>
+                  <td className="max-w-57.5 px-4"><ModuloChip e={e} /></td>
                   <td className="px-4 text-slate-500">
                     <div className="font-semibold text-slate-700">{e.empresa}</div>
                     <div className="text-[11px] text-slate-400">{e.asesor}</div>
                   </td>
                   <td className="whitespace-nowrap px-4 font-medium text-slate-600">{formatearFecha(fechaDe(e))}</td>
-                  <td className="min-w-[150px] px-4">
+                  <td className="min-w-37.5 px-4">
                     <div className="mb-1 flex justify-between text-[11px]">
                       <b className={info.completas ? 'text-blue-600' : 'text-blue-600'}>{info.horas} / {info.meta} h</b>
                       <span className="text-slate-400">{info.pct}%</span>
@@ -732,7 +731,6 @@ const Esqueleto = () => (
   </div>
 );
 
-/* ═════════════ Módulo de filtros ═════════════ */
 const Modulo = ({ icon: Icon, titulo, className = '', children }) => (
   <div className={`p-5 ${className}`}>
     <div className="mb-3.5 flex items-center gap-2 text-[12px] font-bold text-slate-700">
@@ -756,7 +754,6 @@ const Chip = ({ activo, onClick, punto, children }) => (
   </button>
 );
 
-/* ═════════════ Modal de confirmación ═════════════ */
 function ModalEmision({ alumno, procesando, onConfirmar, onCancelar }) {
   useEffect(() => {
     const onKey = (ev) => { if (ev.key === 'Escape' && !procesando) onCancelar(); };
@@ -802,74 +799,426 @@ function ModalEmision({ alumno, procesando, onConfirmar, onCancelar }) {
   );
 }
 
-/* ═════════════ Modal de impresión masiva ═════════════ */
-function ModalImpresion({ lista, moduloLabel, rangoLabel, onConfirmar, onCancelar }) {
+/* ═════════════ Vista tipo Word para impresión en lote ═════════════ */
+function VistaImpresionWord({
+  lista,
+  lote,
+  loteListo,
+  preparadas,
+  moduloLabel,
+  ordenTexto,
+  onPreparar,
+  onImprimir,
+  onPreparado,
+  onCancelar,
+}) {
+  const [paginaActual, setPaginaActual] = useState(1);
+  const [zoomWord, setZoomWord] = useState(0.72);
+  const [copias, setCopias] = useState(1);
+  const [rangoModo, setRangoModo] = useState('todas');
+  const [rangoTexto, setRangoTexto] = useState('');
+  const visorRef = useRef(null);
+  const refsPaginas = useRef([]);
+
+  const totalPaginas = lista.length;
+  const rangoPaginas = totalPaginas > 0 ? `Pág. 1 – Pág. ${totalPaginas}` : '0 páginas';
+
   useEffect(() => {
-    const onKey = (ev) => { if (ev.key === 'Escape') onCancelar(); };
+    setPaginaActual(1);
+  }, [lote.length]);
+
+  useEffect(() => {
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') onCancelar();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [onCancelar]);
 
+  const irAPagina = (num) => {
+    const clamped = Math.max(1, Math.min(totalPaginas, num));
+    setPaginaActual(clamped);
+    const el = refsPaginas.current[clamped - 1];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const manejarScrollVisor = () => {
+    const cont = visorRef.current;
+    if (!cont || lote.length === 0) return;
+    const scrollTop = cont.scrollTop + 90;
+    let encontrada = 1;
+    refsPaginas.current.forEach((el, idx) => {
+      if (el && el.offsetTop <= scrollTop) {
+        encontrada = idx + 1;
+      }
+    });
+    setPaginaActual(encontrada);
+  };
+
+  const dispararImpresionLimpia = async () => {
+    if (lote.length === 0 || !loteListo) return;
+
+    const hojasNodos = Array.from(
+      document.querySelectorAll('.word-lote-render-oculto .hoja')
+    );
+
+    if (hojasNodos.length === 0) {
+      onImprimir();
+      return;
+    }
+
+    const styles = Array.from(
+      document.querySelectorAll('style, link[rel="stylesheet"]')
+    )
+      .map((node) => node.outerHTML)
+      .join('\n');
+
+    const totalCopias = Math.max(1, Math.min(20, Number(copias) || 1));
+    const bloquesHtml = [];
+    for (let c = 0; c < totalCopias; c += 1) {
+      hojasNodos.forEach((nodo) => {
+        bloquesHtml.push(`<div class="pagina-a4-impresion">${nodo.outerHTML}</div>`);
+      });
+    }
+
+    const w = window.open('', '_blank', 'width=1024,height=780');
+    if (!w) {
+      onImprimir();
+      return;
+    }
+
+    w.document.open();
+    w.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Imprimir Constancias EFSRT (${bloquesHtml.length} páginas)</title>${styles}<style>
+      @page {
+        size: A4 portrait;
+        margin: 0;
+      }
+      html, body {
+        margin: 0 !important;
+        padding: 0 !important;
+        background: #fff !important;
+        width: 595.3pt;
+      }
+      .pagina-a4-impresion {
+        width: 595.3pt !important;
+        height: 841.9pt !important;
+        overflow: hidden !important;
+        page-break-after: always !important;
+        break-after: page !important;
+        page-break-inside: avoid !important;
+        break-inside: avoid !important;
+      }
+      .pagina-a4-impresion:last-child {
+        page-break-after: auto !important;
+        break-after: auto !important;
+      }
+      .pagina-a4-impresion .hoja {
+        position: relative !important;
+        left: 0 !important;
+        top: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+        animation: none !important;
+        transform: none !important;
+        opacity: 1 !important;
+      }
+      .pagina-a4-impresion .logo-ph {
+        border-color: transparent !important;
+        color: transparent !important;
+      }
+    </style></head><body>${bloquesHtml.join('\n')}<script>
+      (function () {
+        function esperarImagenesYFuentes() {
+          var fontsReady = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+          var imgs = Array.prototype.slice.call(document.images || []);
+          var imgsReady = Promise.all(imgs.map(function (img) {
+            if (img.complete) return Promise.resolve();
+            return new Promise(function (resolve) {
+              img.addEventListener('load', resolve, { once: true });
+              img.addEventListener('error', resolve, { once: true });
+            });
+          }));
+          return Promise.all([fontsReady, imgsReady]);
+        }
+        window.addEventListener('load', function () {
+          esperarImagenesYFuentes().then(function () {
+            setTimeout(function () {
+              window.print();
+            }, 200);
+          });
+        });
+      })();
+    </script></body></html>`);
+    w.document.close();
+  };
+
   return (
-    <div className="cs-fade fixed inset-0 z-50 grid place-items-center bg-slate-900/50 p-4 backdrop-blur-sm" onClick={onCancelar}>
-      <div role="dialog" aria-modal="true" className="cs-modal flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" onClick={(ev) => ev.stopPropagation()}>
-        <div className="flex shrink-0 items-start gap-3.5 border-b border-slate-100 px-6 py-5">
-          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-slate-200 bg-white text-blue-600 shadow-sm"><FiPrinter className="h-5 w-5" /></span>
+    <div className="cs-fade space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white px-5 py-3.5 shadow-xs">
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onCancelar}
+            className={`cs-press ${fv} inline-flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-[12px] font-bold text-slate-700 hover:bg-slate-50`}
+          >
+            <FiArrowLeft className="h-4 w-4" /> Volver a Constancias
+          </button>
           <div>
-            <h3 className="text-[16px] font-extrabold text-slate-900">Imprimir constancias en lote</h3>
-            <p className="mt-0.5 text-[12px] text-slate-500">Se generará una hoja A4 por cada constancia emitida.</p>
+            <h2 className="text-[16px] font-extrabold text-slate-900">
+              {lote.length > 0 ? 'Imprimir — Vista previa de documento' : 'Imprimir constancias en masa'}
+            </h2>
+            <p className="text-[11px] text-slate-500">
+              {moduloLabel} · {totalPaginas} {totalPaginas === 1 ? 'página A4' : 'páginas A4'} · {rangoPaginas}
+            </p>
           </div>
         </div>
 
-        <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-6">
-          <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-xl border border-slate-200 text-center">
-            {[
-              ['Constancias', lista.length],
-              ['Módulo', moduloLabel],
-              ['Fechas', rangoLabel],
-            ].map(([k, v]) => (
-              <div key={k} className="px-2 py-3">
-                <p className="text-[11px] text-slate-400">{k}</p>
-                <p className="mt-1 text-[12px] font-bold leading-tight text-slate-900">{v}</p>
+        <span className="rounded-lg bg-blue-50 px-3 py-1.5 text-[12px] font-bold text-blue-700 tabular-nums">
+          Página {lote.length > 0 ? paginaActual : 0} de {totalPaginas}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <aside className={`${card} h-fit lg:sticky lg:top-4 p-5 lg:col-span-4 xl:col-span-3 space-y-5`}>
+          <div className="space-y-5">
+            <button
+              type="button"
+              onClick={lote.length === 0 ? onPreparar : dispararImpresionLimpia}
+              disabled={lote.length > 0 && !loteListo}
+              className={`cs-press ${fv} flex w-full cursor-pointer flex-col items-center justify-center gap-1 rounded-xl bg-blue-600 px-4 py-4 text-white shadow-sm hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60`}
+            >
+              {lote.length > 0 && !loteListo ? (
+                <span className="inline-flex items-center gap-2 text-[13px] font-bold">
+                  <FiLoader className="cs-spin h-4 w-4" /> Preparando {preparadas}/{totalPaginas}...
+                </span>
+              ) : (
+                <>
+                  <span className="inline-flex items-center gap-2 text-[15px] font-extrabold">
+                    <FiPrinter className="h-5 w-5" />
+                    {lote.length > 0 ? 'Imprimir' : `Preparar ${totalPaginas} págs.`}
+                  </span>
+                  <span className="text-[11px] text-blue-100">
+                    {totalPaginas} {totalPaginas === 1 ? 'hoja A4' : 'hojas A4'} · {copias} {copias === 1 ? 'copia' : 'copias'}
+                  </span>
+                </>
+              )}
+            </button>
+
+            <div className="space-y-3 border-t border-slate-100 pt-4">
+              <h3 className="text-[13px] font-extrabold text-slate-900">Configuración</h3>
+
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500" htmlFor="word-copias">
+                  Copias
+                </label>
+                <input
+                  id="word-copias"
+                  type="number"
+                  min={1}
+                  max={20}
+                  value={copias}
+                  onChange={(e) => setCopias(Math.max(1, Number(e.target.value) || 1))}
+                  className="h-9 w-24 rounded-lg border border-slate-200 px-3 text-[12px] font-bold text-slate-800 outline-none focus:border-blue-500"
+                />
               </div>
-            ))}
-          </div>
 
-          <div className="overflow-hidden rounded-xl border border-slate-200">
-            <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto">
-              {lista.map((e, i) => (
-                <div key={`${e.id_estudiante}-${e.id_modulo}-${e.exp}-${i}`} style={{ animationDelay: `${Math.min(i, 12) * 0.03}s` }} className="cs-up flex items-center gap-3 px-3.5 py-2.5">
-                  <Avatar e={e} size="h-8 w-8 text-[10px]" />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[12px] font-bold text-slate-900">{e.nombre}</p>
-                    <p className="text-[11px] text-slate-400">DNI {e.dni} · {e.empresa} · {MODULOS_INFO[e.moduloKey]?.corto}</p>
-                  </div>
-                  <span className="whitespace-nowrap text-[11px] font-medium text-slate-500">{formatearFecha(fechaDe(e))}</span>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-500" htmlFor="word-rango">
+                  Páginas
+                </label>
+                <select
+                  id="word-rango"
+                  value={rangoModo}
+                  onChange={(e) => setRangoModo(e.target.value)}
+                  className="h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 outline-none focus:border-blue-500"
+                >
+                  <option value="todas">Imprimir todas las páginas (1–{totalPaginas})</option>
+                  <option value="personalizada">Rango personalizado</option>
+                </select>
+                {rangoModo === 'personalizada' && (
+                  <input
+                    type="text"
+                    value={rangoTexto}
+                    onChange={(e) => setRangoTexto(e.target.value)}
+                    placeholder={`Ej. 1-${Math.max(1, totalPaginas)}`}
+                    className="mt-2 h-9 w-full rounded-lg border border-slate-200 px-3 text-[12px] text-slate-800 outline-none focus:border-blue-500"
+                  />
+                )}
+              </div>
+
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-[11px] space-y-1.5">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Ámbito:</span>
+                  <span className="font-bold text-slate-800">{moduloLabel}</span>
                 </div>
-              ))}
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Total páginas:</span>
+                  <span className="font-bold text-slate-800">{totalPaginas}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Orientación:</span>
+                  <span className="font-bold text-slate-800">Vertical · A4</span>
+                </div>
+                <p className="pt-1 text-[10px] text-slate-400">Orden: {ordenTexto}</p>
+              </div>
             </div>
+
+            {lote.length === 0 && (
+              <div className="max-h-52 divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200">
+                {lista.map((e, i) => (
+                  <div key={`${e.id_estudiante}-${e.id_modulo}-${i}`} className="flex items-center gap-2.5 px-3 py-2 text-[11px]">
+                    <span className="rounded bg-blue-600 px-1.5 py-0.5 font-mono text-[10px] font-bold text-white">
+                      {i + 1}
+                    </span>
+                    <span className="truncate font-semibold text-slate-800">{e.nombre}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
-          <p className="flex items-start gap-2 text-[11px] text-slate-500">
-            <FiAlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-500" />
-            Se abrirá una ventana nueva con el diálogo de impresión. Si tu navegador la bloquea, permite las ventanas emergentes para este sitio.
-          </p>
-        </div>
-
-        <div className="grid shrink-0 grid-cols-2 gap-3 border-t border-slate-100 p-5">
-          <button type="button" onClick={onCancelar} className={`cs-press ${fv} h-11 cursor-pointer rounded-lg border border-slate-200 text-[12px] font-bold text-slate-700 hover:bg-slate-50`}>
+          <button
+            type="button"
+            onClick={onCancelar}
+            className={`cs-press ${fv} mt-5 h-10 w-full cursor-pointer rounded-lg border border-slate-200 text-[12px] font-bold text-slate-700 hover:bg-slate-50`}
+          >
             Cancelar
           </button>
-          <button type="button" onClick={onConfirmar} className={`cs-press ${fv} flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg bg-blue-600 text-[12px] font-bold text-white hover:bg-blue-700`}>
-            <FiPrinter className="h-4 w-4" /> Imprimir {lista.length}
-          </button>
+        </aside>
+
+        <div className={`${card} flex min-h-[620px] flex-col overflow-hidden bg-slate-200/80 lg:col-span-8 xl:col-span-9`}>
+          <div
+            ref={visorRef}
+            onScroll={manejarScrollVisor}
+            className="flex-1 overflow-y-auto px-4 py-6 sm:px-8"
+          >
+            {lote.length === 0 ? (
+              <div className="grid h-full place-items-center py-20 text-center">
+                <div className="max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
+                  <FiPrinter className="mx-auto h-8 w-8 text-blue-600" />
+                  <p className="mt-3 text-[14px] font-extrabold text-slate-900">
+                    Listo para generar {totalPaginas} {totalPaginas === 1 ? 'página' : 'páginas'}
+                  </p>
+                  <p className="mt-1 text-[12px] text-slate-500">
+                    Haz clic en Preparar para cargar la vista previa de todas las constancias en formato A4.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onPreparar}
+                    className={`cs-press ${fv} mt-4 inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-[12px] font-bold text-white hover:bg-blue-700`}
+                  >
+                    <FiPrinter className="h-4 w-4" /> Cargar vista previa
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-7">
+                {lote.map((estudiante, index) => {
+                  const claveLote = `${estudiante.id_estudiante}:${estudiante.id_modulo}:${index}`;
+                  return (
+                    <section
+                      key={claveLote}
+                      ref={(el) => { refsPaginas.current[index] = el; }}
+                      className="mx-auto w-fit"
+                    >
+                      <div className="mb-2 flex items-center justify-between text-[11px] font-bold text-slate-600">
+                        <span>Página {index + 1} de {totalPaginas}</span>
+                        <span className="truncate pl-4 text-slate-500">{estudiante.nombre}</span>
+                      </div>
+
+                      <div className="rounded-md bg-white p-2 shadow-lg">
+                        <div style={{ zoom: zoomWord }} className="w-fit">
+                          <VistaConstanciaPDF
+                            estudiante={estudiante}
+                            modoLote
+                            claveLote={claveLote}
+                            esUltimaLote={index === lote.length - 1}
+                            onPreparadoLote={onPreparado}
+                          />
+                        </div>
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-300/80 bg-slate-100 px-4 py-2.5 text-[12px] text-slate-700">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => irAPagina(paginaActual - 1)}
+                disabled={lote.length === 0 || paginaActual <= 1}
+                aria-label="Página anterior"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FiChevronLeft className="h-3.5 w-3.5" />
+              </button>
+              <span className="px-2 font-bold tabular-nums">
+                {lote.length > 0 ? paginaActual : 0} <span className="font-normal text-slate-500">de {totalPaginas}</span>
+              </span>
+              <button
+                type="button"
+                onClick={() => irAPagina(paginaActual + 1)}
+                disabled={lote.length === 0 || paginaActual >= totalPaginas}
+                aria-label="Página siguiente"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <FiChevronRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setZoomWord((z) => Math.max(0.45, +(z - 0.1).toFixed(2)))}
+                aria-label="Alejar vista previa"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                <FiZoomOut className="h-3.5 w-3.5" />
+              </button>
+              <input
+                type="range"
+                min={45}
+                max={115}
+                value={Math.round(zoomWord * 100)}
+                onChange={(e) => setZoomWord(Number(e.target.value) / 100)}
+                aria-label="Ajustar zoom de vista previa"
+                className="h-1.5 w-24 cursor-pointer accent-blue-600"
+              />
+              <button
+                type="button"
+                onClick={() => setZoomWord((z) => Math.min(1.15, +(z + 0.1).toFixed(2)))}
+                aria-label="Acercar vista previa"
+                className="grid h-7 w-7 cursor-pointer place-items-center rounded border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+              >
+                <FiZoomIn className="h-3.5 w-3.5" />
+              </button>
+              <span className="w-11 text-right font-bold tabular-nums">{Math.round(zoomWord * 100)}%</span>
+            </div>
+          </div>
         </div>
       </div>
+
+      {lote.length > 0 && (
+        <div className="word-lote-render-oculto pointer-events-none fixed -left-[99999px] top-0 opacity-0" aria-hidden="true">
+          {lote.map((estudiante, index) => (
+            <VistaConstanciaPDF
+              key={`print-${estudiante.id_estudiante}:${estudiante.id_modulo}:${index}`}
+              estudiante={estudiante}
+              modoLote
+              esUltimaLote={index === lote.length - 1}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
-/* ═════════════ Pantalla principal ═════════════ */
 export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }) {
   const cachedConstancias = getCachedData('/constancias-efsrt');
   const cachedEstudiantes = getCachedData('/estudiantes?all=true') || getCachedData('/estudiantes');
@@ -925,9 +1274,10 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
   const [cargando, setCargando] = useState(initialRegistros.length === 0);
   const [procesandoId, setProcesandoId] = useState(null);
   const [confirmando, setConfirmando] = useState(null);
-  const [confirmandoImpresion, setConfirmandoImpresion] = useState(false);
+  const [modoImpresionWord, setModoImpresionWord] = useState(false);
   const [constanciaPDFActiva, setConstanciaPDFActiva] = useState(null);
   const [loteImpresion, setLoteImpresion] = useState([]);
+  const [loteListo, setLoteListo] = useState(false);
   const [estadoLoteImpresion, setEstadoLoteImpresion] = useState({});
   const impresionLoteIniciadaRef = useRef(false);
   const [toast, setToast] = useState(null);
@@ -946,6 +1296,14 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
     setEstadoLoteImpresion((actual) => ({ ...actual, [clave]: error || '' }));
   }, []);
 
+  const limpiarLoteImpresion = useCallback(() => {
+    setLoteImpresion([]);
+    setLoteListo(false);
+    setEstadoLoteImpresion({});
+    impresionLoteIniciadaRef.current = false;
+    setModoImpresionWord(false);
+  }, []);
+
   useEffect(() => {
     if (
       loteImpresion.length === 0
@@ -960,20 +1318,22 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
       mostrarToast('error', `No se pudo preparar la impresión global: ${error}`);
       setLoteImpresion([]);
       setEstadoLoteImpresion({});
+      setLoteListo(false);
       impresionLoteIniciadaRef.current = false;
       return undefined;
     }
 
     impresionLoteIniciadaRef.current = true;
-    const limpiarLote = () => {
-      setLoteImpresion([]);
-      setEstadoLoteImpresion({});
-      impresionLoteIniciadaRef.current = false;
-    };
-    const imprimir = async () => {
+    setLoteListo(true);
+    return undefined;
+  }, [loteImpresion, estadoLoteImpresion, mostrarToast]);
+
+  const imprimirLotePreparado = async () => {
+    if (!loteListo || !impresionLoteIniciadaRef.current) return;
+    try {
       if (document.fonts?.ready) await document.fonts.ready;
       const imagenes = Array.from(
-        document.querySelectorAll('.constancias-lote-print img')
+        document.querySelectorAll('.word-lote-render-oculto img')
       );
       await Promise.all(imagenes.map((imagen) => (
         imagen.complete
@@ -984,21 +1344,11 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
             })
       )));
       window.print();
-    };
-    const timer = window.setTimeout(() => {
-      void imprimir().catch((errorImpresion) => {
-        console.error('No se pudo iniciar la impresión global de constancias:', errorImpresion);
-        mostrarToast('error', 'No se pudo iniciar la impresión global de constancias.');
-        limpiarLote();
-      });
-    }, 250);
-    window.addEventListener('afterprint', limpiarLote, { once: true });
-
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('afterprint', limpiarLote);
-    };
-  }, [loteImpresion, estadoLoteImpresion, mostrarToast]);
+    } catch (errorImpresion) {
+      console.error('No se pudo iniciar la impresión global de constancias:', errorImpresion);
+      mostrarToast('error', 'No se pudo iniciar la impresión global de constancias.');
+    }
+  };
 
   const handleAbrirVistaConstancia = useCallback((estudiante) => {
     if (!estudiante) return;
@@ -1269,24 +1619,41 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
     return c;
   }, [base]);
 
-  const paraImprimir = useMemo(() => base.filter((e) => calcular(e).emitida), [base]);
-  const moduloLabel = OPC_MODULO.find(([k]) => k === modulo)?.[1] || 'Todos los Módulos';
-  const rangoLabel =
-    desde || hasta
-      ? `${desde ? formatearFecha(desde) : 'Inicio'} – ${hasta ? formatearFecha(hasta) : 'Hoy'}`
-      : 'Todas las fechas';
+  const paraImprimir = useMemo(() => {
+    const emitidasDelAmbito = expedientes.filter(
+      (e) => calcular(e).emitida && (modulo === 'todos' || e.moduloKey === modulo)
+    );
+    const copia = [...emitidasDelAmbito];
+    copia.sort((a, b) => {
+      const modA = ORDEN_MODULO[a.moduloKey] ?? Number(a.id_modulo) ?? 99;
+      const modB = ORDEN_MODULO[b.moduloKey] ?? Number(b.id_modulo) ?? 99;
+      if (modA !== modB) return modA - modB;
+      return (a.nombre || '').localeCompare(b.nombre || '', 'es');
+    });
+    return copia;
+  }, [expedientes, modulo]);
 
-  const imprimirTodas = () => {
+  const moduloLabel = OPC_MODULO.find(([k]) => k === modulo)?.[1] || 'Todos los Módulos';
+  const ordenTexto =
+    modulo === 'todos'
+      ? 'Módulo I → Módulo II → Módulo III (A-Z)'
+      : `${moduloLabel} (A-Z)`;
+
+  const abrirVistaWordYPreparar = useCallback(() => {
     if (paraImprimir.length === 0) {
-      mostrarToast('error', 'No hay constancias emitidas para imprimir con los filtros actuales.');
+      mostrarToast('error', `No hay constancias emitidas para imprimir en ${moduloLabel}.`);
       return;
     }
     impresionLoteIniciadaRef.current = false;
+    setLoteListo(false);
     setEstadoLoteImpresion({});
+    setModoImpresionWord(true);
     setLoteImpresion(paraImprimir);
-    setConfirmandoImpresion(false);
-    mostrarToast('ok', `Preparando ${paraImprimir.length} constancia(s) con el formato oficial.`);
-  };
+    mostrarToast(
+      'ok',
+      `Preparando ${paraImprimir.length} ${paraImprimir.length === 1 ? 'página A4' : 'páginas A4'} en vista de impresión (${ordenTexto}).`
+    );
+  }, [paraImprimir, moduloLabel, ordenTexto, mostrarToast]);
 
   const filtrada = useMemo(() => {
     const arr = base.filter((e) => estado === 'todos' || calcular(e).estadoVisual === estado);
@@ -1329,316 +1696,275 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
   return (
     <div className="w-full px-4 py-6 text-slate-900" style={{ fontFamily: "'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif" }}>
       <style>{ESTILOS}</style>
-      {loteImpresion.length > 0 && (
-        <>
-          <style>{`
-            @media screen {
-              .constancias-lote-print {
-                position: fixed;
-                left: -100000px;
-                top: 0;
-                width: 595.3pt;
-                visibility: hidden;
-                pointer-events: none;
-              }
-            }
-            @media print {
-              .constancias-lote-print {
-                position: static !important;
-                left: auto !important;
-                top: auto !important;
-                width: auto !important;
-                height: auto !important;
-                overflow: visible !important;
-              }
-              .constancias-lote-print .hoja-wrap {
-                zoom: 1 !important;
-                height: auto !important;
-              }
-              .constancias-lote-print .hoja-lote {
-                position: relative !important;
-                left: auto !important;
-                top: auto !important;
-                margin: 0 auto !important;
-                box-shadow: none !important;
-                break-after: page !important;
-                page-break-after: always !important;
-              }
-              .constancias-lote-print .hoja-lote-final {
-                break-after: auto !important;
-                page-break-after: auto !important;
-              }
-            }
-          `}</style>
-          <div className="constancias-lote-print" aria-hidden="true">
-            {loteImpresion.map((estudiante, index) => {
-              const claveLote = `${estudiante.id_estudiante}:${estudiante.id_modulo}:${index}`;
-              return (
-                <VistaConstanciaPDF
-                  key={claveLote}
-                  estudiante={estudiante}
-                  modoLote
-                  claveLote={claveLote}
-                  esUltimaLote={index === loteImpresion.length - 1}
-                  onPreparadoLote={reportarPreparacionLote}
-                />
-              );
-            })}
-          </div>
-        </>
-      )}
 
-      <div className="w-full space-y-6">
-        <header className="cs-up flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <p className="flex items-center gap-1.5 text-[12px] text-slate-400">
-              Gestión académica <span aria-hidden="true">/</span> <span className="font-semibold text-slate-600">Constancias</span>
-            </p>
-            <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">Constancias EFSRT</h1>
-            <p className="mt-1 max-w-2xl text-[12px] text-slate-500">
-              Todos los estudiantes en Módulo I, Módulo II y Módulo III, incluidos quienes aún no completan las horas.
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
-            <span className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[12px] font-bold text-slate-600">Periodo 2026-I</span>
-            <button
-              type="button"
-              onClick={() => cargar({ forzarRefresco: true })}
-              disabled={cargando}
-              className={`cs-press ${fv} flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-[12px] font-bold text-slate-700 hover:border-blue-500 hover:text-blue-600 disabled:opacity-60`}
-            >
-              <FiRefreshCw className={`h-3.5 w-3.5 ${cargando ? 'cs-spin' : ''}`} /> Actualizar
-            </button>
-          </div>
-        </header>
-
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <Kpi delay={0.04} icon={FiFileText} valor={expedientes.length} label="Registros de estudiantes" detalle="Incluye módulos incompletos" color="text-blue-600" />
-          <Kpi delay={0.08} icon={FiAward} valor={emitidas} label="Constancias emitidas" detalle="Culminadas y registradas" anillo={pctEmitidas} color="text-emerald-600" />
-          <Kpi delay={0.12} icon={FiCheckCircle} valor={aptos} label="Aptos para emitir" detalle="Listos para constancia" color="text-blue-600" />
+      {modoImpresionWord ? (
+        <div className="w-full">
+          <VistaImpresionWord
+            lista={paraImprimir}
+            lote={loteImpresion}
+            loteListo={loteListo}
+            preparadas={Math.min(Object.keys(estadoLoteImpresion).length, loteImpresion.length)}
+            moduloLabel={moduloLabel}
+            ordenTexto={ordenTexto}
+            onPreparar={abrirVistaWordYPreparar}
+            onImprimir={imprimirLotePreparado}
+            onPreparado={reportarPreparacionLote}
+            onCancelar={limpiarLoteImpresion}
+          />
         </div>
-
-        <section aria-label="Filtros" style={{ animationDelay: '.16s' }} className={`${card} cs-up overflow-hidden`}>
-          <div className="flex items-center gap-2.5 border-b border-slate-200 px-5 py-3">
-            <FiFilter className="h-4 w-4 text-slate-400" />
-            <h2 className="text-[13px] font-bold">Filtros</h2>
-            {hayFiltros && <span className="cs-pop rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{nFiltros}</span>}
-            <span className="ml-auto text-[12px] text-slate-400">
-              <b className="text-slate-700">{filtrada.length}</b> {filtrada.length === 1 ? 'resultado' : 'resultados'}
-            </span>
-            {hayFiltros && (
-              <button type="button" onClick={limpiar} className={`cs-fade flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[12px] font-bold text-blue-600 hover:bg-slate-50 hover:text-blue-700 ${fv}`}>
-                <FiX className="h-3 w-3" /> Limpiar
+      ) : (
+        <div className="w-full space-y-6">
+          <header className="cs-up flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="flex items-center gap-1.5 text-[12px] text-slate-400">
+                Gestión académica <span aria-hidden="true">/</span> <span className="font-semibold text-slate-600">Constancias</span>
+              </p>
+              <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">Constancias EFSRT</h1>
+              <p className="mt-1 max-w-2xl text-[12px] text-slate-500">
+                Todos los estudiantes en Módulo I, Módulo II y Módulo III, incluidos quienes aún no completan las horas.
+              </p>
+            </div>
+            <div className="flex items-center gap-2.5">
+              <span className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[12px] font-bold text-slate-600">Periodo 2026-I</span>
+              <button
+                type="button"
+                onClick={() => cargar({ forzarRefresco: true })}
+                disabled={cargando}
+                className={`cs-press ${fv} flex h-9 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-3.5 text-[12px] font-bold text-slate-700 hover:border-blue-500 hover:text-blue-600 disabled:opacity-60`}
+              >
+                <FiRefreshCw className={`h-3.5 w-3.5 ${cargando ? 'cs-spin' : ''}`} /> Actualizar
               </button>
-            )}
+            </div>
+          </header>
+
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <Kpi delay={0.04} icon={FiFileText} valor={expedientes.length} label="Registros de estudiantes" detalle="Incluye módulos incompletos" color="text-blue-600" />
+            <Kpi delay={0.08} icon={FiAward} valor={emitidas} label="Constancias emitidas" detalle="Culminadas y registradas" anillo={pctEmitidas} color="text-emerald-600" />
+            <Kpi delay={0.12} icon={FiCheckCircle} valor={aptos} label="Aptos para emitir" detalle="Listos para constancia" color="text-blue-600" />
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-12">
-            <Modulo icon={FiSearch} titulo="Búsqueda" className="lg:col-span-5">
-              <div className="flex h-10 items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-slate-400 transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10">
-                <FiSearch className="h-4 w-4 shrink-0" />
-                <input
-                  value={busqueda}
-                  onChange={(e) => setBusqueda(e.target.value)}
-                  placeholder="Alumno, DNI, empresa o expediente"
-                  aria-label="Buscar expedientes"
-                  className="w-full bg-transparent text-[12px] text-slate-900 outline-none placeholder:text-slate-400"
-                />
-                {busqueda && (
-                  <button type="button" onClick={() => setBusqueda('')} className="cursor-pointer text-slate-400 hover:text-slate-900" aria-label="Borrar búsqueda">
-                    <FiX className="h-3.5 w-3.5" />
-                  </button>
-                )}
-              </div>
-            </Modulo>
+          <section aria-label="Filtros" style={{ animationDelay: '.16s' }} className={`${card} cs-up overflow-hidden`}>
+            <div className="flex items-center gap-2.5 border-b border-slate-200 px-5 py-3">
+              <FiFilter className="h-4 w-4 text-slate-400" />
+              <h2 className="text-[13px] font-bold">Filtros</h2>
+              {hayFiltros && <span className="cs-pop rounded-full bg-blue-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white">{nFiltros}</span>}
+              <span className="ml-auto text-[12px] text-slate-400">
+                <b className="text-slate-700">{filtrada.length}</b> {filtrada.length === 1 ? 'resultado' : 'resultados'}
+              </span>
+              {hayFiltros && (
+                <button type="button" onClick={limpiar} className={`cs-fade flex cursor-pointer items-center gap-1 rounded-md px-2 py-1 text-[12px] font-bold text-blue-600 hover:bg-slate-50 hover:text-blue-700 ${fv}`}>
+                  <FiX className="h-3 w-3" /> Limpiar
+                </button>
+              )}
+            </div>
 
-            <Modulo icon={FiCheckCircle} titulo="Estado" className="border-t border-slate-200 lg:col-span-7 lg:border-l lg:border-t-0">
-              <div role="tablist" aria-label="Estado" className="relative grid grid-cols-2 border-b border-slate-200 sm:grid-cols-4">
-                {TABS.map(([k, label]) => {
-                  const activa = estado === k;
-                  return (
-                    <button
-                      key={k}
-                      type="button"
-                      role="tab"
-                      aria-selected={activa}
-                      onClick={() => setEstado(k)}
-                      className={`cursor-pointer rounded-t-md px-1 pb-2.5 text-left transition-colors ${fv} ${activa ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'}`}
-                    >
-                      <span className="block text-[20px] font-extrabold leading-none tabular-nums">{conteos[k] ?? 0}</span>
-                      <span className={`mt-1 block text-[11px] font-semibold ${activa ? 'text-blue-600' : ''}`}>{label}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-12">
+              <Modulo icon={FiSearch} titulo="Búsqueda" className="lg:col-span-5">
+                <div className="flex h-10 items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3.5 text-slate-400 transition focus-within:border-blue-500 focus-within:ring-4 focus-within:ring-blue-500/10">
+                  <FiSearch className="h-4 w-4 shrink-0" />
+                  <input
+                    value={busqueda}
+                    onChange={(e) => setBusqueda(e.target.value)}
+                    placeholder="Alumno, DNI, empresa o expediente"
+                    aria-label="Buscar expedientes"
+                    className="w-full bg-transparent text-[12px] text-slate-900 outline-none placeholder:text-slate-400"
+                  />
+                  {busqueda && (
+                    <button type="button" onClick={() => setBusqueda('')} className="cursor-pointer text-slate-400 hover:text-slate-900" aria-label="Borrar búsqueda">
+                      <FiX className="h-3.5 w-3.5" />
                     </button>
-                  );
-                })}
-                <span
-                  aria-hidden="true"
-                  className="absolute -bottom-px left-0 h-0.5 w-1/4 rounded-full bg-blue-600 transition-transform duration-300 ease-out"
-                  style={{ transform: `translateX(${idxTab * 100}%)` }}
-                />
-              </div>
-            </Modulo>
+                  )}
+                </div>
+              </Modulo>
 
-            <Modulo icon={FiLayers} titulo="Módulo formativo" className="border-t border-slate-200 lg:col-span-5">
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Módulo formativo">
-                {CHIPS_MODULO.map(([k, label, punto]) => (
-                  <Chip key={k} activo={modulo === k} punto={punto} onClick={() => setModulo(k)}>{label}</Chip>
+              <Modulo icon={FiCheckCircle} titulo="Estado" className="border-t border-slate-200 lg:col-span-7 lg:border-l lg:border-t-0">
+                <div role="tablist" aria-label="Estado" className="relative grid grid-cols-2 border-b border-slate-200 sm:grid-cols-4">
+                  {TABS.map(([k, label]) => {
+                    const activa = estado === k;
+                    return (
+                      <button
+                        key={k}
+                        type="button"
+                        role="tab"
+                        aria-selected={activa}
+                        onClick={() => setEstado(k)}
+                        className={`cursor-pointer rounded-t-md px-1 pb-2.5 text-left transition-colors ${fv} ${activa ? 'text-slate-900' : 'text-slate-400 hover:text-slate-700'}`}
+                      >
+                        <span className="block text-[20px] font-extrabold leading-none tabular-nums">{conteos[k] ?? 0}</span>
+                        <span className={`mt-1 block text-[11px] font-semibold ${activa ? 'text-blue-600' : ''}`}>{label}</span>
+                      </button>
+                    );
+                  })}
+                  <span
+                    aria-hidden="true"
+                    className="absolute -bottom-px left-0 h-0.5 w-1/4 rounded-full bg-blue-600 transition-transform duration-300 ease-out"
+                    style={{ transform: `translateX(${idxTab * 100}%)` }}
+                  />
+                </div>
+              </Modulo>
+
+              <Modulo icon={FiLayers} titulo="Módulo formativo" className="border-t border-slate-200 lg:col-span-5">
+                <div className="flex flex-wrap gap-2" role="group" aria-label="Módulo formativo">
+                  {CHIPS_MODULO.map(([k, label, punto]) => (
+                    <Chip key={k} activo={modulo === k} punto={punto} onClick={() => setModulo(k)}>{label}</Chip>
+                  ))}
+                </div>
+              </Modulo>
+
+              <Modulo icon={FiCalendar} titulo="Fecha de emisión" className="border-t border-slate-200 lg:col-span-7 lg:border-l">
+                <div className="flex flex-wrap items-center gap-2">
+                  {PRESETS_FECHA.map(([k, label]) => {
+                    const [d, h] = rangoPreset(k);
+                    return <Chip key={k} activo={desde === d && hasta === h} onClick={() => aplicarPreset(k)}>{label}</Chip>;
+                  })}
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2.5">
+                  <label className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
+                    Desde
+                    <input
+                      type="date"
+                      value={desde}
+                      max={hasta || undefined}
+                      onChange={(e) => setDesde(e.target.value)}
+                      className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
+                    Hasta
+                    <input
+                      type="date"
+                      value={hasta}
+                      min={desde || undefined}
+                      onChange={(e) => setHasta(e.target.value)}
+                      className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                    />
+                  </label>
+                  {(desde || hasta) && (
+                    <button
+                      type="button"
+                      onClick={() => { setDesde(''); setHasta(''); }}
+                      className={`cs-pop cs-press ${fv} grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500`}
+                      aria-label="Quitar filtro de fecha"
+                    >
+                      <FiX className="h-4 w-4" />
+                    </button>
+                  )}
+                </div>
+              </Modulo>
+            </div>
+          </section>
+
+          <div style={{ animationDelay: '.2s' }} className="cs-up flex flex-wrap items-center justify-between gap-3">
+            <p className="text-[14px] font-bold">
+              Expedientes listos / emitidos <span className="ml-1 font-medium text-slate-400">{filtrada.length}</span>
+            </p>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Select value={orden} onChange={setOrden} opciones={OPC_ORDEN} w="w-[190px]" icon={FiArrowUp} etiqueta="Ordenar por" />
+              <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
+                {[['tarjetas', FiGrid, 'Tarjetas'], ['tabla', FiList, 'Tabla']].map(([k, Icon, t]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setVista(k)}
+                    aria-pressed={vista === k}
+                    className={`cs-press ${fv} flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-[12px] font-bold ${vista === k ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-900'}`}
+                  >
+                    <Icon className="h-3.5 w-3.5" /> {t}
+                  </button>
                 ))}
               </div>
-            </Modulo>
+              <button
+                type="button"
+                onClick={abrirVistaWordYPreparar}
+                disabled={paraImprimir.length === 0}
+                title={`${paraImprimir.length} emitida(s) · ${moduloLabel} · ${ordenTexto}`}
+                className={`cs-press ${fv} flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-[12px] font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
+              >
+                <FiPrinter className="h-3.5 w-3.5" /> Imprimir emitidas ({paraImprimir.length})
+              </button>
+            </div>
+          </div>
 
-            <Modulo icon={FiCalendar} titulo="Fecha de emisión" className="border-t border-slate-200 lg:col-span-7 lg:border-l">
-              <div className="flex flex-wrap items-center gap-2">
-                {PRESETS_FECHA.map(([k, label]) => {
-                  const [d, h] = rangoPreset(k);
-                  return <Chip key={k} activo={desde === d && hasta === h} onClick={() => aplicarPreset(k)}>{label}</Chip>;
-                })}
-              </div>
-              <div className="mt-3 flex flex-wrap items-center gap-2.5">
-                <label className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-                  Desde
-                  <input
-                    type="date"
-                    value={desde}
-                    max={hasta || undefined}
-                    onChange={(e) => setDesde(e.target.value)}
-                    className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                  />
-                </label>
-                <label className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-                  Hasta
-                  <input
-                    type="date"
-                    value={hasta}
-                    min={desde || undefined}
-                    onChange={(e) => setHasta(e.target.value)}
-                    className="h-9 cursor-pointer rounded-lg border border-slate-200 bg-white px-3 text-[12px] font-medium text-slate-700 outline-none transition hover:border-slate-300 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
-                  />
-                </label>
-                {(desde || hasta) && (
+          {cargando && expedientes.length === 0 ? (
+            <Esqueleto />
+          ) : filtrada.length === 0 ? (
+            <div className={`${card} cs-pop py-16 text-center`}>
+              <span className="mx-auto grid h-14 w-14 place-items-center rounded-full border border-slate-200 text-blue-600"><FiSearch className="h-6 w-6" /></span>
+              <p className="mt-3 text-[14px] font-bold">No hay estudiantes para mostrar</p>
+              <p className="text-[12px] text-slate-400">No se encontraron estudiantes que coincidan con los filtros seleccionados.</p>
+              {hayFiltros && (
+                <button type="button" onClick={limpiar} className={`cs-press ${fv} mt-4 cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-[12px] font-bold text-white hover:bg-blue-700`}>
+                  Limpiar filtros
+                </button>
+              )}
+            </div>
+          ) : vista === 'tarjetas' ? (
+            <div key={`t-${pagina}-${estado}-${orden}`} className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
+              {lista.map((e, i) => (
+                <Tarjeta
+                  key={`${e.id_estudiante}-${e.id_modulo}-${e.exp}-${i}`}
+                  e={e}
+                  indice={i}
+                  onVerExpediente={handleVerExpediente}
+                  onVerConstancia={handleAbrirVistaConstancia}
+                  onPedirEmision={solicitarEmision}
+                  procesandoId={procesandoId}
+                />
+              ))}
+            </div>
+          ) : (
+            <TablaExpedientes
+              key={`tb-${pagina}-${estado}-${orden}`}
+              lista={lista}
+              onVerExpediente={handleVerExpediente}
+              onVerConstancia={handleAbrirVistaConstancia}
+              onPedirEmision={solicitarEmision}
+              procesandoId={procesandoId}
+            />
+          )}
+
+          {!cargando && filtrada.length > 0 && (
+            <div className={`${card} flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[12px] text-slate-500`}>
+              <span>
+                Mostrando <b className="text-slate-900">{lista.length}</b> de <b className="text-slate-900">{filtrada.length}</b> expedientes
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPagina((p) => Math.max(1, p - 1))}
+                  disabled={pagina === 1}
+                  aria-label="Página anterior"
+                  className={`cs-press ${fv} grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-blue-500 hover:text-blue-600 disabled:cursor-default disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-500`}
+                >
+                  <FiChevronLeft className="h-4 w-4" />
+                </button>
+                {Array.from({ length: totalPaginas }, (_, i) => i + 1).map((n) => (
                   <button
+                    key={n}
                     type="button"
-                    onClick={() => { setDesde(''); setHasta(''); }}
-                    className={`cs-pop cs-press ${fv} grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-400 hover:border-rose-300 hover:text-rose-500`}
-                    aria-label="Quitar filtro de fecha"
+                    onClick={() => setPagina(n)}
+                    aria-current={n === pagina ? 'page' : undefined}
+                    className={`cs-press ${fv} h-9 w-9 cursor-pointer rounded-lg text-[12px] font-bold ${
+                      n === pagina ? 'bg-blue-600 text-white' : 'border border-slate-200 text-slate-700 hover:border-blue-500 hover:text-blue-600'
+                    }`}
                   >
-                    <FiX className="h-4 w-4" />
+                    {n}
                   </button>
-                )}
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
+                  disabled={pagina === totalPaginas}
+                  aria-label="Página siguiente"
+                  className={`cs-press ${fv} grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-blue-500 hover:text-blue-600 disabled:cursor-default disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-500`}
+                >
+                  <FiChevronRight className="h-4 w-4" />
+                </button>
               </div>
-            </Modulo>
-          </div>
-        </section>
-
-        <div style={{ animationDelay: '.2s' }} className="cs-up flex flex-wrap items-center justify-between gap-3">
-          <p className="text-[14px] font-bold">
-            Expedientes listos / emitidos <span className="ml-1 font-medium text-slate-400">{filtrada.length}</span>
-          </p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Select value={orden} onChange={setOrden} opciones={OPC_ORDEN} w="w-[190px]" icon={FiArrowUp} etiqueta="Ordenar por" />
-            <div className="flex rounded-lg border border-slate-200 bg-white p-0.5">
-              {[['tarjetas', FiGrid, 'Tarjetas'], ['tabla', FiList, 'Tabla']].map(([k, Icon, t]) => (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => setVista(k)}
-                  aria-pressed={vista === k}
-                  className={`cs-press ${fv} flex h-9 cursor-pointer items-center gap-1.5 rounded-md px-3.5 text-[12px] font-bold ${vista === k ? 'bg-slate-900 text-white' : 'text-slate-500 hover:text-slate-900'}`}
-                >
-                  <Icon className="h-3.5 w-3.5" /> {t}
-                </button>
-              ))}
             </div>
-            <button
-              type="button"
-              onClick={() => setConfirmandoImpresion(true)}
-              disabled={paraImprimir.length === 0}
-              title={`${paraImprimir.length} emitida(s) · ${moduloLabel} · ${rangoLabel}`}
-              className={`cs-press ${fv} flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-[12px] font-bold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-400`}
-            >
-              <FiPrinter className="h-3.5 w-3.5" /> Imprimir emitidas ({paraImprimir.length})
-            </button>
-          </div>
+          )}
         </div>
-
-        {cargando && expedientes.length === 0 ? (
-          <Esqueleto />
-        ) : filtrada.length === 0 ? (
-          <div className={`${card} cs-pop py-16 text-center`}>
-            <span className="mx-auto grid h-14 w-14 place-items-center rounded-full border border-slate-200 text-blue-600"><FiSearch className="h-6 w-6" /></span>
-            <p className="mt-3 text-[14px] font-bold">No hay estudiantes para mostrar</p>
-            <p className="text-[12px] text-slate-400">No se encontraron estudiantes que coincidan con los filtros seleccionados.</p>
-            {hayFiltros && (
-              <button type="button" onClick={limpiar} className={`cs-press ${fv} mt-4 cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-[12px] font-bold text-white hover:bg-blue-700`}>
-                Limpiar filtros
-              </button>
-            )}
-          </div>
-        ) : vista === 'tarjetas' ? (
-          <div key={`t-${pagina}-${estado}-${orden}`} className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-            {lista.map((e, i) => (
-              <Tarjeta
-                key={`${e.id_estudiante}-${e.id_modulo}-${e.exp}-${i}`}
-                e={e}
-                indice={i}
-                onVerExpediente={handleVerExpediente}
-                onVerConstancia={handleAbrirVistaConstancia}
-                onPedirEmision={solicitarEmision}
-                procesandoId={procesandoId}
-              />
-            ))}
-          </div>
-        ) : (
-          <TablaExpedientes
-            key={`tb-${pagina}-${estado}-${orden}`}
-            lista={lista}
-            onVerExpediente={handleVerExpediente}
-            onVerConstancia={handleAbrirVistaConstancia}
-            onPedirEmision={solicitarEmision}
-            procesandoId={procesandoId}
-          />
-        )}
-
-        {!cargando && filtrada.length > 0 && (
-          <div className={`${card} flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-[12px] text-slate-500`}>
-            <span>
-              Mostrando <b className="text-slate-900">{lista.length}</b> de <b className="text-slate-900">{filtrada.length}</b> expedientes
-            </span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setPagina((p) => Math.max(1, p - 1))}
-                disabled={pagina === 1}
-                aria-label="Página anterior"
-                className={`cs-press ${fv} grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-blue-500 hover:text-blue-600 disabled:cursor-default disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-500`}
-              >
-                <FiChevronLeft className="h-4 w-4" />
-              </button>
-              {Array.from({ length: totalPaginas }, (_, i) => i + 1).map((n) => (
-                <button
-                  key={n}
-                  type="button"
-                  onClick={() => setPagina(n)}
-                  aria-current={n === pagina ? 'page' : undefined}
-                  className={`cs-press ${fv} h-9 w-9 cursor-pointer rounded-lg text-[12px] font-bold ${
-                    n === pagina ? 'bg-blue-600 text-white' : 'border border-slate-200 text-slate-700 hover:border-blue-500 hover:text-blue-600'
-                  }`}
-                >
-                  {n}
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => setPagina((p) => Math.min(totalPaginas, p + 1))}
-                disabled={pagina === totalPaginas}
-                aria-label="Página siguiente"
-                className={`cs-press ${fv} grid h-9 w-9 cursor-pointer place-items-center rounded-lg border border-slate-200 text-slate-500 hover:border-blue-500 hover:text-blue-600 disabled:cursor-default disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:text-slate-500`}
-              >
-                <FiChevronRight className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+      )}
 
       {confirmando && !tieneConstanciaYaEmitida(confirmando) && (
         <ModalEmision
@@ -1649,21 +1975,11 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
         />
       )}
 
-      {confirmandoImpresion && (
-        <ModalImpresion
-          lista={paraImprimir}
-          moduloLabel={moduloLabel}
-          rangoLabel={rangoLabel}
-          onConfirmar={imprimirTodas}
-          onCancelar={() => setConfirmandoImpresion(false)}
-        />
-      )}
-
       {toast && (
         <div
           key={toast.id}
           role="status"
-          className="cs-toast fixed bottom-5 right-5 z-[60] flex max-w-sm items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[12px] font-semibold text-slate-800 shadow-xl"
+          className="cs-toast fixed bottom-5 right-5 z-60 flex max-w-sm items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 text-[12px] font-semibold text-slate-800 shadow-xl"
         >
           <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white ${toast.tipo === 'ok' ? 'bg-emerald-500' : 'bg-rose-500'}`}>
             {toast.tipo === 'ok' ? <FiCheckCircle className="h-4 w-4" /> : <FiAlertCircle className="h-4 w-4" />}

@@ -2144,8 +2144,8 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                     className="h-4 w-4 cursor-pointer rounded accent-blue-600"
                   />
                 </th>
-                {cabecera("nombre", "Estudiante")}
                 {cabecera("dni", "DNI")}
+                {cabecera("nombre", "Estudiante")}
                 {cabecera("programa", "Programa y Semestre")}
                 <th className="px-5 py-4 font-semibold">Correo / Teléfono</th>
                 {cabecera("estado", "Estado")}
@@ -2213,6 +2213,23 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                         />
                       </td>
 
+                      <td className={`px-5 ${pad} ${tema.secundario}`}>
+                        <span className="inline-flex items-center gap-1.5">
+                          <Resaltar texto={estudiante.dni} consulta={busqueda} />
+                          <button
+                            type="button"
+                            title="Copiar DNI"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              copiarDni(estudiante.dni);
+                            }}
+                            className="rounded p-1 opacity-0 transition hover:bg-blue-50 hover:text-blue-600 group-hover:opacity-100"
+                          >
+                            <Copy size={13} />
+                          </button>
+                        </span>
+                      </td>
+
                       <td className={`px-5 ${pad}`}>
                         <div className="flex items-center gap-3">
                           <Avatar
@@ -2232,24 +2249,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                           </div>
                         </div>
                       </td>
-
-                      <td className={`px-5 ${pad} ${tema.secundario}`}>
-                        <span className="inline-flex items-center gap-1.5">
-                          <Resaltar texto={estudiante.dni} consulta={busqueda} />
-                          <button
-                            type="button"
-                            title="Copiar DNI"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              copiarDni(estudiante.dni);
-                            }}
-                            className="rounded p-1 opacity-0 transition hover:bg-blue-50 hover:text-blue-600 group-hover:opacity-100"
-                          >
-                            <Copy size={13} />
-                          </button>
-                        </span>
-                      </td>
-
+                      
                       <td className={`px-5 ${pad}`}>
                         <p className="font-medium">
                           {estudiante.programa_estudios || "Sin programa"}

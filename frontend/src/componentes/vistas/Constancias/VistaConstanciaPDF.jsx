@@ -6,18 +6,15 @@ import {
 import logo from '../../../assets/logo-iestp.png';
 import logoDpw from '../../../assets/logo-dpw.png';
 import api from '../../../api/axios';
-/* ───────────────────────────────────────────────────────────────
-   LOGOS: pon aquí tus imágenes (o pásalas por props).
-   Tamaños exactos del Word: IESTP 62.25 × 61.08 pt · DPW 75.75 × 67.1 pt
-   Ej.:  import logoIestp from '../assets/logo-iestp.png';
-         const LOGO_IESTP = logoIestp;
-   ─────────────────────────────────────────────────────────────── */
+
 const LOGO_IESTP = logo;
 const LOGO_DPW = logoDpw;
 
-const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
+const MESES = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre',
+];
 
-// "2026-09-11" -> "11 de setiembre 2026"  (formato del Word)
 const formatearFecha = (iso) => {
   if (!iso) return '';
   const [y, m, d] = iso.split('-').map(Number);
@@ -25,7 +22,6 @@ const formatearFecha = (iso) => {
   return `${d} de ${MESES[m - 1]} ${y}`;
 };
 
-// "2022-01-21" -> "21/01/2022"
 const formatearCorta = (iso) => {
   if (!iso) return '';
   const [y, m, d] = iso.split('-');
@@ -77,8 +73,8 @@ const crearBase = (estudiante, detalle = null) => {
     data.nombre && String(data.nombre).includes(',')
       ? String(data.nombre).trim()
       : apellidos || nombres
-      ? `${apellidos}${apellidos && nombres ? ', ' : ''}${nombres}`
-      : String(estudiante?.nombre ?? 'Estudiante no vinculado').trim();
+        ? `${apellidos}${apellidos && nombres ? ', ' : ''}${nombres}`
+        : String(estudiante?.nombre ?? 'Estudiante no vinculado').trim();
   const horas = Number(data.horas_acumuladas ?? data.hrs ?? estudiante?.hrs ?? 0) || 0;
   const nota = data.nota ?? estudiante?.nota;
   const fechaEmision = String(data.fecha_emision ?? estudiante?.fecha_emision ?? '').slice(0, 10);
@@ -87,8 +83,8 @@ const crearBase = (estudiante, detalle = null) => {
   const fechaNota = String(data.fecha_validacion ?? estudiante?.fecha_validacion ?? '').slice(0, 10);
   const nombreModulo = String(
     data.nombre_modulo ??
-      estudiante?.nombre_modulo ??
-      (idModulo === 1 ? 'Módulo I' : idModulo === 2 ? 'Módulo II' : 'Módulo III')
+    estudiante?.nombre_modulo ??
+    (idModulo === 1 ? 'Módulo I' : idModulo === 2 ? 'Módulo II' : 'Módulo III')
   ).toUpperCase();
 
   return {
@@ -141,8 +137,8 @@ export default function VistaConstanciaPDF({
   const errorDetalle = !claveDetalle
     ? 'No se pudo identificar al estudiante y su módulo.'
     : detalleCargado.clave === claveDetalle
-    ? detalleCargado.error
-    : '';
+      ? detalleCargado.error
+      : '';
   const base = useMemo(() => crearBase(estudiante, detalle), [estudiante, detalle]);
 
   const [datos, setDatos] = useState(base);
@@ -153,7 +149,6 @@ export default function VistaConstanciaPDF({
   const hojaRef = useRef(null);
   const clavePreparadaLoteRef = useRef('');
 
-  // Si llega otro estudiante, se reinician los datos editables
   useEffect(() => {
     setDatos(base);
   }, [base]);
@@ -312,7 +307,7 @@ export default function VistaConstanciaPDF({
 
   return (
     <div
-      className="constancia-root w-full min-h-screen p-4 md:p-8 text-[#0f1b3d]"
+      className={`constancia-root${modoLote ? ' hoja-lote p-0 min-h-0 bg-none!' : ' w-full min-h-screen p-4 md:p-8'} text-[#0f1b3d]`}
       style={{ fontFamily: "'Plus Jakarta Sans', 'DM Sans', system-ui, sans-serif", '--acc': '#2f6bff', '--acc-dark': '#1e4fd8' }}
     >
       <style>{`
@@ -337,7 +332,6 @@ export default function VistaConstanciaPDF({
         .panel { transition: transform .3s cubic-bezier(.2,.7,.2,1), opacity .3s ease; }
         .hoja-wrap { transition: zoom .2s ease; }
 
-        /* ═════════ HOJA A4 — réplica del Word (medidas en pt) ═════════ */
         .hoja {
           position: relative;
           width: 595.3pt;
@@ -348,7 +342,7 @@ export default function VistaConstanciaPDF({
           color: #000;
           font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif;
           font-size: 11pt;
-          line-height: 1.317;                 /* Calibri · interlineado 259 */
+          line-height: 1.317;
           box-shadow: 0 1px 2px rgba(15,27,61,.06), 0 18px 40px -12px rgba(15,27,61,.22), 0 40px 80px -30px rgba(47,107,255,.3);
           -webkit-print-color-adjust: exact; print-color-adjust: exact;
         }
@@ -356,7 +350,6 @@ export default function VistaConstanciaPDF({
         .hoja .overlock { font-family: Overlock, 'Trebuchet MS', Arial, sans-serif; }
         .hoja .black { font-family: 'Arial Black', 'Arial Bold', Arial, sans-serif; font-weight: 900; }
 
-        /* Cabecera */
         .hoja .enc { position: absolute; top: 35.4pt; left: 85.05pt; width: 425.2pt; text-align: center; color: #000; }
         .hoja .enc p { line-height: 13.43pt; }
         .hoja .enc p.nombre { font-size: 16pt; font-weight: 700; line-height: 19.53pt; }
@@ -367,11 +360,9 @@ export default function VistaConstanciaPDF({
         .hoja .linea-roja-sup { position: absolute; left: 12.75pt; top: 86.6pt; width: 576.7pt; height: 2.85pt; background: #ff0000; border-radius: 1.4pt; }
         .hoja .linea-roja-inf { position: absolute; left: 15.45pt; top: 777.9pt; width: 568pt; height: 4.3pt; background: #ff0000; border-radius: 2.1pt; }
 
-        /* Pie */
         .hoja .pie { position: absolute; top: 779.64pt; left: 85.05pt; width: 425.2pt; text-align: center; color: #000; }
         .hoja .pie p { line-height: 13.43pt; }
 
-        /* Cuerpo */
         .hoja .cuerpo { position: absolute; top: 101.3pt; left: 85.05pt; width: 425.2pt; }
         .hoja .j { text-align: justify; }
         .hoja .vacio { height: 14.49pt; }
@@ -381,7 +372,6 @@ export default function VistaConstanciaPDF({
         .hoja .t-nombre { font-size: 18pt; text-align: center; line-height: 27.4pt; }
         .hoja .b13 { font-size: 13pt; font-weight: 700; }
 
-        /* Tablas */
         .hoja table { border-collapse: collapse; table-layout: fixed; width: 439.2pt; }
         .hoja td { border: .5pt solid #000; padding: 0 5.4pt; vertical-align: top; line-height: 13.43pt; overflow-wrap: anywhere; }
         .hoja td:first-child { font-weight: 700; }
@@ -398,7 +388,6 @@ export default function VistaConstanciaPDF({
         .hoja .vi-b { flex: none; width: 9.1pt; font-size: 13pt; line-height: 15.9pt; }
         .hoja .vi-t { flex: 1; min-width: 0; }
 
-        /* Firmas */
         .hoja table.firmas { width: 425.2pt; margin-top: 51.65pt; }
         .hoja table.firmas td { border: 0; font-family: Overlock, 'Trebuchet MS', Arial, sans-serif; font-weight: 400; font-size: 7pt; line-height: 9.1pt; text-align: center; padding: 0 5.4pt; }
         .hoja table.firmas td.l { border-top: .5pt solid #000; }
@@ -414,199 +403,197 @@ export default function VistaConstanciaPDF({
           html, body { margin: 0 !important; background: #fff !important; }
           .constancia-root { background: #fff !important; padding: 0 !important; min-height: 0 !important; }
           .hoja-wrap { zoom: 1 !important; }
-          .hoja { position: fixed !important; left: 0 !important; top: 0 !important; box-shadow: none !important; margin: 0 !important; height: 841.8pt !important; break-after: avoid; }
+          .constancia-root:not(.hoja-lote) .hoja { position: fixed !important; left: 0 !important; top: 0 !important; box-shadow: none !important; margin: 0 !important; height: 841.8pt !important; break-after: avoid; }
           .anim-bar, .anim-paper { animation: none !important; opacity: 1 !important; transform: none !important; }
           .hoja .logo-ph { border-color: transparent; color: transparent; }
         }
       `}</style>
 
-      {/* Barra Superior de Acciones (Oculta al Imprimir) */}
-      <div className="anim-bar max-w-4xl mx-auto mb-5 flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur p-3 rounded-xl border border-white shadow-[0_6px_24px_-8px_rgba(15,27,61,0.18)] print:hidden">
-        <button onClick={onVolver} className={`${botonBarra} group`}>
-          <FiArrowLeft className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-1" />
-          Volver al Listado
-        </button>
-
-        <div className="flex flex-wrap items-center gap-1">
-          <div className="flex items-center mr-1 rounded-lg bg-slate-100 p-0.5" aria-label="Zoom">
-            <button onClick={() => cambiarZoom(-0.1)} className="w-8 h-8 grid place-items-center rounded-md text-slate-600 hover:bg-white cursor-pointer" aria-label="Alejar">
-              <FiZoomOut className="w-4 h-4" />
-            </button>
-            <button onClick={() => setZoom(1)} className="px-1.5 text-[11px] font-bold text-slate-600 tabular-nums w-11 cursor-pointer" aria-label="Restablecer zoom">
-              {Math.round(zoom * 100)}%
-            </button>
-            <button onClick={() => cambiarZoom(0.1)} className="w-8 h-8 grid place-items-center rounded-md text-slate-600 hover:bg-white cursor-pointer" aria-label="Acercar">
-              <FiZoomIn className="w-4 h-4" />
-            </button>
-          </div>
-
-          <button onClick={() => copiar(d.codigoDoc, 'Código copiado')} className={botonBarra}>
-            <FiCopy className="w-4 h-4" /> <span className="hidden sm:inline">Copiar código</span>
-          </button>
-          <button onClick={compartirWhatsApp} className={botonBarra}>
-            <FiShare2 className="w-4 h-4" /> <span className="hidden sm:inline">Compartir</span>
-          </button>
-          <button
-            onClick={() => setPanelAbierto((v) => !v)}
-            className={`${botonBarra} ${panelAbierto ? '!bg-slate-100 !text-[#0f1b3d]' : ''}`}
-            aria-expanded={panelAbierto}
-          >
-            <FiEdit3 className="w-4 h-4" /> Editar
-            {modificado && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" aria-label="Con cambios" />}
-          </button>
-          <button
-            onClick={handleImprimir}
-            disabled={cargandoDetalle || Boolean(errorDetalle)}
-            className="btn-lift flex items-center gap-2 px-4 h-9 text-white rounded-lg text-[12px] font-semibold cursor-pointer shadow-[0_6px_16px_-4px_color-mix(in_srgb,var(--acc)_60%,transparent)] hover:shadow-[0_10px_22px_-4px_color-mix(in_srgb,var(--acc)_70%,transparent)]"
-            style={{ background: 'linear-gradient(180deg, var(--acc), var(--acc-dark))' }}
-          >
-            <FiPrinter className="w-4 h-4" /> {cargandoDetalle ? 'Cargando datos...' : 'Imprimir'}
-          </button>
-        </div>
-      </div>
-
-      {errorDetalle && (
+      {!modoLote && errorDetalle && (
         <div className="print:hidden mx-auto mb-4 max-w-4xl rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
           {errorDetalle}
         </div>
       )}
 
-      {/* Panel lateral de edición (Oculto al Imprimir) */}
-      <aside
-        className={`panel print:hidden fixed top-0 right-0 z-40 h-full w-full sm:w-[380px] bg-white shadow-[-12px_0_40px_-12px_rgba(15,27,61,0.3)] flex flex-col ${panelAbierto ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0 pointer-events-none'}`}
-        aria-hidden={!panelAbierto}
-      >
-        <div className="flex items-center justify-between px-5 h-14 border-b border-slate-100 shrink-0">
-          <h4 className="text-[14px] font-bold text-[#0f1b3d]">Editar constancia</h4>
-          <button onClick={() => setPanelAbierto(false)} className="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer" aria-label="Cerrar panel">
-            <FiX className="w-4 h-4" />
+      {!modoLote && (
+        <div className="anim-bar max-w-4xl mx-auto mb-5 flex flex-wrap items-center justify-between gap-2 bg-white/90 backdrop-blur p-3 rounded-xl border border-white shadow-[0_6px_24px_-8px_rgba(15,27,61,0.18)] print:hidden">
+          <button onClick={onVolver} className={`${botonBarra} group`}>
+            <FiArrowLeft className="w-4 h-4 transition-transform duration-200 group-hover:-translate-x-1" />
+            Volver al Listado
           </button>
-        </div>
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
-          <section className="space-y-3">
-            <h5 className="text-[12px] font-bold text-[#0f1b3d]">Estudiante</h5>
-            <Campo id="f-alumno" label="Apellidos y nombres">
-              <input id="f-alumno" className={campo} value={d.alumno} onChange={cambiar('alumno')} />
-            </Campo>
-            <div className="grid grid-cols-2 gap-3">
-              <Campo id="f-dni" label="DNI">
-                <input id="f-dni" className={campo} value={d.dni} onChange={cambiar('dni')} inputMode="numeric" maxLength={8} />
-              </Campo>
-              <Campo id="f-semestre" label="Semestre">
-                <input id="f-semestre" className={campo} value={d.semestre} onChange={cambiar('semestre')} />
-              </Campo>
+          <div className="flex flex-wrap items-center gap-1">
+            <div className="flex items-center mr-1 rounded-lg bg-slate-100 p-0.5" aria-label="Zoom">
+              <button onClick={() => cambiarZoom(-0.1)} className="w-8 h-8 grid place-items-center rounded-md text-slate-600 hover:bg-white cursor-pointer" aria-label="Alejar">
+                <FiZoomOut className="w-4 h-4" />
+              </button>
+              <button onClick={() => setZoom(1)} className="px-1.5 text-[11px] font-bold text-slate-600 tabular-nums w-11 cursor-pointer" aria-label="Restablecer zoom">
+                {Math.round(zoom * 100)}%
+              </button>
+              <button onClick={() => cambiarZoom(0.1)} className="w-8 h-8 grid place-items-center rounded-md text-slate-600 hover:bg-white cursor-pointer" aria-label="Acercar">
+                <FiZoomIn className="w-4 h-4" />
+              </button>
             </div>
-            <Campo id="f-programa" label="Programa de estudios">
-              <input id="f-programa" className={campo} value={d.programa} onChange={cambiar('programa')} />
-            </Campo>
-          </section>
 
-          <section className="space-y-3">
-            <h5 className="text-[12px] font-bold text-[#0f1b3d]">Módulo</h5>
-            <div className="grid grid-cols-2 gap-3">
-              <Campo id="f-modulo" label="Número de módulo">
-                <input id="f-modulo" className={campo} value={d.modulo} onChange={cambiar('modulo')} />
-              </Campo>
-              <Campo id="f-nmodulo" label="Nombre del módulo">
-                <input id="f-nmodulo" className={campo} value={d.nombreModulo} onChange={cambiar('nombreModulo')} />
-              </Campo>
-            </div>
-            <Campo id="f-comp" label="Unidad de competencia">
-              <textarea id="f-comp" rows={4} className={areaTxt} value={d.competencia} onChange={cambiar('competencia')} />
-            </Campo>
-            <Campo id="f-ind" label="Indicadores de logro (uno por línea)">
-              <textarea id="f-ind" rows={6} className={areaTxt} value={d.indicadores} onChange={cambiar('indicadores')} />
-            </Campo>
-          </section>
-
-          <section className="space-y-3">
-            <h5 className="text-[12px] font-bold text-[#0f1b3d]">Datos de la empresa</h5>
-            <Campo id="f-razon" label="Razón social">
-              <input id="f-razon" className={campo} value={d.razonSocial} onChange={cambiar('razonSocial')} />
-            </Campo>
-            <Campo id="f-ruc" label="RUC">
-              <input id="f-ruc" className={campo} value={d.ruc} onChange={cambiar('ruc')} inputMode="numeric" maxLength={11} />
-            </Campo>
-            <Campo id="f-area" label="Área">
-              <input id="f-area" className={campo} value={d.area} onChange={cambiar('area')} />
-            </Campo>
-            <Campo id="f-dir" label="Dirección">
-              <input id="f-dir" className={campo} value={d.direccion} onChange={cambiar('direccion')} />
-            </Campo>
-            <Campo id="f-rep" label="Representante">
-              <input id="f-rep" className={campo} value={d.representante} onChange={cambiar('representante')} />
-            </Campo>
-          </section>
-
-          <section className="space-y-3">
-            <h5 className="text-[12px] font-bold text-[#0f1b3d]">Datos de las EFSRT</h5>
-            <div className="grid grid-cols-2 gap-3">
-              <Campo id="f-fini" label="Fecha de inicio">
-                <input id="f-fini" type="date" className={campo} value={d.fechaInicio} onChange={cambiar('fechaInicio')} />
-              </Campo>
-              <Campo id="f-ffin" label="Fecha fin">
-                <input id="f-ffin" type="date" className={campo} value={d.fechaFin} onChange={cambiar('fechaFin')} />
-              </Campo>
-              <Campo id="f-horas" label="Horas">
-                <input id="f-horas" className={campo} value={d.horas} onChange={cambiar('horas')} inputMode="numeric" />
-              </Campo>
-              <Campo id="f-cred" label="Créditos">
-                <input id="f-cred" className={campo} value={d.creditos} onChange={cambiar('creditos')} inputMode="numeric" />
-              </Campo>
-              <Campo id="f-nota" label="Nota">
-                <input id="f-nota" className={campo} value={d.nota} onChange={cambiar('nota')} inputMode="numeric" />
-              </Campo>
-              <Campo id="f-fnota" label="Fecha de informe de nota">
-                <input id="f-fnota" type="date" className={campo} value={d.fechaNota} onChange={cambiar('fechaNota')} />
-              </Campo>
-            </div>
-            <Campo id="f-sup" label="Docente supervisor">
-              <input id="f-sup" className={campo} value={d.supervisor} onChange={cambiar('supervisor')} />
-            </Campo>
-          </section>
-
-          <section className="space-y-3">
-            <h5 className="text-[12px] font-bold text-[#0f1b3d]">Documento</h5>
-            <Campo id="f-fecha" label="Fecha de emisión">
-              <input id="f-fecha" type="date" className={campo} value={d.fecha} onChange={cambiar('fecha')} />
-            </Campo>
-            <Campo id="f-codigo" label="Código digital (no se imprime)">
-              <input id="f-codigo" className={`${campo} font-mono`} value={d.codigoDoc} onChange={cambiar('codigoDoc')} />
-            </Campo>
-          </section>
+            <button onClick={() => copiar(d.codigoDoc, 'Código copiado')} className={botonBarra}>
+              <FiCopy className="w-4 h-4" /> <span className="hidden sm:inline">Copiar código</span>
+            </button>
+            <button onClick={compartirWhatsApp} className={botonBarra}>
+              <FiShare2 className="w-4 h-4" /> <span className="hidden sm:inline">Compartir</span>
+            </button>
+            <button
+              onClick={() => setPanelAbierto((v) => !v)}
+              className={`${botonBarra} ${panelAbierto ? 'bg-slate-100! text-[#0f1b3d]!' : ''}`}
+              aria-expanded={panelAbierto}
+            >
+              <FiEdit3 className="w-4 h-4" /> Editar
+              {modificado && <span className="w-1.5 h-1.5 rounded-full bg-blue-500" aria-label="Con cambios" />}
+            </button>
+            <button
+              onClick={handleImprimir}
+              disabled={cargandoDetalle || Boolean(errorDetalle)}
+              className="btn-lift flex items-center gap-2 px-4 h-9 text-white rounded-lg text-[12px] font-semibold cursor-pointer shadow-[0_6px_16px_-4px_color-mix(in_srgb,var(--acc)_60%,transparent)] hover:shadow-[0_10px_22px_-4px_color-mix(in_srgb,var(--acc)_70%,transparent)]"
+              style={{ background: 'linear-gradient(180deg, var(--acc), var(--acc-dark))' }}
+            >
+              <FiPrinter className="w-4 h-4" /> {cargandoDetalle ? 'Cargando datos...' : 'Imprimir'}
+            </button>
+          </div>
         </div>
+      )}
 
-        <div className="shrink-0 flex gap-2 p-4 border-t border-slate-100">
-          <button
-            onClick={restablecer}
-            disabled={!modificado}
-            className="btn-lift flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-slate-200 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
-          >
-            <FiRotateCcw className="w-4 h-4" /> Restablecer
-          </button>
-          <button
-            onClick={guardar}
-            className="btn-lift flex-1 flex items-center justify-center gap-2 h-10 rounded-lg text-white text-[12px] font-semibold cursor-pointer"
-            style={{ background: 'linear-gradient(180deg, var(--acc), var(--acc-dark))' }}
-          >
-            <FiSave className="w-4 h-4" /> Aplicar cambios
-          </button>
-        </div>
-      </aside>
+      {!modoLote && (
+        <aside
+          className={`panel print:hidden fixed top-0 right-0 z-40 h-full w-full sm:w-95 bg-white shadow-[-12px_0_40px_-12px_rgba(15,27,61,0.3)] flex flex-col ${panelAbierto ? 'translate-x-0 opacity-100' : 'translate-x-full opacity-0 pointer-events-none'}`}
+          aria-hidden={!panelAbierto}
+        >
+          <div className="flex items-center justify-between px-5 h-14 border-b border-slate-100 shrink-0">
+            <h4 className="text-[14px] font-bold text-[#0f1b3d]">Editar constancia</h4>
+            <button onClick={() => setPanelAbierto(false)} className="w-8 h-8 grid place-items-center rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer" aria-label="Cerrar panel">
+              <FiX className="w-4 h-4" />
+            </button>
+          </div>
 
-      {/* Aviso breve */}
-      {aviso && (
+          <div className="flex-1 overflow-y-auto px-5 py-4 space-y-6">
+            <section className="space-y-3">
+              <h5 className="text-[12px] font-bold text-[#0f1b3d]">Estudiante</h5>
+              <Campo id="f-alumno" label="Apellidos y nombres">
+                <input id="f-alumno" className={campo} value={d.alumno} onChange={cambiar('alumno')} />
+              </Campo>
+              <div className="grid grid-cols-2 gap-3">
+                <Campo id="f-dni" label="DNI">
+                  <input id="f-dni" className={campo} value={d.dni} onChange={cambiar('dni')} inputMode="numeric" maxLength={8} />
+                </Campo>
+                <Campo id="f-semestre" label="Semestre">
+                  <input id="f-semestre" className={campo} value={d.semestre} onChange={cambiar('semestre')} />
+                </Campo>
+              </div>
+              <Campo id="f-programa" label="Programa de estudios">
+                <input id="f-programa" className={campo} value={d.programa} onChange={cambiar('programa')} />
+              </Campo>
+            </section>
+
+            <section className="space-y-3">
+              <h5 className="text-[12px] font-bold text-[#0f1b3d]">Módulo</h5>
+              <div className="grid grid-cols-2 gap-3">
+                <Campo id="f-modulo" label="Número de módulo">
+                  <input id="f-modulo" className={campo} value={d.modulo} onChange={cambiar('modulo')} />
+                </Campo>
+                <Campo id="f-nmodulo" label="Nombre del módulo">
+                  <input id="f-nmodulo" className={campo} value={d.nombreModulo} onChange={cambiar('nombreModulo')} />
+                </Campo>
+              </div>
+              <Campo id="f-comp" label="Unidad de competencia">
+                <textarea id="f-comp" rows={4} className={areaTxt} value={d.competencia} onChange={cambiar('competencia')} />
+              </Campo>
+              <Campo id="f-ind" label="Indicadores de logro (uno por línea)">
+                <textarea id="f-ind" rows={6} className={areaTxt} value={d.indicadores} onChange={cambiar('indicadores')} />
+              </Campo>
+            </section>
+
+            <section className="space-y-3">
+              <h5 className="text-[12px] font-bold text-[#0f1b3d]">Datos de la empresa</h5>
+              <Campo id="f-razon" label="Razón social">
+                <input id="f-razon" className={campo} value={d.razonSocial} onChange={cambiar('razonSocial')} />
+              </Campo>
+              <Campo id="f-ruc" label="RUC">
+                <input id="f-ruc" className={campo} value={d.ruc} onChange={cambiar('ruc')} inputMode="numeric" maxLength={11} />
+              </Campo>
+              <Campo id="f-area" label="Área">
+                <input id="f-area" className={campo} value={d.area} onChange={cambiar('area')} />
+              </Campo>
+              <Campo id="f-dir" label="Dirección">
+                <input id="f-dir" className={campo} value={d.direccion} onChange={cambiar('direccion')} />
+              </Campo>
+              <Campo id="f-rep" label="Representante">
+                <input id="f-rep" className={campo} value={d.representante} onChange={cambiar('representante')} />
+              </Campo>
+            </section>
+
+            <section className="space-y-3">
+              <h5 className="text-[12px] font-bold text-[#0f1b3d]">Datos de las EFSRT</h5>
+              <div className="grid grid-cols-2 gap-3">
+                <Campo id="f-fini" label="Fecha de inicio">
+                  <input id="f-fini" type="date" className={campo} value={d.fechaInicio} onChange={cambiar('fechaInicio')} />
+                </Campo>
+                <Campo id="f-ffin" label="Fecha fin">
+                  <input id="f-ffin" type="date" className={campo} value={d.fechaFin} onChange={cambiar('fechaFin')} />
+                </Campo>
+                <Campo id="f-horas" label="Horas">
+                  <input id="f-horas" className={campo} value={d.horas} onChange={cambiar('horas')} inputMode="numeric" />
+                </Campo>
+                <Campo id="f-cred" label="Créditos">
+                  <input id="f-cred" className={campo} value={d.creditos} onChange={cambiar('creditos')} inputMode="numeric" />
+                </Campo>
+                <Campo id="f-nota" label="Nota">
+                  <input id="f-nota" className={campo} value={d.nota} onChange={cambiar('nota')} inputMode="numeric" />
+                </Campo>
+                <Campo id="f-fnota" label="Fecha de informe de nota">
+                  <input id="f-fnota" type="date" className={campo} value={d.fechaNota} onChange={cambiar('fechaNota')} />
+                </Campo>
+              </div>
+              <Campo id="f-sup" label="Docente supervisor">
+                <input id="f-sup" className={campo} value={d.supervisor} onChange={cambiar('supervisor')} />
+              </Campo>
+            </section>
+
+            <section className="space-y-3">
+              <h5 className="text-[12px] font-bold text-[#0f1b3d]">Documento</h5>
+              <Campo id="f-fecha" label="Fecha de emisión">
+                <input id="f-fecha" type="date" className={campo} value={d.fecha} onChange={cambiar('fecha')} />
+              </Campo>
+              <Campo id="f-codigo" label="Código digital (no se imprime)">
+                <input id="f-codigo" className={`${campo} font-mono`} value={d.codigoDoc} onChange={cambiar('codigoDoc')} />
+              </Campo>
+            </section>
+          </div>
+
+          <div className="shrink-0 flex gap-2 p-4 border-t border-slate-100">
+            <button
+              onClick={restablecer}
+              disabled={!modificado}
+              className="btn-lift flex items-center justify-center gap-2 h-10 px-4 rounded-lg border border-slate-200 text-[12px] font-semibold text-slate-600 hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none cursor-pointer"
+            >
+              <FiRotateCcw className="w-4 h-4" /> Restablecer
+            </button>
+            <button
+              onClick={guardar}
+              className="btn-lift flex-1 flex items-center justify-center gap-2 h-10 rounded-lg text-white text-[12px] font-semibold cursor-pointer"
+              style={{ background: 'linear-gradient(180deg, var(--acc), var(--acc-dark))' }}
+            >
+              <FiSave className="w-4 h-4" /> Aplicar cambios
+            </button>
+          </div>
+        </aside>
+      )}
+
+      {!modoLote && aviso && (
         <div className="anim-toast print:hidden fixed bottom-6 left-1/2 z-50 flex items-center gap-2 px-4 h-10 rounded-full bg-[#0f1b3d] text-white text-[12px] font-semibold shadow-xl" role="status">
           <FiCheck className="w-4 h-4 text-emerald-400" /> {aviso}
         </div>
       )}
 
-      {/* ═══════════ DOCUMENTO — idéntico al Word (A4) ═══════════ */}
-      <div className="hoja-wrap" style={{ zoom }}>
+      <div className="hoja-wrap" style={modoLote ? undefined : { zoom }}>
         <div ref={hojaRef} className={`hoja hoja-print-solo anim-paper${modoLote ? ` hoja-lote${esUltimaLote ? ' hoja-lote-final' : ''}` : ''}`}>
-
-          {/* Cabecera */}
           {logoIestp
             ? <img className="logo logo-izq" src={logoIestp} alt="IESTP" />
             : <div className="logo logo-izq logo-ph">LOGO IESTP</div>}
@@ -621,14 +608,12 @@ export default function VistaConstanciaPDF({
           </div>
           <div className="linea-roja-sup" />
 
-          {/* Pie */}
           <div className="linea-roja-inf" />
           <div className="pie">
             <p>Carretera central Km 8.900 – San Agustín – Teléfono: 064421149 – www.institutocajas.edu.pe</p>
             <p>¡En Cajas se aprende haciendo!</p>
           </div>
 
-          {/* Cuerpo */}
           <div className="cuerpo">
             <p className="overlock t-constancia">CONSTANCIA</p>
             <p className="black t-sub">Experiencias Formativas en Situaciones Reales de Trabajo</p>
@@ -648,7 +633,6 @@ export default function VistaConstanciaPDF({
 
             <div className="vacio" />
 
-            {/* Tabla 1 · Módulo */}
             <table>
               <colgroup><col style={{ width: '162.8pt' }} /><col style={{ width: '276.4pt' }} /></colgroup>
               <tbody>
@@ -678,7 +662,6 @@ export default function VistaConstanciaPDF({
 
             <div className="vacio" />
 
-            {/* Tabla 2 · Empresa y EFSRT */}
             <table>
               <colgroup>
                 <col style={{ width: '109.15pt' }} /><col style={{ width: '104.3pt' }} />
@@ -718,7 +701,6 @@ export default function VistaConstanciaPDF({
 
             <div className="vacio" />
 
-            {/* Firmas */}
             <table className="firmas">
               <colgroup>
                 <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
