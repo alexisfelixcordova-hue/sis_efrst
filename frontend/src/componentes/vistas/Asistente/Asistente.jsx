@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  CircleHelp,
+  Bot,
   LoaderCircle,
-  MessageCircle,
   Send,
+  Sparkles,
   X,
 } from "lucide-react";
 import api from "../../../api/axios.js";
@@ -89,19 +89,19 @@ export default function Asistente({ usuario, darkMode = false }) {
     <div className="fixed bottom-4 right-4 z-[70] flex flex-col items-end sm:bottom-6 sm:right-6">
       {abierto && (
         <section
-          aria-label="Ayuda del sistema EFSRT"
+          aria-label="Asistente EFSRT"
           className={`mb-3 flex h-[min(34rem,calc(100dvh-6.5rem))] w-[min(25rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border shadow-xl shadow-slate-950/15 ${surface}`}
         >
           <header className={`flex items-center justify-between gap-3 border-b px-4 py-3 ${darkMode ? "border-slate-700 bg-slate-900" : "border-slate-200 bg-white"}`}>
             <div className="flex min-w-0 items-center gap-3">
-              <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${darkMode ? "bg-blue-500/15 text-blue-300" : "bg-blue-50 text-blue-700"}`}>
-                <CircleHelp size={19} />
+              <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl ${darkMode ? "bg-slate-800" : "bg-blue-50"}`}>
+                <Bot size={21} className={darkMode ? "text-blue-300" : "text-blue-700"} />
               </span>
               <div className="min-w-0">
                 <h2 className={`truncate text-sm font-semibold ${darkMode ? "text-slate-100" : "text-slate-800"}`}>
-                  Ayuda del sistema
+                  Asistente EFSRT
                 </h2>
-                <p className="mt-0.5 text-xs text-slate-500">EFSRT · Guía de uso</p>
+                <p className="mt-0.5 text-xs text-slate-500">Guía de uso con IA</p>
               </div>
             </div>
             <button
@@ -121,9 +121,14 @@ export default function Asistente({ usuario, darkMode = false }) {
             {mensajes.map((mensaje, i) => {
               const esUsuario = mensaje.rol === "user";
               return (
-                <div key={`${i}-${mensaje.rol}`} className={`flex ${esUsuario ? "justify-end" : "justify-start"}`}>
+                <div key={`${i}-${mensaje.rol}`} className={`flex items-start gap-2 ${esUsuario ? "justify-end" : "justify-start"}`}>
+                  {!esUsuario && (
+                    <span className={`mt-1 grid h-8 w-8 shrink-0 place-items-center rounded-full ${darkMode ? "bg-slate-800" : "bg-blue-50"}`}>
+                      <Bot size={17} className={darkMode ? "text-blue-300" : "text-blue-700"} />
+                    </span>
+                  )}
                   <div
-                    className={`max-w-[88%] whitespace-pre-wrap break-words rounded-xl px-3 py-2.5 text-sm leading-5 ${
+                    className={`max-w-[84%] whitespace-pre-wrap break-words rounded-xl px-3 py-2.5 text-sm leading-5 ${
                       esUsuario
                         ? "rounded-br-sm bg-[#2f6bff] text-white"
                         : darkMode
@@ -159,6 +164,7 @@ export default function Asistente({ usuario, darkMode = false }) {
 
             {cargando && (
               <div className={`inline-flex items-center gap-2 rounded-xl rounded-bl-sm border px-3 py-2.5 text-xs ${subtle}`}>
+                <Bot size={17} className={darkMode ? "text-blue-300" : "text-blue-700"} />
                 <LoaderCircle size={14} className="animate-spin text-blue-500" />
                 Buscando respuesta...
               </div>
@@ -196,11 +202,20 @@ export default function Asistente({ usuario, darkMode = false }) {
       <button
         type="button"
         onClick={() => setAbierto((actual) => !actual)}
-        aria-label={abierto ? "Cerrar ayuda" : "Abrir ayuda del sistema"}
+        aria-label={abierto ? "Cerrar asistente EFSRT" : "Abrir asistente de IA EFSRT"}
         aria-expanded={abierto}
-        className="grid h-12 w-12 place-items-center rounded-full bg-[#2f6bff] text-white shadow-lg shadow-blue-950/15 transition hover:bg-blue-700 focus:outline-none focus:ring-4 focus:ring-blue-500/25"
+        className={`relative grid h-14 w-14 place-items-center rounded-full text-white shadow-lg shadow-blue-950/20 transition hover:scale-105 focus:outline-none focus:ring-4 focus:ring-blue-500/25 ${
+          darkMode ? "bg-slate-800 ring-1 ring-slate-600" : "bg-[#2f6bff]"
+        }`}
       >
-        {abierto ? <X size={21} /> : <MessageCircle size={21} />}
+        {abierto ? (
+          <X size={21} />
+        ) : (
+          <span className="relative grid h-11 w-11 place-items-center rounded-full bg-white/15">
+            <Bot size={26} strokeWidth={1.8} />
+            <Sparkles size={12} className="absolute -right-0.5 -top-0.5 text-red-200" />
+          </span>
+        )}
       </button>
     </div>
   );

@@ -182,32 +182,78 @@ class DashboardController extends Controller
             ];
         }
 
-        $modulosBase = ['Mód I', 'Mód II', 'Mód III', 'Mód IV', 'Mód V', 'Mód VI'];
+        $fechaDesde = match ((string) $periodo) {
+            'Sem' => now()->startOfWeek()->toDateString(),
+            'Mes' => now()->startOfMonth()->toDateString(),
+            'Año' => now()->startOfYear()->toDateString(),
+            default => null,
+        };
+        $modulosCatalogo = collect();
+        if (
+            Schema::hasTable('modulos_profesionales')
+            && Schema::hasColumn('modulos_profesionales', 'id_modulo')
+            && Schema::hasColumn('modulos_profesionales', 'numero_modulo')
+            && Schema::hasColumn('modulos_profesionales', 'nombre_modulo')
+        ) {
+            $modulosCatalogo = DB::table('modulos_profesionales')
+                ->whereBetween('numero_modulo', [1, 3])
+                ->orderBy('numero_modulo')
+                ->limit(3)
+                ->get(['id_modulo', 'numero_modulo', 'nombre_modulo']);
+        }
+        if ($modulosCatalogo->isEmpty()) {
+            $modulosCatalogo = collect(range(1, 3))->map(fn ($numero) => (object) [
+                'id_modulo' => $numero,
+                'numero_modulo' => $numero,
+                'nombre_modulo' => "Módulo {$numero}",
+            ]);
+        }
+
         $modulos = [];
-        foreach ($modulosBase as $idx => $etiquetaMod) {
-            $nombreFull = 'Módulo ' . ($idx + 1);
+        foreach ($modulosCatalogo as $modulo) {
             $horasMod = 0;
             $proyMod = 0;
 
-            if ($tablaExp && Schema::hasColumn($tablaExp, 'modulo')) {
-                if (Schema::hasColumn($tablaExp, 'horas')) {
-                    $horasMod = (int) DB::table($tablaExp)
-                        ->where('modulo', 'ilike', "%{$nombreFull}%")
-                        ->sum('horas');
+            if ($tablaExp && Schema::hasColumn($tablaExp, 'id_modulo')) {
+                $queryExpedientesModulo = DB::table($tablaExp)
+                    ->where('id_modulo', $modulo->id_modulo);
+                if ($colEstado) {
+                    $queryExpedientesModulo->whereIn(
+                        DB::raw("UPPER(TRIM(COALESCE($colEstado, '')))"),
+                        $estadosValidados
+                    );
                 }
-                $proyMod = (int) DB::table($tablaExp)
-                    ->where('modulo', 'ilike', "%{$nombreFull}%")
-                    ->count();
+                if ($fechaDesde && $colFecha) {
+                    $queryExpedientesModulo->whereDate($colFecha, '>=', $fechaDesde);
+                }
+                if ($colHoras) {
+                    $horasMod = (int) $queryExpedientesModulo->sum($colHoras);
+                }
             }
 
-            if ($horasMod === 0 && $proyMod === 0 && ($horasValidadas > 0 || $totalRevisiones > 0)) {
-                $factor = $periodo === 'Mes' ? 1.2 : ($periodo === 'Año' ? 1.5 : ($periodo === 'All' ? 2 : 1));
-                $horasMod = (int) round(($horasValidadas / 6) * $factor);
-                $proyMod = (int) max(1, round(($totalRevisiones / 6) * $factor));
+            if (
+                Schema::hasTable('proyectos')
+                && Schema::hasColumn('proyectos', 'id_modulo')
+            ) {
+                $queryProyectosModulo = DB::table('proyectos')
+                    ->where('id_modulo', $modulo->id_modulo);
+                if (Schema::hasColumn('proyectos', 'estado')) {
+                    $queryProyectosModulo->whereIn(
+                        DB::raw("UPPER(TRIM(COALESCE(estado, '')))"),
+                        ['POR INICIAR', 'EN CURSO', 'EN REVISIÓN', 'EN REVISION']
+                    );
+                }
+                if ($fechaDesde && Schema::hasColumn('proyectos', 'created_at')) {
+                    $queryProyectosModulo->whereDate('created_at', '>=', $fechaDesde);
+                }
+                $proyMod = (int) $queryProyectosModulo->count();
             }
 
             $modulos[] = [
-                'm' => $etiquetaMod,
+                'id_modulo' => (int) $modulo->id_modulo,
+                'numero_modulo' => (int) $modulo->numero_modulo,
+                'nombre_modulo' => $modulo->nombre_modulo,
+                'm' => $modulo->nombre_modulo,
                 'horas' => $horasMod,
                 'proy' => $proyMod,
             ];
@@ -216,6 +262,7 @@ class DashboardController extends Controller
         $meta = $totalRevisiones > 0
             ? min(100, (int) round(($revisionesValidadas / $totalRevisiones) * 100))
             : 0;
+        $revisionesPendientes = max(0, $totalRevisiones - $revisionesValidadas - $observados);
 
         return response()->json([
             'alumnosRegistrados' => $totalAlumnos,
@@ -234,6 +281,11 @@ class DashboardController extends Controller
             'sparkBars' => $sparkBars,
             'sparkLine' => $sparkLine,
             'semanal' => $semanal,
+            'estadosRevisiones' => [
+                ['estado' => 'Aprobados', 'total' => $revisionesValidadas],
+                ['estado' => 'En revisión', 'total' => $revisionesPendientes],
+                ['estado' => 'Observados', 'total' => $observados],
+            ],
             'modulos' => $modulos,
             'totalesModulos' => [
                 [number_format($horasValidadas), 'Total de horas'],

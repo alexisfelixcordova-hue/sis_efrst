@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 import Navbar from "./componentes/Layout/Navbar.jsx";
 import Sidebar from "./componentes/Layout/Sidebar.jsx";
@@ -18,6 +18,8 @@ import VistaConstanciaPDF from "./componentes/vistas/Constancias/VistaConstancia
 import Credenciales from "./componentes/vistas/Credenciales/Credenciales.jsx";
 
 import Login from "./componentes/Logout/Login.jsx";
+import PantallaCarga from "./componentes/Logout/PantallaCarga.jsx";
+import LogoInstituto from "./assets/LogoInstituto-login.webp";
 import Notfound from "./componentes/Error/404.jsx";
 
 import Asistente from "./componentes/vistas/Asistente/Asistente.jsx";
@@ -79,6 +81,16 @@ function App() {
   const [origenExpediente, setOrigenExpediente] = useState("Estudiantes");
   const [docenteSeleccionado, setDocenteSeleccionado] = useState(null);
   const [constanciaSeleccionada, setConstanciaSeleccionada] = useState(null);
+  const rutaActualRef = useRef({
+    vista: "Dashboard",
+    estudianteSeleccionado: null,
+    origenExpediente: "Estudiantes",
+    docenteSeleccionado: null,
+    constanciaSeleccionada: null,
+  });
+  const rutasPorIdRef = useRef(new Map());
+  const siguienteIdRutaRef = useRef(0);
+  const historialInicializadoRef = useRef(false);
   const [darkMode, setDarkMode] = useState(obtenerModoOscuroInicial);
   const [menuMovilAbierto, setMenuMovilAbierto] = useState(false);
 
@@ -132,32 +144,126 @@ function App() {
     };
   }, []);
 
-  const cambiarVista = useCallback((nuevaVista) => {
-    if (!nuevaVista) return;
-    setVista(nuevaVista);
+  const aplicarRuta = useCallback((ruta) => {
+    rutaActualRef.current = ruta;
+    setVista(ruta.vista);
+    setEstudianteSeleccionado(ruta.estudianteSeleccionado);
+    setOrigenExpediente(ruta.origenExpediente);
+    setDocenteSeleccionado(ruta.docenteSeleccionado);
+    setConstanciaSeleccionada(ruta.constanciaSeleccionada);
     setMenuMovilAbierto(false);
   }, []);
 
+  useEffect(() => {
+    if (!historialInicializadoRef.current) {
+      historialInicializadoRef.current = true;
+      const rutaInicial = rutaActualRef.current;
+      rutasPorIdRef.current.set(0, rutaInicial);
+      window.history.replaceState(
+        { efsrtRouteId: 0, efsrtRootGuard: false },
+        "",
+        window.location.href
+      );
+      window.history.pushState(
+        { efsrtRouteId: 0, efsrtRootGuard: true },
+        "",
+        window.location.href
+      );
+    }
+
+    const restaurarRutaAnterior = (event) => {
+      const idRuta = Number(event.state?.efsrtRouteId);
+      const ruta = rutasPorIdRef.current.get(idRuta);
+      if (ruta) {
+        aplicarRuta(ruta);
+      } else {
+        aplicarRuta(rutasPorIdRef.current.get(0) || rutaActualRef.current);
+      }
+
+      if (idRuta === 0 && event.state?.efsrtRootGuard !== true) {
+        window.history.pushState(
+          { efsrtRouteId: 0, efsrtRootGuard: true },
+          "",
+          window.location.href
+        );
+      }
+    };
+
+    window.addEventListener("popstate", restaurarRutaAnterior);
+    return () => window.removeEventListener("popstate", restaurarRutaAnterior);
+  }, [aplicarRuta]);
+
+  const navegarARuta = useCallback((cambios, { forzar = false } = {}) => {
+    const actual = rutaActualRef.current;
+    const destino = { ...actual, ...cambios };
+    if (!forzar && destino.vista === actual.vista) {
+      setMenuMovilAbierto(false);
+      return;
+    }
+
+    const idRuta = ++siguienteIdRutaRef.current;
+    rutasPorIdRef.current.set(idRuta, destino);
+    window.history.pushState(
+      { efsrtRouteId: idRuta },
+      "",
+      window.location.href
+    );
+    aplicarRuta(destino);
+  }, [aplicarRuta]);
+
+  const cambiarVista = useCallback((nuevaVista) => {
+    if (!nuevaVista) return;
+    navegarARuta({ vista: nuevaVista });
+  }, [navegarARuta]);
+
   const abrirFichaDocente = useCallback((docente) => {
     if (!docente) return;
-    setDocenteSeleccionado({
-      ...docente,
-      _refresco: docente._refresco || Date.now(),
-    });
-    setVista("Ficha Docente");
-  }, []);
+    navegarARuta({
+      vista: "Ficha Docente",
+      docenteSeleccionado: {
+        ...docente,
+        _refresco: docente._refresco || Date.now(),
+      },
+    }, { forzar: true });
+  }, [navegarARuta]);
 
   const abrirFichaEstudiante = useCallback((estudiante, origen = null) => {
     if (!estudiante) return;
-    if (origen) {
-      setOrigenExpediente(origen);
+    try {
+      const id =
+        estudiante.id_estudiante ??
+        estudiante.estudiante_id ??
+        estudiante.id ??
+        null;
+      const nombre =
+        estudiante.name ||
+        estudiante.nombre ||
+        [estudiante.nombres, estudiante.apellidos].filter(Boolean).join(" ") ||
+        "";
+      const clave = id != null ? `id:${id}` : `nombre:${nombre.toLowerCase()}`;
+      if (clave && clave !== "nombre:") {
+        const guardado = JSON.parse(
+          localStorage.getItem("efsrt_alumnos_recientes_v1") || "[]"
+        );
+        const anterior = Array.isArray(guardado) ? guardado : [];
+        const sinDuplicado = anterior.filter((item) => item.clave !== clave);
+        localStorage.setItem(
+          "efsrt_alumnos_recientes_v1",
+          JSON.stringify([{ clave, id, nombre }, ...sinDuplicado].slice(0, 12))
+        );
+      }
+    } catch {
+      // El historial reciente es opcional y no debe bloquear la navegación.
     }
-    setEstudianteSeleccionado({
-      ...estudiante,
-      _refresco: estudiante._refresco || Date.now(),
-    });
-    setVista("Expediente Alumno");
-  }, []);
+    navegarARuta({
+      vista: "Expediente Alumno",
+      origenExpediente: origen || rutaActualRef.current.origenExpediente || "Estudiantes",
+      estudianteSeleccionado: {
+        ...estudiante,
+        _refresco: estudiante._refresco || Date.now(),
+      },
+    }, { forzar: true });
+  }, [navegarARuta]);
 
   const buscarGlobal = useCallback(async (termino) => {
     const { data } = await api.get("/buscar-global", {
@@ -181,9 +287,11 @@ function App() {
   }, [abrirFichaEstudiante]);
 
   const abrirVistaConstancia = useCallback((estudiante) => {
-    setConstanciaSeleccionada(estudiante);
-    setVista("Vista Constancia PDF");
-  }, []);
+    navegarARuta({
+      vista: "Vista Constancia PDF",
+      constanciaSeleccionada: estudiante,
+    }, { forzar: true });
+  }, [navegarARuta]);
 
   const cerrarSesion = () => {
     const token = obtenerToken();
@@ -196,11 +304,27 @@ function App() {
 
     limpiarAlmacenamientoSesion();
 
-    setEstudianteSeleccionado(null);
-    setOrigenExpediente("Estudiantes");
-    setDocenteSeleccionado(null);
-    setConstanciaSeleccionada(null);
-    setVista("Dashboard");
+    const rutaRaiz = {
+      vista: "Dashboard",
+      estudianteSeleccionado: null,
+      origenExpediente: "Estudiantes",
+      docenteSeleccionado: null,
+      constanciaSeleccionada: null,
+    };
+    rutasPorIdRef.current.clear();
+    rutasPorIdRef.current.set(0, rutaRaiz);
+    siguienteIdRutaRef.current = 0;
+    aplicarRuta(rutaRaiz);
+    window.history.replaceState(
+      { efsrtRouteId: 0, efsrtRootGuard: false },
+      "",
+      window.location.href
+    );
+    window.history.pushState(
+      { efsrtRouteId: 0, efsrtRootGuard: true },
+      "",
+      window.location.href
+    );
     setUsuarioBD(null);
     setAutenticado(false);
     notificarCambioUsuario();
@@ -232,13 +356,10 @@ function App() {
         return (
           <Dashboard
             setVista={cambiarVista}
-            setEstudiante={(item) => {
-              if (!item) return;
-              if (item.role || item.especialidad || item.id_docente || item.docente_id) {
-                setDocenteSeleccionado(item);
-              }
-              setEstudianteSeleccionado(item);
-            }}
+            onVerDocente={abrirFichaDocente}
+            onVerEstudiante={(estudiante) =>
+              abrirFichaEstudiante(estudiante, "Dashboard")
+            }
             usuario={usuarioBD}
             darkMode={darkMode}
           />
@@ -273,10 +394,19 @@ function App() {
         return <Reportes darkMode={darkMode} usuario={usuarioBD} setVista={cambiarVista} />;
 
       case "Estudiantes":
+      case "Nuevo estudiante":
+      case "Importar estudiantes":
         return (
           <Estudiantes
             onVerEstudiante={(est) => abrirFichaEstudiante(est, "Estudiantes")}
-            onNuevoEstudiante={() => cambiarVista("AgregarUsuario")}
+            accionInicial={
+              vista === "Nuevo estudiante"
+                ? "nuevo"
+                : vista === "Importar estudiantes"
+                ? "importar"
+                : null
+            }
+            onFinalizarAccion={() => cambiarVista("Estudiantes")}
             darkMode={darkMode}
             usuario={usuarioBD}
           />
@@ -319,11 +449,14 @@ function App() {
         );
 
       case "Asesores":
+      case "Asignar estudiantes":
       case "Plantel Docente":
       case "Planteldocente":
         return (
           <PlantelDocente
             onVerFicha={abrirFichaDocente}
+            onVolverAsignar={() => cambiarVista("Asesores")}
+            accionInicial={vista === "Asignar estudiantes" ? "asignar" : null}
             setVista={cambiarVista}
             darkMode={darkMode}
             usuario={usuarioBD}
@@ -427,60 +560,55 @@ function App() {
     }
   };
 
-  if (cargandoSesion) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[#0f172a] text-white">
-        <div className="text-center">
-          <div className="w-10 h-10 border-4 border-sky-500 border-t-transparent rounded-full animate-spin mx-auto mb-3"></div>
-          <p className="text-sm font-semibold tracking-wider">
-            Cargando los datos principales...
-          </p>
-        </div>
-      </div>
-    );
-  }
-
   if (!autenticado) {
     return (
-      <Login
-        onLogin={async (datos) => {
-          const res = await api.post("/login", {
+      <>
+        <Login
+          onLogin={async (datos) => {
+            const res = await api.post("/login", {
               correo: datos.correo ?? datos.email ?? datos.usuario,
               password: datos.password ?? datos.contrasena,
-          });
+            });
 
-          const data = res.data;
+            const data = res.data;
 
-          if (!data.success) {
-            throw new Error(data.message || "Credenciales incorrectas");
-          }
-
-          if (data.access_token) {
-            clearApiCache();
-            sessionStorage.setItem("token", data.access_token);
-            sessionStorage.setItem("access_token", data.access_token);
-          }
-
-          return data;
-        }}
-        onExito={async (dataLogin) => {
-          setCargandoSesion(true);
-          try {
-            const usuario = dataLogin?.user;
-            if (!usuario) {
-              throw new Error("El servidor no devolvió los datos de la cuenta.");
+            if (!data.success) {
+              throw new Error(data.message || "Credenciales incorrectas");
             }
 
-            setUsuarioBD(usuario);
-            localStorage.setItem("user", JSON.stringify(usuario));
-            notificarCambioUsuario();
-            await precargarDatosBase(usuario);
-            setAutenticado(true);
-          } finally {
-            setCargandoSesion(false);
-          }
-        }}
-      />
+            if (data.access_token) {
+              clearApiCache();
+              sessionStorage.setItem("token", data.access_token);
+              sessionStorage.setItem("access_token", data.access_token);
+            }
+
+            return data;
+          }}
+          onExito={async (dataLogin) => {
+            setCargandoSesion(true);
+            try {
+              const usuario = dataLogin?.user;
+              if (!usuario) {
+                throw new Error("El servidor no devolvió los datos de la cuenta.");
+              }
+
+              setUsuarioBD(usuario);
+              localStorage.setItem("user", JSON.stringify(usuario));
+              notificarCambioUsuario();
+              await precargarDatosBase(usuario);
+              setAutenticado(true);
+            } finally {
+              setCargandoSesion(false);
+            }
+          }}
+        />
+        {cargandoSesion && (
+          <PantallaCarga
+            logo={LogoInstituto}
+            mensaje="Cargando los datos principales"
+          />
+        )}
+      </>
     );
   }
 
@@ -488,7 +616,7 @@ function App() {
     <div
     className={`app-theme-root flex h-dvh w-full overflow-hidden ${
         darkMode
-        ? "app-theme-dark bg-[#0f172a] text-white"
+    ? "app-theme-dark bg-[#17191c] text-[#e6e9ec]"
           : "bg-[#f5f8fc] text-[#172b4d]"
       }`}
     >

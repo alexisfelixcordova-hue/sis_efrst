@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState, useEffect } from "react";
 import logoInstituto from "../../assets/LogoInstituto.png";
 import {
   LayoutDashboard,
@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   LogOut,
   ChevronRight,
+  ChevronDown,
   ClipboardCheck,
   Building2,
   BarChart3,
@@ -27,6 +28,187 @@ import {
   Bell,
 } from "lucide-react";
 
+const LS_COLAPSADO = "sidebar_colapsado_v1";
+const LS_SECCIONES = "sidebar_secciones_v1";
+
+const leerLS = (clave, respaldo) => {
+  try {
+    const raw = localStorage.getItem(clave);
+    return raw === null ? respaldo : JSON.parse(raw);
+  } catch {
+    return respaldo;
+  }
+};
+
+const guardarLS = (clave, valor) => {
+  try {
+    localStorage.setItem(clave, JSON.stringify(valor));
+  } catch {
+    /* almacenamiento no disponible */
+  }
+};
+
+/* Botón de menú reutilizable. Al contraer el menú (solo en pantallas grandes)
+   queda únicamente el icono centrado; el nombre sale en el tooltip nativo. */
+function ItemMenu({
+  item,
+  activo,
+  darkMode,
+  colapsado,
+  onClick,
+  externo = false,
+  vistaActual,
+  submenuAbierto = false,
+  onAlternarSubmenu,
+  onSubitemClick,
+  onAbrirSubmenu,
+}) {
+  const Icono = item.icono;
+  const subitems = item.submenu || [];
+  const tieneSubmenu = subitems.length > 0;
+  const idSubmenu = item.submenuId ? `submenu-${item.submenuId}` : undefined;
+
+  const claseFila = `group relative w-full flex items-center justify-between rounded-xl text-xs font-medium transition-all duration-300 ease-out cursor-pointer motion-reduce:transition-none ${
+    colapsado ? "lg:justify-center" : "hover:translate-x-1"
+  } ${
+    activo
+      ? darkMode
+        ? "bg-gradient-to-r from-red-500/15 via-red-500/5 to-transparent text-white font-semibold shadow-inner ring-1 ring-inset ring-red-400/15"
+        : "bg-gradient-to-r from-red-50 via-rose-50/60 to-transparent text-[#7f1d1d] font-semibold shadow-sm ring-1 ring-inset ring-[#7f1d1d]/10"
+      : darkMode
+      ? "text-gray-400 hover:bg-slate-800/60 hover:text-gray-200"
+      : "text-gray-600 hover:bg-gray-100/80 hover:text-gray-900"
+  }`;
+
+  const contenido = (
+    <>
+      {activo && (
+        <span
+          aria-hidden="true"
+          className="absolute left-0 top-1/2 h-5 w-[3px] -translate-y-1/2 rounded-full bg-[#9f2637] shadow-[0_0_12px_rgba(159,38,55,0.65)] transition-all duration-300 motion-reduce:transition-none"
+        />
+      )}
+      <span
+        className={`flex min-w-0 items-center gap-3 truncate ${
+          colapsado ? "lg:flex-none lg:justify-center" : "flex-1"
+        }`}
+      >
+        <Icono
+          className={`h-4 w-4 shrink-0 transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3 motion-reduce:transition-none ${
+            activo ? (darkMode ? "text-red-200" : "text-[#7f1d1d]") : "text-gray-400"
+          }`}
+        />
+        <span className={`truncate ${colapsado ? "lg:hidden" : ""}`}>{item.nombre}</span>
+      </span>
+    </>
+  );
+
+  return (
+    <li className="relative">
+      {tieneSubmenu ? (
+        <div className={claseFila}>
+          <button
+            type="button"
+            onClick={onClick}
+            onDoubleClick={onAbrirSubmenu}
+            title={item.nombre}
+            aria-current={activo ? "page" : undefined}
+            className={`flex min-w-0 flex-1 items-center gap-3 rounded-l-xl px-3 py-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-slate-400/60 ${
+              colapsado ? "lg:justify-center lg:px-0" : ""
+            }`}
+          >
+            {contenido}
+          </button>
+          <button
+            type="button"
+            onClick={onAlternarSubmenu}
+            title={`${submenuAbierto ? "Ocultar" : "Mostrar"} opciones de ${item.nombre}`}
+            aria-label={`${submenuAbierto ? "Ocultar" : "Mostrar"} opciones de ${item.nombre}`}
+            aria-expanded={submenuAbierto}
+            aria-controls={idSubmenu}
+            className={`grid h-full shrink-0 place-items-center rounded-r-xl px-3 py-2 outline-none transition-colors hover:bg-black/5 focus-visible:ring-2 focus-visible:ring-slate-400/60 dark:hover:bg-white/5 ${
+              colapsado ? "lg:hidden" : ""
+            }`}
+          >
+            <ChevronDown
+              className={`h-3.5 w-3.5 shrink-0 transition-transform duration-300 motion-reduce:transition-none ${
+                submenuAbierto ? "" : "-rotate-90"
+              } ${activo ? (darkMode ? "text-red-200" : "text-[#7f1d1d]") : "text-gray-300 dark:text-gray-600"}`}
+            />
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={onClick}
+          title={item.nombre}
+          aria-current={activo ? "page" : undefined}
+          className={`${claseFila} px-3 py-2 outline-none focus-visible:ring-2 focus-visible:ring-slate-400/60`}
+        >
+          {contenido}
+          {externo ? (
+            <ExternalLink
+              className={`h-3 w-3 shrink-0 text-gray-400 ${colapsado ? "lg:hidden" : ""}`}
+            />
+          ) : (
+            <ChevronRight
+              className={`h-3 w-3 shrink-0 transition-all duration-300 group-hover:translate-x-0.5 ${
+                colapsado ? "lg:hidden" : ""
+              } ${activo ? (darkMode ? "text-red-200" : "text-[#7f1d1d]") : "text-gray-300 dark:text-gray-600"}`}
+            />
+          )}
+        </button>
+      )}
+      {tieneSubmenu && (
+        <div
+          id={idSubmenu}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${
+            submenuAbierto ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+          }`}
+        >
+          <ul
+            className={`min-h-0 space-y-1 overflow-hidden pt-1 ${
+              darkMode
+                ? "ml-3 border-l border-slate-700/80 pl-2"
+                : "ml-3 border-l border-slate-200 pl-2"
+            } ${colapsado ? "lg:ml-0 lg:border-l-0 lg:pl-0" : ""}`}
+          >
+            {subitems.map((subitem) => {
+              const Subicono = subitem.icono;
+              const subitemActivo = vistaActual === subitem.vista;
+
+              return (
+                <li key={subitem.vista}>
+                  <button
+                    type="button"
+                    title={subitem.nombre}
+                    aria-current={subitemActivo ? "page" : undefined}
+                    onClick={() => onSubitemClick?.(subitem)}
+                    className={`group relative flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-[11px] font-medium transition-all duration-200 motion-reduce:transition-none ${
+                      colapsado ? "lg:justify-center lg:px-0" : "hover:translate-x-1"
+                    } ${
+                      subitemActivo
+                        ? darkMode
+                          ? "bg-red-500/10 text-red-100"
+                          : "bg-red-50 text-[#7f1d1d]"
+                        : darkMode
+                        ? "text-slate-400 hover:bg-slate-800/60 hover:text-slate-200"
+                        : "text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    }`}
+                  >
+                    <Subicono className="h-3.5 w-3.5 shrink-0 transition-transform duration-200 group-hover:scale-110" />
+                    <span className={colapsado ? "lg:hidden" : "truncate"}>{subitem.nombre}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+    </li>
+  );
+}
+
 // Recibimos 'usuario' directamente como prop desde la BD (vía App.jsx)
 function Sidebar({
   darkMode,
@@ -44,16 +226,81 @@ function Sidebar({
   const esAdmin = idRol === 1;
   const esDocente = idRol === 2;
 
+  // Estado del menú desplegable (se recuerda entre visitas)
+  const [colapsado, setColapsado] = useState(() => leerLS(LS_COLAPSADO, false) === true);
+  const [abiertas, setAbiertas] = useState(() => {
+    const guardadas = leerLS(LS_SECCIONES, {}) || {};
+    return {
+      usuarios: colapsado ? false : guardadas.usuarios ?? true,
+      apps: colapsado ? false : guardadas.apps ?? true,
+      institucion: colapsado ? false : guardadas.institucion ?? true,
+      submenu_estudiantes: false,
+      submenu_asesores: false,
+    };
+  });
+
+  const alternarColapsado = () => {
+    setColapsado((actual) => !actual);
+    setAbiertas((prev) => ({
+      ...prev,
+      usuarios: false,
+      apps: false,
+      institucion: false,
+      submenu_estudiantes: false,
+      submenu_asesores: false,
+    }));
+  };
+
+  useEffect(() => guardarLS(LS_COLAPSADO, colapsado), [colapsado]);
+  useEffect(
+    () =>
+      guardarLS(LS_SECCIONES, {
+        usuarios: abiertas.usuarios,
+        apps: abiertas.apps,
+        institucion: abiertas.institucion,
+      }),
+    [abiertas],
+  );
+
+  // Ctrl + B (o Cmd + B) contrae o expande el menú, como en los editores de código
+  useEffect(() => {
+    const alTeclear = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "b") {
+        e.preventDefault();
+        alternarColapsado();
+      }
+    };
+    window.addEventListener("keydown", alTeclear);
+    return () => window.removeEventListener("keydown", alTeclear);
+  }, []);
+
   // ==========================================
   // MENÚ PRINCIPAL DEL ADMINISTRADOR (id_rol === 1)
   // ==========================================
   const menuAdminPrincipal = [
     { nombre: "Dashboard", icono: LayoutDashboard },
     { nombre: "Perfil", icono: User },
-    { nombre: "Constancias", icono: FileText },
     { nombre: "Empresas", icono: Building2 },
-    { nombre: "Estudiantes", icono: GraduationCap },
-    { nombre: "Asesores", icono: Users },
+    {
+      nombre: "Estudiantes",
+      icono: GraduationCap,
+      submenuId: "estudiantes",
+      submenu: [
+        { nombre: "Ver estudiantes", vista: "Estudiantes", icono: GraduationCap },
+        { nombre: "Agregar alumno", vista: "Nuevo estudiante", icono: UserPlus },
+        { nombre: "Importar alumnos", vista: "Importar estudiantes", icono: FileText },
+      ],
+    },
+    {
+      nombre: "Asesores",
+      icono: Users,
+      submenuId: "asesores",
+      submenu: [
+        { nombre: "Ver asesores", vista: "Asesores", icono: Users },
+        { nombre: "Asignar estudiantes", vista: "Asignar estudiantes", icono: UserPlus },
+      ],
+    },
+    { nombre: "Constancias", icono: FileText },
     { nombre: "Reportes", icono: BarChart3 },
   ];
 
@@ -109,6 +356,28 @@ function Sidebar({
     },
   ];
 
+  // Secciones que se pueden plegar
+  const secciones = [
+    { id: "usuarios", titulo: "USUARIOS & ACCESOS", icono: UserCheck, items: menuUsuarios, visible: esAdmin },
+    { id: "apps", titulo: "APPS", icono: FolderKanban, items: menuApps, visible: true },
+    { id: "institucion", titulo: "INSTITUCIÓN", icono: ShieldCheck, items: menuInstitucion, visible: true, externo: true },
+  ].filter((s) => s.visible);
+
+  // Si la vista activa está dentro de una sección plegada, se abre sola
+  useEffect(() => {
+    const dueña = secciones.find((s) => !s.externo && s.items.some((i) => i.nombre === vistaActual));
+    if (!colapsado && dueña && !abiertas[dueña.id]) {
+      setAbiertas((prev) => ({ ...prev, [dueña.id]: true }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vistaActual, colapsado]);
+
+  const alternarSeccion = (id) => setAbiertas((prev) => ({ ...prev, [id]: !prev[id] }));
+
+  const claseTituloSeccion = `flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-[10px] font-bold uppercase tracking-widest text-gray-400 transition-colors cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-slate-400/60 ${
+    darkMode ? "hover:text-gray-200" : "hover:text-gray-700"
+  }`;
+
   return (
     <>
       <button
@@ -121,264 +390,235 @@ function Sidebar({
         }`}
       />
       <aside
-      aria-label="Menú principal"
-      className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] shrink-0 flex-col -translate-x-full transition-transform duration-300 lg:static lg:z-auto lg:min-h-screen lg:w-64 lg:translate-x-0 ${
-        mobileOpen ? "translate-x-0" : ""
-      } ${
-        darkMode
-          ? "bg-[#1e293b] border-gray-700/80 text-gray-300"
-          : "bg-white border-gray-200/70 text-gray-600"
-      } border-r p-4 select-none`}
-    >
-      {/* BRAND / LOGO */}
-      <div className="flex items-center justify-between pb-1.5 pt-0.5 px-1 border-b border-gray-200/50 dark:border-gray-700/50 mb-1.5">
-        <div className="flex items-center gap-2">
-          <div className="w-11 h-11 shrink-0">
-            <img
-              src={logoInstituto}
-              alt="Logo INSTITUTO"
-              className="w-full h-full object-contain animate-pulse"
-            />
-          </div>
-          <span className="font-extrabold tracking-tight text-base truncate">
-            <span className={darkMode ? "text-blue-300" : "text-[#0b1b3a]"}>ANDRES</span>
-            <span className={darkMode ? "text-rose-400" : "text-[#7f1d1d]"}>ACD</span>
-          </span>
-        </div>
+        aria-label="Menú principal"
+        data-colapsado={colapsado ? "true" : "false"}
+        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] shrink-0 flex-col -translate-x-full transition-[width,transform,margin] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] lg:relative lg:z-auto lg:my-2 lg:ml-2 lg:mr-2 lg:h-[calc(100dvh-1rem)] lg:min-h-0 lg:translate-x-0 lg:rounded-2xl lg:shadow-xl lg:shadow-slate-900/5 ${
+          colapsado ? "lg:w-[4.75rem] lg:px-2.5" : "lg:w-64"
+        } ${mobileOpen ? "translate-x-0" : ""} ${
+          darkMode
+            ? "bg-[#1e293b] border-gray-700/80 text-gray-300"
+            : "bg-white border-gray-200/70 text-gray-600"
+        } border-r p-4 select-none lg:border motion-reduce:transition-none`}
+      >
+        {/* Botón para contraer / expandir (solo escritorio) */}
         <button
           type="button"
-          onClick={onClose}
-          aria-label="Cerrar menú"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg hover:bg-slate-500/10 lg:hidden"
+          onClick={alternarColapsado}
+          aria-label={colapsado ? "Expandir menú" : "Contraer menú"}
+          aria-expanded={!colapsado}
+          title={`${colapsado ? "Expandir" : "Contraer"} menú (Ctrl + B)`}
+          className={`absolute -right-2 top-16 z-10 hidden h-10 w-6 cursor-pointer place-items-center rounded-r-xl rounded-l-lg border shadow-md transition-all duration-300 hover:w-7 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9f2637]/50 lg:grid motion-reduce:transition-none ${
+            darkMode
+              ? "border-gray-600 bg-slate-800 text-gray-300 hover:bg-slate-700 hover:text-white"
+              : "border-gray-200 bg-white text-gray-500 hover:bg-rose-50 hover:text-[#7f1d1d]"
+          }`}
         >
-          <X className="h-5 w-5" />
+          <ChevronRight
+            className={`h-3.5 w-3.5 transition-transform duration-300 ${colapsado ? "" : "rotate-180"}`}
+          />
         </button>
-      </div>
 
-      {/* MENÚ NAVEGABLE */}
-      <nav className="flex-1 space-y-4 overflow-y-auto pr-1">
-        {/* MENÚ PRINCIPAL */}
-        <ul className="space-y-1">
-          {menuPrincipal.map((item) => {
-            const Icono = item.icono;
-            const isActive =
-              vistaActual === item.nombre ||
-              (item.nombre === "Calificar Estudiante" && vistaActual === "CalificarEstudiante");
-
-            return (
-              <li key={item.nombre}>
-                <button
-                  type="button"
-                  onClick={() => onCambiarVista(item.nombre)}
-                  className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-all duration-200 ease-out outline-none cursor-pointer hover:translate-x-1 ${
-                    isActive
-                      ? darkMode
-                        ? "bg-slate-800 text-white font-semibold shadow-sm"
-                        : "bg-slate-100 text-gray-900 font-semibold shadow-sm"
-                      : darkMode
-                      ? "hover:bg-slate-800/60 text-gray-400 hover:text-gray-200"
-                      : "hover:bg-gray-100/80 text-gray-600 hover:text-gray-900"
-                  }`}
-                >
-                  <div className="flex items-center gap-3 truncate">
-                    <Icono
-                      className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
-                        isActive ? (darkMode ? "text-white" : "text-gray-900") : "text-gray-400"
-                      }`}
-                    />
-                    <span className="truncate">{item.nombre}</span>
-                  </div>
-
-                  <ChevronRight
-                    className={`w-3 h-3 shrink-0 transition-transform duration-200 ${
-                      isActive ? (darkMode ? "text-white" : "text-gray-900") : "text-gray-300 dark:text-gray-600"
-                    }`}
-                  />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
-        <div className="pt-1">
+        {/* BRAND / LOGO */}
+        <div
+          className={`flex items-center justify-between pb-1.5 pt-0.5 px-1 border-b border-gray-200/50 dark:border-gray-700/50 mb-1.5 ${
+            colapsado ? "lg:justify-center lg:px-0" : ""
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <div className="group relative grid w-11 h-11 shrink-0 place-items-center">
+              <span
+                aria-hidden="true"
+                className="absolute inset-0 rounded-full border border-[#7f1d1d]/20 transition-all duration-500 group-hover:rotate-45 group-hover:scale-125 group-hover:border-[#7f1d1d]/40 motion-reduce:transition-none"
+              />
+              <img
+                src={logoInstituto}
+                alt="Logo INSTITUTO"
+                className="relative h-full w-full object-contain transition-transform duration-500 group-hover:scale-110 motion-reduce:transition-none"
+              />
+            </div>
+            <span className={`font-extrabold tracking-tight text-base truncate ${colapsado ? "lg:hidden" : ""}`}>
+              <span className={darkMode ? "text-slate-200" : "text-[#0b1b3a]"}>ANDRES</span>
+              <span className={darkMode ? "text-slate-300" : "text-[#7f1d1d]"}>ACD</span>
+            </span>
+          </div>
           <button
             type="button"
-            onClick={() => {
-              window.dispatchEvent(new Event("notificaciones:abrir"));
-              onClose?.();
-            }}
-            className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
-              darkMode
-                ? "text-gray-400 hover:bg-slate-800/60 hover:text-gray-200"
-                : "text-gray-600 hover:bg-gray-100/80 hover:text-gray-900"
-            }`}
+            onClick={onClose}
+            aria-label="Cerrar menú"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-lg hover:bg-slate-500/10 lg:hidden"
           >
-            <span className="flex items-center gap-3">
-              <Bell className="h-4 w-4 text-gray-400" />
-              Notificaciones
-            </span>
-            <ChevronRight className="h-3 w-3 text-gray-300 dark:text-gray-600" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* GESTIÓN DE USUARIOS (SOLO ADMINISTRADOR: id_rol === 1) */}
-        {esAdmin && (
-          <div className="pt-2">
-            <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-3 block mb-1.5 opacity-80">
-              USUARIOS & ACCESOS
-            </span>
-
-            <ul className="space-y-1">
-              {menuUsuarios.map((item) => {
-                const Icono = item.icono;
-                const isActive = vistaActual === item.nombre;
-
-                return (
-                  <li key={item.nombre}>
-                    <button
-                      type="button"
-                      onClick={() => onCambiarVista(item.nombre)}
-                      className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-all duration-200 ease-out outline-none cursor-pointer hover:translate-x-1 ${
-                        isActive
-                          ? darkMode
-                            ? "bg-slate-800 text-white font-semibold shadow-sm"
-                            : "bg-slate-100 text-gray-900 font-semibold shadow-sm"
-                          : darkMode
-                          ? "hover:bg-slate-800/60 text-gray-400 hover:text-gray-200"
-                          : "hover:bg-gray-100/80 text-gray-600 hover:text-gray-900"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3 truncate">
-                        <Icono
-                          className={`w-4 h-4 shrink-0 ${
-                            isActive ? (darkMode ? "text-white" : "text-gray-900") : "text-gray-400"
-                          }`}
-                        />
-                        <span className="truncate">{item.nombre}</span>
-                      </div>
-
-                      <ChevronRight
-                        className={`w-3 h-3 shrink-0 ${
-                          isActive ? (darkMode ? "text-white" : "text-gray-900") : "text-gray-300 dark:text-gray-600"
-                        }`}
-                      />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </div>
-        )}
-
-        {/* APPS Y UTILIDADES */}
-        <div className="pt-2">
-          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-3 block mb-1.5 opacity-80">
-            APPS
-          </span>
-
+        {/* MENÚ NAVEGABLE */}
+        <nav className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden pr-1">
+          {/* MENÚ PRINCIPAL */}
           <ul className="space-y-1">
-            {menuApps.map((item) => {
-              const Icono = item.icono;
-              const isActive = vistaActual === item.nombre;
-
-              return (
-                <li key={item.nombre}>
-                  <button
-                    type="button"
-                    onClick={() => onCambiarVista(item.nombre)}
-                    className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-all duration-200 ease-out outline-none cursor-pointer hover:translate-x-1 ${
-                      isActive
-                        ? darkMode
-                          ? "bg-slate-800 text-white font-semibold shadow-sm"
-                          : "bg-slate-100 text-gray-900 font-semibold shadow-sm"
-                        : darkMode
-                        ? "hover:bg-slate-800/60 text-gray-400 hover:text-gray-200"
-                        : "hover:bg-gray-100/80 text-gray-600 hover:text-gray-900"
-                    }`}
-                  >
-                    <div className="flex items-center gap-3 truncate">
-                      <Icono
-                        className={`w-4 h-4 shrink-0 ${
-                          isActive ? (darkMode ? "text-white" : "text-gray-900") : "text-gray-400"
-                        }`}
-                      />
-                      <span className="truncate">{item.nombre}</span>
-                    </div>
-
-                    <ChevronRight
-                      className={`w-3 h-3 shrink-0 ${
-                        isActive ? (darkMode ? "text-white" : "text-gray-900") : "text-gray-300 dark:text-gray-600"
-                      }`}
-                    />
-                  </button>
-                </li>
-              );
-            })}
+            {menuPrincipal.map((item) => (
+              <ItemMenu
+                key={item.nombre}
+                item={item}
+                darkMode={darkMode}
+                colapsado={colapsado}
+                vistaActual={vistaActual}
+                submenuAbierto={item.submenuId ? abiertas[`submenu_${item.submenuId}`] : false}
+                onAlternarSubmenu={
+                  item.submenuId
+                    ? () => alternarSeccion(`submenu_${item.submenuId}`)
+                    : undefined
+                }
+                onAbrirSubmenu={
+                  item.submenuId
+                    ? () => {
+                        if (colapsado) setColapsado(false);
+                        setAbiertas((prev) => ({
+                          ...prev,
+                          [`submenu_${item.submenuId}`]: true,
+                        }));
+                      }
+                    : undefined
+                }
+                activo={
+                  vistaActual === item.nombre ||
+                  item.submenu?.some((subitem) => subitem.vista === vistaActual) ||
+                  (item.nombre === "Calificar Estudiante" && vistaActual === "CalificarEstudiante")
+                }
+                onClick={() => onCambiarVista(item.nombre)}
+                onSubitemClick={(subitem) => onCambiarVista(subitem.vista)}
+              />
+            ))}
           </ul>
-        </div>
 
-        {/* INSTITUCIÓN */}
-        <div className="pt-2">
-          <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-3 block mb-1.5 opacity-80">
-            INSTITUCIÓN
-          </span>
+          <div className="pt-1">
+            <button
+              type="button"
+              title="Notificaciones"
+              onClick={() => {
+                window.dispatchEvent(new Event("notificaciones:abrir"));
+                onClose?.();
+              }}
+              className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-colors ${
+                colapsado ? "lg:justify-center lg:px-0" : ""
+              } ${
+                darkMode
+                  ? "text-gray-400 hover:bg-slate-800/60 hover:text-gray-200"
+                  : "text-gray-600 hover:bg-gray-100/80 hover:text-gray-900"
+              }`}
+            >
+              <span className="flex items-center gap-3">
+                <Bell className="h-4 w-4 shrink-0 text-gray-400" />
+                <span className={colapsado ? "lg:hidden" : ""}>Notificaciones</span>
+              </span>
+              <ChevronRight className={`h-3 w-3 text-gray-300 dark:text-gray-600 ${colapsado ? "lg:hidden" : ""}`} />
+            </button>
+          </div>
 
-          <ul className="space-y-1">
-            {menuInstitucion.map((item) => {
-              const Icono = item.icono;
+          {/* SECCIONES PLEGABLES (usuarios solo para id_rol === 1) */}
+          {secciones.map((seccion) => {
+            const abierta = !colapsado && abiertas[seccion.id];
+            const IconoSeccion = seccion.icono;
 
-              return (
-                <li key={item.nombre}>
+            return (
+              <div key={seccion.id} className="pt-2">
+                <button
+                  type="button"
+                  onClick={() => alternarSeccion(seccion.id)}
+                  aria-expanded={abierta}
+                  aria-controls={`seccion-${seccion.id}`}
+                  className={`${claseTituloSeccion} ${colapsado ? "lg:hidden" : ""}`}
+                >
+                  <span className="opacity-80">{seccion.titulo}</span>
+                  <ChevronDown
+                    className={`h-3.5 w-3.5 transition-transform duration-300 ${abierta ? "" : "-rotate-90"}`}
+                  />
+                </button>
+                {colapsado && (
                   <button
                     type="button"
                     onClick={() => {
-                      window.open(item.url, "_blank", "noopener,noreferrer");
-                      onClose();
+                      setColapsado(false);
+                      setAbiertas((prev) => ({ ...prev, [seccion.id]: true }));
                     }}
-                    className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium transition-all duration-200 ease-out outline-none cursor-pointer hover:translate-x-1 ${
-                      darkMode
-                        ? "hover:bg-slate-800/60 text-gray-400 hover:text-gray-200"
-                        : "hover:bg-gray-100/80 text-gray-600 hover:text-gray-900"
+                    title={seccion.titulo}
+                    aria-label={`Mostrar ${seccion.titulo}`}
+                    aria-expanded={abierta}
+                    aria-controls={`seccion-${seccion.id}`}
+                    className={`mx-auto hidden h-9 w-9 place-items-center rounded-xl border transition-colors hover:bg-slate-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40 lg:grid ${
+                      abierta
+                        ? darkMode
+                          ? "border-blue-400/30 bg-blue-400/10 text-blue-200"
+                          : "border-blue-200 bg-blue-50 text-blue-800"
+                        : darkMode
+                        ? "border-transparent text-gray-400"
+                        : "border-transparent text-gray-500"
                     }`}
                   >
-                    <div className="flex items-center gap-3 truncate">
-                      <Icono className="w-4 h-4 text-gray-400 shrink-0" />
-                      <span className="truncate">{item.nombre}</span>
-                    </div>
-
-                    <ExternalLink className="w-3 h-3 text-gray-400 shrink-0 transition-transform duration-200 hover:scale-125" />
+                    <IconoSeccion className="h-4 w-4" />
                   </button>
-                </li>
-              );
-            })}
-          </ul>
+                )}
+
+                <div
+                  id={`seccion-${seccion.id}`}
+                  className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+                    abierta ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"
+                  } ${colapsado ? "lg:mt-1.5" : ""}`}
+                >
+                  <ul className="min-h-0 space-y-1 overflow-hidden pt-1">
+                    {seccion.items.map((item) => (
+                      <ItemMenu
+                        key={item.nombre}
+                        item={item}
+                        darkMode={darkMode}
+                        colapsado={colapsado}
+                        externo={seccion.externo}
+                        activo={!seccion.externo && vistaActual === item.nombre}
+                        onClick={() => {
+                          if (seccion.externo) {
+                            window.open(item.url, "_blank", "noopener,noreferrer");
+                            onClose?.();
+                          } else {
+                            onCambiarVista(item.nombre);
+                          }
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            );
+          })}
+        </nav>
+
+        {/* CERRAR SESIÓN */}
+        <div className={`pt-3 mt-2 border-t ${darkMode ? "border-gray-700/80" : "border-gray-100"}`}>
+          <span
+            className={`text-[10px] font-bold text-gray-400 uppercase tracking-widest px-3 block mb-1 ${
+              colapsado ? "lg:hidden" : ""
+            }`}
+          >
+            LOGOUT
+          </span>
+
+          <button
+            type="button"
+            title="Cerrar sesión"
+            onClick={() => {
+              onClose?.();
+              onCerrarSesion();
+            }}
+            className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-red-500 transition-all duration-200 outline-none cursor-pointer ${
+              colapsado ? "lg:justify-center lg:px-0" : "hover:translate-x-1"
+            } ${darkMode ? "hover:bg-red-950/30" : "hover:bg-red-50"}`}
+          >
+            <div className="flex items-center gap-3">
+              <LogOut className="w-4 h-4 shrink-0 transition-transform duration-200 hover:-rotate-12" />
+              <span className={colapsado ? "lg:hidden" : ""}>Cerrar sesión</span>
+            </div>
+
+            <ChevronRight className={`w-3 h-3 text-red-300 ${colapsado ? "lg:hidden" : ""}`} />
+          </button>
         </div>
-      </nav>
-
-      {/* CERRAR SESIÓN */}
-      <div className={`pt-3 mt-2 border-t ${darkMode ? "border-gray-700/80" : "border-gray-100"}`}>
-        <span className="text-[10px] font-bold text-gray-400 uppercase tracking-widest px-3 block mb-1">
-          LOGOUT
-        </span>
-
-        <button
-          type="button"
-          onClick={() => {
-            onClose();
-            onCerrarSesion();
-          }}
-          className={`w-full flex items-center justify-between rounded-xl px-3 py-2 text-xs font-medium text-red-500 transition-all duration-200 outline-none cursor-pointer hover:translate-x-1 ${
-            darkMode ? "hover:bg-red-950/30" : "hover:bg-red-50"
-          }`}
-        >
-          <div className="flex items-center gap-3">
-            <LogOut className="w-4 h-4 transition-transform duration-200 hover:-rotate-12" />
-            <span>Cerrar sesión</span>
-          </div>
-
-          <ChevronRight className="w-3 h-3 text-red-300" />
-        </button>
-      </div>
       </aside>
     </>
   );

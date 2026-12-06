@@ -95,11 +95,23 @@ export default function ReportesDocente({ usuario, darkMode }) {
   const modulos = resumenVisible?.modulos || [];
   const estados = useMemo(
     () => [
-      { nombre: "Conforme", total: resumenVisible?.completos || 0, color: "#10b981" },
-      { nombre: "Observado", total: resumenVisible?.observados || 0, color: "#f43f5e" },
-      { nombre: "Pendiente", total: resumenVisible?.pendientes || 0, color: "#3b82f6" },
+      {
+        nombre: "Conforme",
+        total: resumenVisible?.completos || 0,
+        color: oscuro ? "#9fa6ad" : "#10b981",
+      },
+      {
+        nombre: "Observado",
+        total: resumenVisible?.observados || 0,
+        color: oscuro ? "#7b838b" : "#f43f5e",
+      },
+      {
+        nombre: "Pendiente",
+        total: resumenVisible?.pendientes || 0,
+        color: oscuro ? "#b8bec5" : "#3b82f6",
+      },
     ],
-    [resumenVisible]
+    [resumenVisible, oscuro]
   );
   const conteoProyectos = proyectos?.total || 0;
   const promedioNota = resumenVisible?.promedioNota;
@@ -158,9 +170,9 @@ export default function ReportesDocente({ usuario, darkMode }) {
     URL.revokeObjectURL(url);
   };
 
-  const fondoGrafico = oscuro ? "#172337" : "#ffffff";
-  const bordeGrafico = oscuro ? "#334155" : "#e2e8f0";
-  const textoGrafico = oscuro ? "#cbd5e1" : "#475569";
+  const fondoGrafico = oscuro ? "var(--tema-superficie)" : "#ffffff";
+  const bordeGrafico = oscuro ? "var(--tema-borde)" : "#e2e8f0";
+  const textoGrafico = oscuro ? "var(--tema-texto-secundario)" : "#475569";
 
   return (
     <div className={`min-h-full space-y-5 p-3 sm:p-5 ${oscuro ? "text-slate-100" : "text-slate-800"}`}>
@@ -263,10 +275,15 @@ export default function ReportesDocente({ usuario, darkMode }) {
                           background: fondoGrafico,
                           borderColor: bordeGrafico,
                           borderRadius: 12,
-                          color: oscuro ? "#e2e8f0" : "#1e293b",
+                          color: oscuro ? "var(--tema-texto)" : "#1e293b",
                         }}
                       />
-                      <Bar dataKey="total" name="Alumnos" fill="#3b82f6" radius={[0, 7, 7, 0]} />
+                      <Bar
+                        dataKey="total"
+                        name="Alumnos"
+                        fill={oscuro ? "#aeb5bc" : "#3b82f6"}
+                        radius={[0, 7, 7, 0]}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -295,7 +312,7 @@ export default function ReportesDocente({ usuario, darkMode }) {
                             background: fondoGrafico,
                             borderColor: bordeGrafico,
                             borderRadius: 12,
-                            color: oscuro ? "#e2e8f0" : "#1e293b",
+                            color: oscuro ? "var(--tema-texto)" : "#1e293b",
                           }}
                         />
                       </PieChart>

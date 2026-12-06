@@ -200,7 +200,7 @@ const useMontado = () => {
   return m;
 };
 
-export default function MisAlumnos({ darkMode = false }) {
+export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
   const moduloSistema = useModuloSistema();
   const claveSesion = useMemo(() => obtenerClaveSesion(), []);
   const cacheInicial = useMemo(
@@ -857,7 +857,8 @@ export default function MisAlumnos({ darkMode = false }) {
                         alumno.id_modulo || i
                       }`}
                       style={{ animationDelay: `${i * 40}ms` }}
-                      className={`ma-row group relative transition-colors ${tema.fila}`}
+                    onClick={() => onVerEstudiante?.(alumno)}
+                    className={`ma-row group relative cursor-pointer transition-colors ${tema.fila}`}
                     >
                       <td className="relative px-6 py-3.5">
                         <span className="absolute bottom-2.5 left-0 top-2.5 w-1 origin-center scale-y-0 rounded-r bg-blue-600 transition-transform group-hover:scale-y-100" />
@@ -913,6 +914,7 @@ export default function MisAlumnos({ darkMode = false }) {
                         {correo ? (
                           <a
                             href={`mailto:${correo}`}
+                            onClick={(event) => event.stopPropagation()}
                             className={`inline-flex max-w-[210px] items-center gap-1.5 truncate text-xs transition-colors hover:text-blue-600 ${tema.secundario}`}
                           >
                             <Mail size={13} className="shrink-0" />{" "}
@@ -952,7 +954,8 @@ export default function MisAlumnos({ darkMode = false }) {
                     alumno.id_modulo || i
                   }`}
                   style={{ animationDelay: `${i * 55}ms` }}
-                  className={`ma-up ma-lift relative overflow-hidden rounded-2xl border p-5 pt-6 ${tema.tarjeta}`}
+                  onClick={() => onVerEstudiante?.(alumno)}
+                  className={`ma-up ma-lift relative cursor-pointer overflow-hidden rounded-2xl border p-5 pt-6 transition hover:-translate-y-0.5 hover:shadow-md ${tema.tarjeta}`}
                 >
                   <span
                     className="absolute inset-x-0 top-0 h-1"
@@ -1007,6 +1010,7 @@ export default function MisAlumnos({ darkMode = false }) {
                     {correo ? (
                       <a
                         href={`mailto:${correo}`}
+                        onClick={(event) => event.stopPropagation()}
                         className={`flex min-w-0 items-center gap-1.5 text-[11px] hover:text-blue-600 ${tema.secundario}`}
                       >
                         <Mail size={12} className="shrink-0" />{" "}

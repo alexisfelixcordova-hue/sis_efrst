@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useDeferredValue } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   Search,
   Users,
@@ -35,6 +36,8 @@ import {
   Zap,
   MapPin,
   Building2,
+  Layers3,
+  ArrowRight,
 } from "lucide-react";
 import api, { getCachedData, invalidateApiCache } from "../../../api/axios";
 import ModalEstudiante from "./componentes/ModalEstudiante";
@@ -251,11 +254,6 @@ const estilosAnimaciones = `
   0% { background-position: 0 0; }
   100% { background-position: -32px 0; }
 }
-@keyframes vagonBalanceo {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-2px); }
-}
-
 .ferrocarril-convoy {
   display: flex;
   width: max-content;
@@ -267,9 +265,6 @@ const estilosAnimaciones = `
 }
 .ferrocarril-pausado .ferrocarril-convoy {
   animation-play-state: paused;
-}
-.vagon-anim {
-  animation: vagonBalanceo 1.8s ease-in-out infinite;
 }
 .riel-durmientes {
   background-image: repeating-linear-gradient(
@@ -394,7 +389,14 @@ function Avatar({ estudiante, size = 40, className = "" }) {
 /* ================================================================== */
 /*  Tarjeta de ferrocarril (paleta limpia blanco / negro / azul)     */
 /* ================================================================== */
-function VagonEstudiantePractica({ registro, darkMode, onVerEstudiante }) {
+function VagonEstudiantePractica({
+  registro,
+  darkMode,
+  onVerEstudiante,
+  onSeleccionar,
+  textoAccion = "Ver perfil",
+  interactivo = true,
+}) {
   const { estudiante, asignaciones } = registro;
   const primeraAsignacion = asignaciones[0] || {};
   const empresa =
@@ -416,13 +418,23 @@ function VagonEstudiantePractica({ registro, darkMode, onVerEstudiante }) {
   return (
     <button
       type="button"
-      onClick={() => onVerEstudiante(estudiante)}
-      className={`vagon-anim group flex min-h-[154px] w-[370px] shrink-0 flex-col justify-between overflow-hidden rounded-2xl border text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 sm:w-[410px] ${vagonClase}`}
+      onClick={
+        interactivo
+          ? onSeleccionar
+            ? () => onSeleccionar(registro)
+            : () => onVerEstudiante(estudiante)
+          : undefined
+      }
+      disabled={!interactivo}
+      tabIndex={interactivo ? undefined : -1}
+      aria-hidden={!interactivo}
+      title={interactivo ? "Haz clic para abrir o desliza para recorrer las fichas" : undefined}
+      className={`group flex min-h-[166px] w-full max-w-[460px] shrink-0 cursor-grab flex-col justify-between overflow-hidden rounded-2xl border text-left shadow-md transition-all duration-300 hover:border-blue-500 hover:shadow-xl hover:shadow-blue-500/20 hover:ring-4 hover:ring-blue-500/10 active:cursor-grabbing active:shadow-lg focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/30 ${vagonClase}`}
     >
-      <div className="flex flex-1 items-center gap-4 p-4">
+      <div className="flex flex-1 items-center gap-4 p-5">
         <Avatar
           estudiante={estudiante}
-          size={50}
+          size={56}
           className="ring-1 ring-slate-900/10 dark:ring-white/10"
         />
         <div className="min-w-0 flex-1">
@@ -448,67 +460,336 @@ function VagonEstudiantePractica({ registro, darkMode, onVerEstudiante }) {
           <BookOpen size={13} className="shrink-0 text-slate-500 dark:text-slate-400" />
           <span className="truncate">{modulo}</span>
         </span>
-        <span className="shrink-0 font-semibold text-blue-600 dark:text-blue-400">
-          Ver perfil
+        <span className="shrink-0 font-semibold text-blue-600 transition-colors group-hover:text-blue-700 dark:text-blue-400 dark:group-hover:text-blue-300">
+          <span className="inline-flex items-center gap-1">
+            {textoAccion}
+            <ChevronRight size={13} className="transition-transform duration-200 group-hover:translate-x-1" />
+          </span>
         </span>
       </div>
     </button>
   );
 }
 
-function FerrocarrilEstudiantesPracticas({
+const claveRegistroPractica = (registro, indice) =>
+  String(
+    idEstudianteDe(registro.estudiante) ??
+      registro.estudiante?.dni ??
+      nombreCompleto(registro.estudiante) ??
+      indice,
+  );
+
+function CarruselEstudiantesPracticas({
   registros,
   darkMode,
   onVerEstudiante,
-  pausado,
 }) {
-  const duracionSegundos = Math.max(18, registros.length * 4.5);
+  const reducirMovimiento = useReducedMotion();
+  const [indiceActual, setIndiceActual] = useState(0);
+  const [idSeleccionado, setIdSeleccionado] = useState(null);
+  const [direccionCarrusel, setDireccionCarrusel] = useState(1);
+  const ultimoIndice = Math.max(0, registros.length - 1);
+  const indiceSeguro = Math.min(indiceActual, ultimoIndice);
+  const estudianteActual = registros[indiceSeguro];
+  const claveActual = estudianteActual
+    ? claveRegistroPractica(estudianteActual, indiceSeguro)
+    : "sin-estudiantes";
+  const seleccionado = Boolean(estudianteActual && idSeleccionado === claveActual);
+  const transicionTarjeta = reducirMovimiento
+    ? { duration: 0.01 }
+    : { type: "spring", stiffness: 280, damping: 28, mass: 0.85 };
+
+  const avanzarCarril = (direccion) => {
+    if (registros.length < 2) return;
+    const siguienteIndice = indiceSeguro + direccion;
+    if (siguienteIndice < 0 || siguienteIndice > ultimoIndice) return;
+
+    setDireccionCarrusel(direccion);
+    setIndiceActual(siguienteIndice);
+    if (seleccionado) {
+      setIdSeleccionado(
+        claveRegistroPractica(registros[siguienteIndice], siguienteIndice),
+      );
+    }
+  };
+
+  const cerrarFicha = () => {
+    setIdSeleccionado(null);
+  };
+
+  const manejarDeslizamiento = (accion) => (_evento, info) => {
+    const distancia = Math.abs(info.offset.x);
+    const velocidad = Math.abs(info.velocity.x);
+    if (distancia < 70 && velocidad < 500) return;
+    const movimiento = distancia >= 70 ? info.offset.x : info.velocity.x;
+    accion(movimiento < 0 ? 1 : -1);
+  };
 
   return (
     <div
-      className={`ferrocarril-pista relative overflow-hidden rounded-xl border ${
-        pausado ? "ferrocarril-pausado" : ""
-      } ${
-        darkMode
-          ? "border-slate-700/90 bg-slate-900/60"
-          : "border-slate-200 bg-slate-50/80"
-      }`}
-      style={{ "--duracion-tren": `${duracionSegundos}s` }}
-      aria-label="Carrusel animado de estudiantes en prácticas"
-    >
-      <div className="overflow-hidden px-4 pb-2 pt-4">
-        <div className="ferrocarril-convoy items-center">
-          {[0, 1].map((vuelta) => (
-            <div key={vuelta} className="flex shrink-0 items-center gap-4 pr-4">
-              {registros.map((registro, idx) => (
+        className="grid gap-4 lg:grid-cols-[.95fr_1.05fr]"
+        role="region"
+        aria-label="Carrusel de estudiantes y ficha seleccionada"
+      >
+        <section
+          className={`relative min-h-[340px] overflow-hidden rounded-2xl border p-3 sm:p-4 ${
+            darkMode
+              ? "border-slate-700/90 bg-gradient-to-br from-slate-900/90 to-slate-900/55"
+              : "border-slate-200 bg-gradient-to-br from-slate-50 to-white"
+          }`}
+          aria-label="Recorrido de estudiantes en prácticas"
+        >
+          <div className="absolute left-4 right-4 top-3 z-20 flex items-center justify-between">
+            <div
+              className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] ${
+                darkMode ? "text-blue-200/80" : "text-blue-800/80"
+              }`}
+            >
+              <Layers3 size={14} />
+              <span>Recorrido de estudiantes</span>
+              <span
+                className={`rounded-full px-2 py-0.5 font-mono tracking-normal ${
+                  darkMode ? "bg-white/5 text-slate-300" : "bg-white/80 text-slate-500 shadow-sm"
+                }`}
+              >
+                {String(indiceSeguro + 1).padStart(2, "0")} de {String(registros.length).padStart(2, "0")}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => avanzarCarril(-1)}
+                disabled={indiceSeguro === 0}
+                title="Estudiante anterior"
+                aria-label="Estudiantes anteriores"
+                className="inline-flex h-9 items-center justify-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 text-slate-700 shadow-sm transition hover:border-blue-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <ChevronLeft size={17} />
+                <span className="hidden text-[10px] font-semibold sm:inline">Anterior</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => avanzarCarril(1)}
+                disabled={indiceSeguro === ultimoIndice}
+                title="Estudiante siguiente"
+                aria-label="Estudiantes siguientes"
+                className="inline-flex h-9 items-center justify-center gap-1 rounded-full border border-slate-300 bg-white px-2.5 text-slate-700 shadow-sm transition hover:border-blue-500 hover:text-blue-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200"
+              >
+                <span className="hidden text-[10px] font-semibold sm:inline">Siguiente</span>
+                <ChevronRight size={17} />
+              </button>
+            </div>
+          </div>
+
+          <div className="relative mt-9 flex min-h-[270px] flex-col items-center justify-center overflow-hidden">
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-5 left-1/2 h-20 w-4/5 -translate-x-1/2 rounded-[50%] blur-2xl ${
+                darkMode ? "bg-blue-500/10" : "bg-blue-400/15"
+              }`}
+            />
+            <div
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-8 left-[12%] right-[12%] h-px ${
+                darkMode
+                  ? "bg-gradient-to-r from-transparent via-slate-700 to-transparent"
+                  : "bg-gradient-to-r from-transparent via-blue-200 to-transparent"
+              }`}
+            />
+            <AnimatePresence initial={false} mode="wait">
+              <motion.div
+                key={claveActual}
+                initial={
+                  reducirMovimiento
+                    ? false
+                    : { opacity: 0, x: direccionCarrusel * 48, scale: 0.97 }
+                }
+                animate={{ opacity: 1, x: 0, scale: 1 }}
+                exit={
+                  reducirMovimiento
+                    ? { opacity: 0 }
+                    : { opacity: 0, x: direccionCarrusel * -48, scale: 0.97 }
+                }
+                transition={transicionTarjeta}
+                drag={registros.length > 1 ? "x" : false}
+                dragConstraints={{ left: -100, right: 100 }}
+                dragElastic={0.2}
+                dragMomentum={false}
+                onDragEnd={manejarDeslizamiento(avanzarCarril)}
+                className="relative z-10 w-full max-w-[410px]"
+                whileHover={
+                  reducirMovimiento
+                    ? undefined
+                    : { y: -4, boxShadow: "0 24px 44px -20px rgba(37, 99, 235, 0.45)" }
+                }
+                whileDrag={reducirMovimiento ? undefined : { scale: 0.98 }}
+              >
                 <VagonEstudiantePractica
-                  key={`${vuelta}-${idEstudianteDe(registro.estudiante) ?? idx}`}
-                  registro={registro}
+                  registro={estudianteActual}
                   darkMode={darkMode}
                   onVerEstudiante={onVerEstudiante}
+                  onSeleccionar={() => setIdSeleccionado(claveActual)}
+                  textoAccion="Ver ficha"
                 />
-              ))}
-            </div>
-          ))}
-        </div>
-      </div>
+              </motion.div>
+            </AnimatePresence>
+            <p className={`absolute bottom-1 z-10 text-[11px] ${darkMode ? "text-slate-400" : "text-slate-500"}`}>
+              {indiceSeguro + 1} de {registros.length} · Usa Anterior o Siguiente
+            </p>
+          </div>
+        </section>
 
-      {/* Vía férrea inferior */}
-      <div className="px-4 pb-2.5 pt-1">
-        <div className="relative h-2.5 w-full overflow-hidden rounded">
+        <section
+          className={`relative flex min-h-[340px] items-center justify-center overflow-hidden rounded-2xl border p-4 pt-20 ${
+            darkMode
+              ? "border-slate-700/90 bg-gradient-to-br from-slate-900/65 via-slate-900/35 to-blue-950/20"
+              : "border-slate-200 bg-gradient-to-br from-white via-white to-blue-50/50"
+          }`}
+          aria-label="Vista previa del estudiante"
+        >
           <div
-            className={`riel-durmientes h-1.5 w-full ${
-              darkMode ? "text-slate-600" : "text-slate-300"
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-3 rounded-xl border ${
+              darkMode ? "border-slate-700/70" : "border-blue-200/80"
             }`}
           />
           <div
-            className={`h-0.5 w-full ${
-              darkMode ? "bg-slate-500/80" : "bg-slate-400"
+            aria-hidden="true"
+            className={`pointer-events-none absolute inset-x-4 top-[4.25rem] h-px ${
+              darkMode
+                ? "bg-gradient-to-r from-transparent via-slate-700 to-transparent"
+                : "bg-gradient-to-r from-transparent via-blue-100 to-transparent"
             }`}
           />
-        </div>
+          <motion.div
+            aria-hidden="true"
+            animate={{
+              opacity: seleccionado ? 0.55 : 0.24,
+              scale: seleccionado ? 1.08 : 0.9,
+            }}
+            transition={transicionTarjeta}
+            className={`pointer-events-none absolute left-1/2 top-1/2 h-48 w-48 -translate-x-1/2 -translate-y-1/2 rounded-full blur-3xl ${
+              darkMode ? "bg-blue-500/20" : "bg-blue-400/20"
+            }`}
+          />
+          <div className="absolute left-6 right-6 top-5 z-10 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p
+                className={`flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.16em] ${
+                  darkMode ? "text-blue-200/80" : "text-blue-800/80"
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.65)]" />
+                {seleccionado ? "Ficha abierta" : "Panel de ficha"}
+              </p>
+              <p className={`mt-1 text-xs ${darkMode ? "text-slate-400" : "text-slate-500"}`}>
+                {seleccionado
+                  ? `Mismo estudiante del recorrido · ${indiceSeguro + 1} de ${registros.length}`
+                  : "Pulsa «Ver ficha» en el recorrido para mostrarla aquí"}
+              </p>
+            </div>
+            {seleccionado && (
+              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                darkMode ? "bg-blue-400/10 text-blue-200" : "bg-blue-50 text-blue-700"
+              }`}>
+                Seleccionado
+              </span>
+            )}
+          </div>
+          <AnimatePresence initial={false}>
+            {seleccionado ? (
+              <motion.div
+                key={`seleccionado-${claveActual}`}
+                initial={reducirMovimiento ? false : { opacity: 0, y: 12, scale: 0.97 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                transition={transicionTarjeta}
+                className="w-full max-w-[460px]"
+              >
+                <VagonEstudiantePractica
+                  registro={estudianteActual}
+                  darkMode={darkMode}
+                  onVerEstudiante={onVerEstudiante}
+                  textoAccion="Ver expediente"
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key="vista-previa-vacia"
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -8 }}
+                transition={reducirMovimiento ? { duration: 0.01 } : { duration: 0.2 }}
+                className={`relative z-10 flex flex-col items-center text-center text-sm ${
+                  darkMode ? "text-slate-400" : "text-slate-500"
+                }`}
+              >
+                <motion.div
+                  animate={reducirMovimiento ? undefined : { y: [0, -5, 0] }}
+                  transition={
+                    reducirMovimiento
+                      ? { duration: 0.01 }
+                      : { duration: 3, repeat: Infinity, ease: "easeInOut" }
+                  }
+                  className={`mb-3 grid h-14 w-14 place-items-center rounded-2xl border shadow-sm ${
+                    darkMode
+                      ? "border-blue-400/20 bg-blue-400/10 text-blue-200"
+                      : "border-blue-200 bg-white text-blue-700"
+                  }`}
+                >
+                  <Layers3 size={26} />
+                </motion.div>
+                <p
+                  className={`text-[10px] font-bold uppercase tracking-[0.18em] ${
+                    darkMode ? "text-blue-300/70" : "text-blue-700/70"
+                  }`}
+                >
+                  Carrusel listo
+                </p>
+                <p className="mt-1 font-semibold">Recorre estudiantes y abre su ficha</p>
+                <p className="mt-1 max-w-xs text-xs leading-relaxed">
+                  Usa las flechas para cambiar de estudiante. Pulsa «Ver ficha» cuando
+                  quieras abrirla aquí.
+                </p>
+                <div
+                  className={`mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
+                    darkMode
+                      ? "border-slate-700 bg-slate-900/70 text-slate-300"
+                      : "border-slate-200 bg-white/80 text-slate-600"
+                  }`}
+                >
+                  Flechas: recorrer · Ver ficha: abrir
+                  <motion.span
+                    animate={reducirMovimiento ? undefined : { x: [0, 4, 0] }}
+                    transition={
+                      reducirMovimiento
+                        ? { duration: 0.01 }
+                        : { duration: 1.6, repeat: Infinity, ease: "easeInOut" }
+                    }
+                    className={darkMode ? "text-blue-300" : "text-blue-600"}
+                  >
+                    <ArrowRight size={14} />
+                  </motion.span>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {seleccionado && (
+            <button
+              type="button"
+              onClick={cerrarFicha}
+              className={`absolute bottom-5 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
+                darkMode
+                  ? "border-blue-400/25 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20"
+                  : "border-blue-200 bg-white/90 text-blue-700 hover:border-blue-300 hover:bg-blue-50"
+              }`}
+            >
+              <ChevronLeft size={14} />
+              Ocultar ficha
+            </button>
+          )}
+        </section>
       </div>
-    </div>
   );
 }
 
@@ -1201,7 +1482,12 @@ function PanelRapido({
 /* ================================================================== */
 /*  Componente principal                                               */
 /* ================================================================== */
-export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
+export default function Estudiantes({
+  onVerEstudiante,
+  darkMode = false,
+  accionInicial = null,
+  onFinalizarAccion,
+}) {
   const [estudiantes, setEstudiantes] = useState(() =>
     leerCacheEstudiantesInicial()
   );
@@ -1216,7 +1502,6 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
   const busquedaDif = useDeferredValue(busqueda);
   const [estadoActivo, setEstadoActivo] = useState("Todos");
   const [filtroPracticas, setFiltroPracticas] = useState("todos");
-  const [trenPausado, setTrenPausado] = useState(false);
   const [alerta, setAlerta] = useState({ mensaje: "", tipo: "", id: 0 });
 
   const [orden, setOrden] = useState({ campo: null, dir: "asc" });
@@ -1522,6 +1807,14 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
     setEstudianteSeleccionado(null);
     setModalAbierto(true);
   };
+
+  useEffect(() => {
+    if (accionInicial === "nuevo") {
+      handleAbrirNuevo();
+    } else if (accionInicial === "importar") {
+      setModalImportarAbierto(true);
+    }
+  }, [accionInicial]);
 
   const handleAbrirEditar = (estudiante) => {
     setEstudianteSeleccionado(estudiante);
@@ -1870,17 +2163,10 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
             <div>
               <h2 className="text-lg font-bold">Estudiantes en prácticas</h2>
               <p className={`mt-1 text-sm ${tema.secundario}`}>
-                Carrusel animado con los estudiantes en prácticas. Pasa el cursor para pausar.
+                Pulsa una tarjeta para abrir su expediente; usa las flechas o desliza para recorrer estudiantes.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setTrenPausado((p) => !p)}
-                className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${tema.panel} ${tema.inactivo}`}
-              >
-                {trenPausado ? "Reanudar tren" : "Pausar tren"}
-              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -1927,11 +2213,10 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
           )}
 
           {listaEstudiantesEnPracticas.length > 0 ? (
-            <FerrocarrilEstudiantesPracticas
+            <CarruselEstudiantesPracticas
               registros={listaEstudiantesEnPracticas}
               darkMode={darkMode}
               onVerEstudiante={onVerEstudiante || abrirRapido}
-              pausado={trenPausado}
             />
           ) : (
             <div className="rounded-xl border border-dashed border-slate-400/40 px-4 py-10 text-center">
@@ -2041,7 +2326,15 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                 return (
                   <li
                     key={idEst ?? i}
-                    onClick={() => abrirRapido(estudiante)}
+                    onClick={() => onVerEstudiante?.(estudiante)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        onVerEstudiante?.(estudiante);
+                      }
+                    }}
                     className={`rounded-xl border border-inherit p-3 ${tema.fila} ${
                       marcado ? (darkMode ? "bg-blue-500/10" : "bg-blue-50/70") : ""
                     }`}
@@ -2193,7 +2486,7 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
                   return (
                     <tr
                       key={idEst ?? i}
-                      onClick={() => abrirRapido(estudiante)}
+                      onClick={() => onVerEstudiante?.(estudiante)}
                       style={{ animationDelay: `${i * 35}ms` }}
                       className={`fila-anim group cursor-pointer border-t transition ${tema.fila} ${
                         marcado ? (darkMode ? "bg-blue-500/10" : "bg-blue-50/70") : ""
@@ -2479,7 +2772,10 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
 
       <ModalEstudiante
         isOpen={modalAbierto}
-        onClose={() => setModalAbierto(false)}
+        onClose={() => {
+          setModalAbierto(false);
+          if (accionInicial === "nuevo") onFinalizarAccion?.();
+        }}
         estudianteActual={estudianteSeleccionado}
         onGuardadoExitoso={handleGuardadoExitoso}
         darkMode={darkMode}
@@ -2487,7 +2783,10 @@ export default function Estudiantes({ onVerEstudiante, darkMode = false }) {
 
       <ModalImportarEstudiantes
         isOpen={modalImportarAbierto}
-        onClose={() => setModalImportarAbierto(false)}
+        onClose={() => {
+          setModalImportarAbierto(false);
+          if (accionInicial === "importar") onFinalizarAccion?.();
+        }}
         onImportadoExitoso={handleImportadoExitoso}
         dnisExistentes={estudiantes.map((e) => e.dni)}
         darkMode={darkMode}

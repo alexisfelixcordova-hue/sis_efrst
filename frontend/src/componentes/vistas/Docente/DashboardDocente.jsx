@@ -48,16 +48,20 @@ const formatearNombre = (usuario) =>
   usuario?.usuario?.name ||
   "Docente";
 
-function Indicador({ icono: Icono, etiqueta, valor, detalle, tono, oscuro }) {
+function Indicador({ icono: Icono, etiqueta, valor, detalle, tono, oscuro, retraso = 0 }) {
   return (
-    <article className={tarjeta(oscuro)}>
+    <article
+      style={{ animationDelay: `${retraso}ms` }}
+      className={`dashboard-enter group relative overflow-hidden ${tarjeta(oscuro)} transition duration-200 hover:-translate-y-1 hover:shadow-lg`}
+    >
+      <span className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 transition-transform duration-500 group-hover:scale-x-100" />
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className={`text-xs font-medium ${textoSuave(oscuro)}`}>{etiqueta}</p>
-          <p className="mt-2 text-3xl font-extrabold tabular-nums">{valor}</p>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums transition-colors group-hover:text-blue-500">{valor}</p>
           <p className={`mt-1 text-xs ${textoSuave(oscuro)}`}>{detalle}</p>
         </div>
-        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${tono}`}>
+        <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition duration-300 group-hover:rotate-6 group-hover:scale-110 ${tono}`}>
           <Icono size={20} />
         </span>
       </div>
@@ -65,18 +69,19 @@ function Indicador({ icono: Icono, etiqueta, valor, detalle, tono, oscuro }) {
   );
 }
 
-function AccesoRapido({ titulo, detalle, icono: Icono, onClick, oscuro }) {
+function AccesoRapido({ titulo, detalle, icono: Icono, onClick, oscuro, retraso = 0 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`group flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition hover:-translate-y-0.5 hover:shadow-sm ${
+      style={{ animationDelay: `${retraso}ms` }}
+      className={`dashboard-enter group flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
         oscuro
           ? "border-slate-700 bg-slate-800/60 hover:border-blue-500/60"
           : "border-slate-200 bg-white hover:border-blue-300"
       }`}
     >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-blue-500">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-blue-500 transition duration-300 group-hover:rotate-6 group-hover:scale-110">
         <Icono size={19} />
       </span>
       <span className="min-w-0 flex-1">
@@ -186,11 +191,11 @@ export default function DashboardDocente({
 
   const datosEstado = useMemo(
     () => [
-      { nombre: "Conforme", total: resumen.completos, color: "#10b981" },
-      { nombre: "Observado", total: resumen.observados, color: "#f43f5e" },
-      { nombre: "Pendiente", total: resumen.pendientes, color: "#3b82f6" },
+      { nombre: "Conforme", total: resumen.completos, color: oscuro ? "#9fa6ad" : "#10b981" },
+      { nombre: "Observado", total: resumen.observados, color: oscuro ? "#7b838b" : "#f43f5e" },
+      { nombre: "Pendiente", total: resumen.pendientes, color: oscuro ? "#b8bec5" : "#3b82f6" },
     ],
-    [resumen.completos, resumen.observados, resumen.pendientes]
+    [resumen.completos, resumen.observados, resumen.pendientes, oscuro]
   );
 
   const actualizar = () => {
@@ -283,6 +288,7 @@ export default function DashboardDocente({
               detalle="Estudiantes asignados a tu cuenta"
               tono="bg-blue-500/10 text-blue-500"
               oscuro={oscuro}
+              retraso={0}
             />
             <Indicador
               icono={FileCheck2}
@@ -291,6 +297,7 @@ export default function DashboardDocente({
               detalle={`${resumen.observados} con observaciones`}
               tono="bg-blue-500/10 text-blue-500"
               oscuro={oscuro}
+              retraso={65}
             />
             <Indicador
               icono={Building2}
@@ -299,6 +306,7 @@ export default function DashboardDocente({
               detalle="Entidades de tus alumnos"
               tono="bg-violet-500/10 text-violet-500"
               oscuro={oscuro}
+              retraso={130}
             />
             <Indicador
               icono={FolderKanban}
@@ -307,6 +315,7 @@ export default function DashboardDocente({
               detalle={`${resumenProyectos.porVencer} próximos a vencer`}
               tono="bg-emerald-500/10 text-emerald-500"
               oscuro={oscuro}
+              retraso={195}
             />
           </section>
 
@@ -327,18 +336,18 @@ export default function DashboardDocente({
                 <div className="h-64 min-w-0">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={resumen.modulos} layout="vertical" margin={{ left: 10, right: 12 }}>
-                      <CartesianGrid horizontal={false} stroke={oscuro ? "#334155" : "#e2e8f0"} />
-                      <XAxis type="number" allowDecimals={false} tick={{ fill: oscuro ? "#94a3b8" : "#64748b", fontSize: 11 }} />
-                      <YAxis dataKey="nombre" type="category" width={115} tick={{ fill: oscuro ? "#cbd5e1" : "#475569", fontSize: 10 }} />
+                      <CartesianGrid horizontal={false} stroke={oscuro ? "var(--tema-borde)" : "#e2e8f0"} />
+                      <XAxis type="number" allowDecimals={false} tick={{ fill: oscuro ? "var(--tema-texto-sutil)" : "#64748b", fontSize: 11 }} />
+                      <YAxis dataKey="nombre" type="category" width={115} tick={{ fill: oscuro ? "var(--tema-texto-secundario)" : "#475569", fontSize: 10 }} />
                       <Tooltip
                         contentStyle={{
-                          background: oscuro ? "#172337" : "#fff",
-                          borderColor: oscuro ? "#334155" : "#e2e8f0",
+                          background: oscuro ? "var(--tema-superficie)" : "#fff",
+                          borderColor: oscuro ? "var(--tema-borde)" : "#e2e8f0",
                           borderRadius: 12,
-                          color: oscuro ? "#e2e8f0" : "#1e293b",
+                          color: oscuro ? "var(--tema-texto)" : "#1e293b",
                         }}
                       />
-                      <Bar dataKey="total" name="Alumnos" fill="#3b82f6" radius={[0, 7, 7, 0]} />
+                      <Bar dataKey="total" name="Alumnos" fill={oscuro ? "#b5bbc2" : "#3b82f6"} radius={[0, 7, 7, 0]} barSize={18} animationDuration={850} activeBar={{ fill: oscuro ? "#8b939b" : "#2563eb" }} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -373,10 +382,10 @@ export default function DashboardDocente({
                         </Pie>
                         <Tooltip
                           contentStyle={{
-                            background: oscuro ? "#172337" : "#fff",
-                            borderColor: oscuro ? "#334155" : "#e2e8f0",
+                            background: oscuro ? "var(--tema-superficie)" : "#fff",
+                            borderColor: oscuro ? "var(--tema-borde)" : "#e2e8f0",
                             borderRadius: 12,
-                            color: oscuro ? "#e2e8f0" : "#1e293b",
+                            color: oscuro ? "var(--tema-texto)" : "#1e293b",
                           }}
                         />
                       </PieChart>
@@ -418,16 +427,20 @@ export default function DashboardDocente({
               </div>
               {resumen.alumnos.length ? (
                 <ul className="divide-y divide-slate-200 dark:divide-slate-700">
-                  {resumen.alumnos.slice(0, 6).map((alumno) => (
-                    <li key={alumno._clave_alumno}>
+                  {resumen.alumnos.slice(0, 6).map((alumno, idx) => (
+                    <li
+                      key={alumno._clave_alumno}
+                      className="dashboard-enter"
+                      style={{ animationDelay: `${idx * 55}ms` }}
+                    >
                       <button
                         type="button"
                         onClick={() => onVerEstudiante(alumno)}
-                        className={`flex w-full cursor-pointer items-center gap-3 py-3 text-left ${
+                        className={`group flex w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-3 text-left transition duration-200 hover:translate-x-1 ${
                           oscuro ? "hover:bg-slate-800/60" : "hover:bg-slate-50"
                         }`}
                       >
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-500/10 text-xs font-bold text-blue-500">
+                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-xs font-bold text-blue-500 transition duration-300 group-hover:rotate-3 group-hover:scale-110">
                           {alumno.nombre
                             .split(/\s+/)
                             .slice(0, 2)
@@ -442,7 +455,9 @@ export default function DashboardDocente({
                             {alumno.modulos.join(", ")}
                           </span>
                         </span>
-                        <ArrowRight size={15} className="shrink-0 text-slate-400" />
+                        <span className="flex shrink-0 items-center gap-1 text-[9px] font-semibold text-blue-500 opacity-70 transition group-hover:opacity-100">
+                          Abrir <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
+                        </span>
                       </button>
                     </li>
                   ))}
@@ -470,6 +485,7 @@ export default function DashboardDocente({
                     icono={ClipboardList}
                     onClick={() => setVista("Revisión de Expedientes")}
                     oscuro={oscuro}
+                    retraso={0}
                   />
                   <AccesoRapido
                     titulo="Empresas asignadas"
@@ -477,6 +493,7 @@ export default function DashboardDocente({
                     icono={Building2}
                     onClick={() => setVista("Empresas Asignadas")}
                     oscuro={oscuro}
+                    retraso={55}
                   />
                   <AccesoRapido
                     titulo="Reportes de mi cuenta"
@@ -484,6 +501,7 @@ export default function DashboardDocente({
                     icono={CalendarDays}
                     onClick={() => setVista("Reportes")}
                     oscuro={oscuro}
+                    retraso={110}
                   />
                 </div>
               </article>

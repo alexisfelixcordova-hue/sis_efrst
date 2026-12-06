@@ -1442,12 +1442,12 @@ function Navbar({
     ? {
         barra: 'bg-[#0b1b3a] border-[#1e335c] text-white',
         campo: 'bg-[#0f172a] border-[#1e335c] text-slate-100 placeholder:text-slate-500',
-        panel: 'bg-[#0b1b3a] border-[#1e335c] text-slate-100',
+        panel: 'bg-[#1e293b] border-[#1e335c] text-slate-100',
         borde: 'border-[#1e335c]',
-        linea: 'divide-[#16294f]',
-        hover: 'hover:bg-[#13264c]',
+        linea: 'divide-[#383e44]',
+        hover: 'hover:bg-[#2c3035]',
         suave: 'text-slate-400',
-        icono: 'text-slate-300 hover:bg-[#13264c] hover:text-white',
+        icono: 'text-slate-300 hover:bg-[#2c3035] hover:text-white',
         superficie: 'bg-[#0f172a]',
       }
     : {

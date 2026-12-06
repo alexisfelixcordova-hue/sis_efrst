@@ -31,33 +31,33 @@ const formatearCorta = (iso) => {
 
 const CATALOGOS_MODULO = {
   1: {
-    nombre: 'GESTIÓN DE SOPORTE TÉCNICO, SEGURIDAD Y TECNOLOGÍAS DE LA INFORMACIÓN',
-    competencia: 'Instalar, configurar y brindar soporte a equipos informáticos y redes, aplicando medidas de seguridad y buenas prácticas.',
+    nombre: 'DISEÑO WEB Y APLICACIONES MULTIMEDIA',
+    competencia: 'Diseñar la presentación, animación, organización y navegación de los contenidos y servicios web, de acuerdo a las demandas del negocio, buenas prácticas de diseño, técnicas de diseño web, usabilidad y experiencia del usuario objetivo.',
     indicadores: [
-      'Ensamblar e instalar componentes de hardware y software.',
-      'Configurar sistemas operativos y herramientas informáticas.',
-      'Administrar recursos y servicios de red.',
-      'Aplicar medidas de seguridad informática.',
+      'Ensamblar e instalar componentes de Hardware y Software para el funcionamiento de redes e internet.',
+      'Diseñar la estructura de la página web para el desarrollo de aplicaciones por el lado del navegador.',
+      'Administrar de manera eficiente los recursos de alojamiento web de acuerdo a los estándares establecido.',
+      'Implementar los componentes de animación gráfica y elementos multimedia, de acuerdo a los prototipos y modelos.',
     ],
   },
   2: {
-    nombre: 'DESARROLLO DE SOFTWARE Y GESTIÓN DE BASE DE DATOS',
-    competencia: 'Desarrollar aplicaciones de software y administrar datos mediante modelos, lenguajes y tecnologías vigentes.',
+    nombre: 'APLICACIONES WEB',
+    competencia: 'Desarrollar la construcción de programas de los sistemas de información, de acuerdo al diseño funcional, estándares internacionales de TI, buenas prácticas de programación y políticas de seguridad de la organización.',
     indicadores: [
-      'Analizar y diseñar soluciones de software.',
-      'Desarrollar componentes y funcionalidades de aplicaciones.',
-      'Diseñar, implementar y consultar bases de datos.',
-      'Verificar y documentar las soluciones desarrolladas.',
+      'Implementar la base de datos de acuerdo a la arquitectura de los sistemas de información.',
+      'Analizar y diseñar el sistema y determinar los requerimientos necesarios del sistema.',
+      'Documentar un proyecto web basado en el entorno del cliente servidor teniendo en cuenta el diseño de sistemas buenas prácticas y ciclo de vida de desarrollo de sistemas.',
+      'Implementar la base de datos de acuerdo a la arquitectura de los sistemas de información.',
     ],
   },
   3: {
-    nombre: 'GESTIÓN DE APLICACIONES PARA INTERNET Y PRODUCCIÓN MULTIMEDIA',
-    competencia: 'Diseñar y desarrollar aplicaciones web, servicios digitales y componentes multimedia conforme a los requerimientos del usuario.',
+    nombre: 'INTEGRACIÓN DE APLICACIONES WEB Y MÓVILES',
+    competencia: 'Desarrollar las pruebas integrales de los sistemas de información y servicios de TI en la fase de implantación, de acuerdo al diseño funcional, buenas prácticas de TI y políticas de seguridad de la organización.',
     indicadores: [
-      'Diseñar la estructura de páginas y aplicaciones web.',
-      'Implementar componentes y funcionalidades web.',
-      'Administrar recursos y servicios de alojamiento web.',
-      'Integrar elementos multimedia y pruebas de usabilidad.',
+      'Gestionar contenidos digitales de un sitio web adaptables con herramientas y aplicaciones actuales mejorando la comunicación virtual de una empresa',
+      'Implementar aplicaciones para dispositivos móviles acorde a los requerimientos del cliente, niveles de funcionabilidad, buenas prácticas y seguridad de TI.',
+      'Planear e integrar diversos módulos web mediante la gestión en diversas plataformas en la fase de planeación de acuerdo al diseño funcional del sistema.',
+      'Planificar e implementar proyectos tecnológicos relacionados con tecnología móviles teniendo en cuenta los niveles de funcionalidad y seguridad.',
     ],
   },
 };
@@ -81,11 +81,7 @@ const crearBase = (estudiante, detalle = null) => {
   const fechaInicio = String(data.fecha_inicio ?? estudiante?.fecha_inicio ?? '').slice(0, 10);
   const fechaFin = String(data.fecha_fin ?? data.fecha_validacion ?? estudiante?.fecha_fin ?? '').slice(0, 10);
   const fechaNota = String(data.fecha_validacion ?? estudiante?.fecha_validacion ?? '').slice(0, 10);
-  const nombreModulo = String(
-    data.nombre_modulo ??
-    estudiante?.nombre_modulo ??
-    (idModulo === 1 ? 'Módulo I' : idModulo === 2 ? 'Módulo II' : 'Módulo III')
-  ).toUpperCase();
+  const nombreModulo = moduloInfo.nombre;
 
   return {
     alumno: nombreCompleto,
@@ -109,7 +105,7 @@ const crearBase = (estudiante, detalle = null) => {
     fechaInicio,
     fechaFin,
     horas: String(horas),
-    creditos: String(data.creditos ?? estudiante?.creditos ?? ''),
+    creditos: String(data.creditos ?? estudiante?.creditos ?? 4),
     nota: nota === null || nota === undefined || nota === '' ? '' : String(nota),
     fechaNota,
     supervisor: String(data.asesor ?? estudiante?.asesor ?? 'Docente asesor EFSRT').trim(),
@@ -130,6 +126,10 @@ export default function VistaConstanciaPDF({
 }) {
   const idEstudiante = estudiante?.id_estudiante;
   const idModulo = estudiante?.id_modulo;
+  const numeroModulo = Number(
+    estudiante?.numero_modulo ?? estudiante?.id_modulo ?? 1
+  );
+  const requiereContinuacion = numeroModulo === 1 || numeroModulo === 2;
   const claveDetalle = idEstudiante && idModulo ? `${idEstudiante}:${idModulo}` : '';
   const [detalleCargado, setDetalleCargado] = useState({ clave: '', data: null, error: '' });
   const detalle = detalleCargado.clave === claveDetalle ? detalleCargado.data : null;
@@ -221,11 +221,18 @@ export default function VistaConstanciaPDF({
       return;
     }
 
+    const hojas = Array.from(hojaEl.querySelectorAll('.hoja'));
+    if (hojas.length === 0) {
+      window.print();
+      return;
+    }
+
     const styles = Array.from(
       document.querySelectorAll('style, link[rel="stylesheet"]')
     )
       .map((node) => node.outerHTML)
       .join('\n');
+    const hojasHtml = hojas.map((hoja) => hoja.outerHTML).join('\n');
 
     const w = window.open('', '_blank', 'width=900,height=1100');
     if (!w) {
@@ -241,8 +248,9 @@ export default function VistaConstanciaPDF({
         padding: 0 !important;
         background: #fff !important;
         width: 595.3pt;
-        height: 841.9pt;
-        overflow: hidden;
+        height: auto;
+        min-height: 0;
+        overflow: visible;
       }
       .hoja-print-solo {
         position: relative !important;
@@ -251,12 +259,18 @@ export default function VistaConstanciaPDF({
         animation: none !important;
         transform: none !important;
         opacity: 1 !important;
+        page-break-after: always !important;
+        break-after: page !important;
+      }
+      .hoja-print-solo:last-of-type {
+        page-break-after: auto !important;
+        break-after: auto !important;
       }
       .hoja-print-solo .logo-ph {
         border-color: transparent !important;
         color: transparent !important;
       }
-    </style></head><body>${hojaEl.outerHTML}<script>
+    </style></head><body>${hojasHtml}<script>
       window.onload = function () {
         setTimeout(function () {
           window.print();
@@ -305,6 +319,30 @@ export default function VistaConstanciaPDF({
     </div>
   );
 
+  const renderPagina = (contenido) => (
+    <div className={`hoja hoja-print-solo anim-paper${modoLote ? ` hoja-lote${esUltimaLote ? ' hoja-lote-final' : ''}` : ''}`}>
+      {logoIestp
+        ? <img className="logo logo-izq" src={logoIestp} alt="IESTP" />
+        : <div className="logo logo-izq logo-ph">LOGO IESTP</div>}
+      {logoDpw
+        ? <img className="logo logo-der" src={logoDpw} alt="Diseño y Programación Web" />
+        : <div className="logo logo-der logo-ph">LOGO DPW</div>}
+
+      <div className="enc">
+        <p>Dirección Regional de Educación Junín</p>
+        <p>Instituto de Educación Superior Tecnológico Público</p>
+        <p className="nombre">“ANDRÉS AVELINO CÁCERES DORREGARAY”</p>
+      </div>
+      <div className="linea-roja-sup" />
+      <div className="linea-roja-inf" />
+      <div className="pie">
+        <p>Carretera central Km 8.900 – San Agustín – Teléfono: 064421149 – www.institutocajas.edu.pe</p>
+        <p>¡En Cajas se aprende haciendo!</p>
+      </div>
+      {contenido}
+    </div>
+  );
+
   return (
     <div
       className={`constancia-root${modoLote ? ' hoja-lote p-0 min-h-0 bg-none!' : ' w-full min-h-screen p-4 md:p-8'} text-[#0f1b3d]`}
@@ -331,6 +369,7 @@ export default function VistaConstanciaPDF({
         .constancia-root button:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
         .panel { transition: transform .3s cubic-bezier(.2,.7,.2,1), opacity .3s ease; }
         .hoja-wrap { transition: zoom .2s ease; }
+        .hojas-documento { display: flex; flex-direction: column; align-items: center; gap: 24px; }
 
         .hoja {
           position: relative;
@@ -403,7 +442,9 @@ export default function VistaConstanciaPDF({
           html, body { margin: 0 !important; background: #fff !important; }
           .constancia-root { background: #fff !important; padding: 0 !important; min-height: 0 !important; }
           .hoja-wrap { zoom: 1 !important; }
-          .constancia-root:not(.hoja-lote) .hoja { position: fixed !important; left: 0 !important; top: 0 !important; box-shadow: none !important; margin: 0 !important; height: 841.8pt !important; break-after: avoid; }
+          .hojas-documento { display: block; }
+          .constancia-root:not(.hoja-lote) .hoja { position: relative !important; left: auto !important; top: auto !important; box-shadow: none !important; margin: 0 !important; height: 841.8pt !important; break-after: page; page-break-after: always; }
+          .constancia-root:not(.hoja-lote) .hoja:last-child { break-after: auto; page-break-after: auto; }
           .anim-bar, .anim-paper { animation: none !important; opacity: 1 !important; transform: none !important; }
           .hoja .logo-ph { border-color: transparent; color: transparent; }
         }
@@ -593,28 +634,9 @@ export default function VistaConstanciaPDF({
       )}
 
       <div className="hoja-wrap" style={modoLote ? undefined : { zoom }}>
-        <div ref={hojaRef} className={`hoja hoja-print-solo anim-paper${modoLote ? ` hoja-lote${esUltimaLote ? ' hoja-lote-final' : ''}` : ''}`}>
-          {logoIestp
-            ? <img className="logo logo-izq" src={logoIestp} alt="IESTP" />
-            : <div className="logo logo-izq logo-ph">LOGO IESTP</div>}
-          {logoDpw
-            ? <img className="logo logo-der" src={logoDpw} alt="Diseño y Programación Web" />
-            : <div className="logo logo-der logo-ph">LOGO DPW</div>}
-
-          <div className="enc">
-            <p>Dirección Regional de Educación Junín</p>
-            <p>Instituto de Educación Superior Tecnológico Público</p>
-            <p className="nombre">“ANDRÉS AVELINO CÁCERES DORREGARAY”</p>
-          </div>
-          <div className="linea-roja-sup" />
-
-          <div className="linea-roja-inf" />
-          <div className="pie">
-            <p>Carretera central Km 8.900 – San Agustín – Teléfono: 064421149 – www.institutocajas.edu.pe</p>
-            <p>¡En Cajas se aprende haciendo!</p>
-          </div>
-
-          <div className="cuerpo">
+        <div ref={hojaRef} className="hojas-documento">
+          {renderPagina(
+            <div className="cuerpo">
             <p className="overlock t-constancia">CONSTANCIA</p>
             <p className="black t-sub">Experiencias Formativas en Situaciones Reales de Trabajo</p>
 
@@ -668,12 +690,12 @@ export default function VistaConstanciaPDF({
                 <col style={{ width: '107.2pt' }} /><col style={{ width: '118.55pt' }} />
               </colgroup>
               <tbody>
-                <tr><td className="az" colSpan={4}>DATOS DE LA EMPRESA </td></tr>
+                <tr><td className="az" colSpan={4}>DATOS DE LA EMPRESA</td></tr>
                 <tr><td>RAZÓN SOCIAL:</td><td className="val" colSpan={3}>{d.razonSocial}</td></tr>
                 <tr><td>RUC:</td><td className="val" colSpan={3}>{d.ruc}</td></tr>
-                <tr><td>ÁREA: </td><td className="val" colSpan={3}>{d.area}</td></tr>
-                <tr><td>DIRECCIÓN / UBICACIÓN:</td><td className="val" colSpan={3}>{[d.direccion, d.ubicacion].filter(Boolean).join(' — ')}</td></tr>
-                <tr><td>REPRESENTANTE / CARGO:</td><td className="val" colSpan={3}>{[d.representante, d.representanteCargo].filter(Boolean).join(' — ')}</td></tr>
+                <tr><td>ÁREA:</td><td className="val" colSpan={3}>{d.area}</td></tr>
+                <tr><td>DIRECCIÓN:</td><td className="val" colSpan={3}>{d.direccion}</td></tr>
+                <tr><td>REPRESENTANTE:</td><td className="val" colSpan={3}>{d.representante}</td></tr>
                 <tr><td className="az" colSpan={4}>DATOS DE LAS EFSRT</td></tr>
                 <tr>
                   <td>FECHA DE INICIO:</td><td className="c">{formatearCorta(d.fechaInicio)}</td>
@@ -683,41 +705,88 @@ export default function VistaConstanciaPDF({
                   <td>HORAS:</td><td className="c">{d.horas}</td>
                   <td className="lbl">CRÉDITOS:</td><td className="c">{d.creditos}</td>
                 </tr>
-                <tr>
-                  <td>NOTA:</td><td className="c">{d.nota}</td>
-                  <td className="lbl" style={{ fontSize: '7pt', lineHeight: '8.55pt', verticalAlign: 'middle' }}>FECHA DE INFORME DE NOTA.</td>
-                  <td className="c">{formatearCorta(d.fechaNota)}</td>
-                </tr>
-                <tr>
-                  <td style={{ fontSize: '10pt', lineHeight: '12.2pt' }}>DOCENTE SUPERVISOR:</td>
-                  <td className="c" colSpan={3}>{d.supervisor}</td>
-                </tr>
+                {!requiereContinuacion && (
+                  <>
+                    <tr>
+                      <td>NOTA:</td><td className="c">{d.nota}</td>
+                      <td className="lbl" style={{ fontSize: '7pt', lineHeight: '8.55pt', verticalAlign: 'middle' }}>FECHA DE INFORME DE NOTA.</td>
+                      <td className="c">{formatearCorta(d.fechaNota)}</td>
+                    </tr>
+                    <tr>
+                      <td style={{ fontSize: '10pt', lineHeight: '12.2pt' }}>DOCENTE SUPERVISOR:</td>
+                      <td className="c" colSpan={3}>{d.supervisor}</td>
+                    </tr>
+                  </>
+                )}
               </tbody>
             </table>
 
-            <div className="vacio" />
+            {!requiereContinuacion && (
+              <>
+                <div className="vacio" />
+                <p style={{ textAlign: 'right' }}>San Agustín, {formatearFecha(d.fecha)}</p>
+                <div className="vacio" />
+                <table className="firmas">
+                  <colgroup>
+                    <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
+                    <col style={{ width: '116.05pt' }} /><col style={{ width: '34.05pt' }} />
+                    <col style={{ width: '125.05pt' }} />
+                  </colgroup>
+                  <tbody>
+                    <tr>
+                      <td className="l">Jefe de Unidad Académica</td>
+                      <td />
+                      <td className="l">Docente Supervisor</td>
+                      <td />
+                      <td className="l">Coordinador del Programa de Estudios</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </>
+            )}
+            </div>
+          )}
 
-            <p style={{ textAlign: 'right' }}>San Agustín, {formatearFecha(d.fecha)}</p>
-
-            <div className="vacio" />
-
-            <table className="firmas">
-              <colgroup>
-                <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
-                <col style={{ width: '116.05pt' }} /><col style={{ width: '34.05pt' }} />
-                <col style={{ width: '125.05pt' }} />
-              </colgroup>
-              <tbody>
-                <tr>
-                  <td className="l">Jefe de Unidad Académica</td>
-                  <td />
-                  <td className="l">Docente Supervisor</td>
-                  <td />
-                  <td className="l">Coordinador del Programa de Estudios</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          {requiereContinuacion && renderPagina(
+            <div className="cuerpo cuerpo-continuacion">
+              <table>
+                <colgroup>
+                  <col style={{ width: '109.15pt' }} /><col style={{ width: '104.3pt' }} />
+                  <col style={{ width: '107.2pt' }} /><col style={{ width: '118.55pt' }} />
+                </colgroup>
+                <tbody>
+                  <tr>
+                    <td>NOTA:</td><td className="c">{d.nota}</td>
+                    <td className="lbl" style={{ fontSize: '7pt', lineHeight: '8.55pt', verticalAlign: 'middle' }}>FECHA DE INFORME DE NOTA.</td>
+                    <td className="c">{formatearCorta(d.fechaNota)}</td>
+                  </tr>
+                  <tr>
+                    <td style={{ fontSize: '10pt', lineHeight: '12.2pt' }}>DOCENTE SUPERVISOR:</td>
+                    <td className="c" colSpan={3}>{d.supervisor}</td>
+                  </tr>
+                </tbody>
+              </table>
+              <div className="vacio" />
+              <p style={{ textAlign: 'right' }}>San Agustín, {formatearFecha(d.fecha)}</p>
+              <div className="vacio" />
+              <table className="firmas">
+                <colgroup>
+                  <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
+                  <col style={{ width: '116.05pt' }} /><col style={{ width: '34.05pt' }} />
+                  <col style={{ width: '125.05pt' }} />
+                </colgroup>
+                <tbody>
+                  <tr>
+                    <td className="l">Jefe de Unidad Académica</td>
+                    <td />
+                    <td className="l">Docente Supervisor</td>
+                    <td />
+                    <td className="l">Coordinador del Programa de Estudios</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

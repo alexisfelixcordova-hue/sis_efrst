@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import {
   Search,
   Users,
@@ -106,6 +106,8 @@ const estilosAnim = `
 export default function PlantelDocente({
   onVerFicha,
   onAsignarEstudiantes,
+  onVolverAsignar,
+  accionInicial = null,
   darkMode = false,
 }) {
   const cachedDocentes = getCachedData("/docentes");
@@ -134,6 +136,7 @@ export default function PlantelDocente({
 
   const [vistaAsignarActiva, setVistaAsignarActiva] = useState(false);
   const [docenteParaAsignar, setDocenteParaAsignar] = useState(null);
+  const solicitudAsignacionProcesada = useRef(false);
 
   const porPagina = vista === "tarjetas" ? 6 : 5;
 
@@ -204,11 +207,22 @@ export default function PlantelDocente({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const abrirVistaAsignar = (docente = null) => {
+  const abrirVistaAsignar = useCallback((docente = null) => {
     setDocenteParaAsignar(docente);
     setVistaAsignarActiva(true);
     onAsignarEstudiantes?.(docente);
-  };
+  }, [onAsignarEstudiantes]);
+
+  useEffect(() => {
+    if (accionInicial !== "asignar") {
+      solicitudAsignacionProcesada.current = false;
+      return;
+    }
+    if (cargando || solicitudAsignacionProcesada.current) return;
+
+    solicitudAsignacionProcesada.current = true;
+    abrirVistaAsignar(docentes[0] || null);
+  }, [accionInicial, cargando, docentes, abrirVistaAsignar]);
 
   const especialidades = useMemo(() => {
     return [
@@ -302,7 +316,10 @@ export default function PlantelDocente({
     return (
       <main className={`min-h-full ${tema.texto}`}>
         <AsignarEstudiantes
-          onVolver={() => setVistaAsignarActiva(false)}
+          onVolver={() => {
+            setVistaAsignarActiva(false);
+            onVolverAsignar?.();
+          }}
           docentes={docentes}
           docenteInicial={docenteParaAsignar}
           estudiantes={estudiantes}
@@ -660,7 +677,18 @@ export default function PlantelDocente({
                   const alumnos = alumnosDe(docente);
                   const capacidad = capacidadDe(docente);
                   return (
-                    <tr key={docente.id_usuario || docente.id || index} className={`border-t transition ${tema.fila}`}>
+                    <tr
+                      key={docente.id_usuario || docente.id || index}
+                      onClick={() => onVerFicha?.(docente)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          onVerFicha?.(docente);
+                        }
+                      }}
+                      tabIndex={0}
+                      className={`cursor-pointer border-t transition ${tema.fila}`}
+                    >
                       <td className="px-5 py-4">
                         <div className="flex items-center gap-3">
                           <AvatarDocente docente={docente} index={index} nombreCompleto={nombreCompleto} />

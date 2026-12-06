@@ -356,7 +356,19 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
   const Tarjeta = ({ a, i }) => {
     const e = estadoDe(a.estado);
     return (
-      <article style={{ animationDelay: `${i * 60}ms` }} className={`fd-up fd-lift relative overflow-hidden rounded-xl border p-4 pt-5 ${t.borde} ${d ? "bg-slate-900" : "bg-white"}`}>
+      <article
+        role="button"
+        tabIndex={0}
+        onClick={() => abrirExpedienteAlumno(a)}
+        onKeyDown={(event) => {
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            abrirExpedienteAlumno(a);
+          }
+        }}
+        style={{ animationDelay: `${i * 60}ms` }}
+        className={`fd-up fd-lift relative cursor-pointer overflow-hidden rounded-xl border p-4 pt-5 ${t.borde} ${d ? "bg-slate-900" : "bg-white"}`}
+      >
         <span className="absolute inset-x-0 top-0 h-1" style={{ background: e.hex }} />
         <div className="flex items-center gap-3">
           <AvatarEstudiante estudiante={a} className="h-10 w-10 rounded-xl text-[12px] font-bold" fallbackStyle={{ background: `${e.hex}1f`, color: e.hex }} />
@@ -604,7 +616,12 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                       {g.lista.map((a, i) => {
                         const e = estadoDe(a.estado);
                         return (
-                          <tr key={`${g.m}-${a.dni || a.nombre || i}`} style={{ animationDelay: `${i * 45}ms` }} className={`fd-fade group border-b transition-colors ${t.borde} ${t.fila}`}>
+                          <tr
+                            key={`${g.m}-${a.dni || a.nombre || i}`}
+                            onClick={() => abrirExpedienteAlumno(a)}
+                            style={{ animationDelay: `${i * 45}ms` }}
+                            className={`fd-fade group cursor-pointer border-b transition-colors ${t.borde} ${t.fila}`}
+                          >
                             <td className="relative px-5 py-3">
                               <span className="absolute inset-y-2 left-0 w-1 origin-center scale-y-0 rounded-r bg-blue-600 transition-transform group-hover:scale-y-100" />
                               <span className="flex items-center gap-3">
