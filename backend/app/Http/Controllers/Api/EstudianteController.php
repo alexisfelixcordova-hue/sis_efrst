@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Estudiante;
+use App\Support\ReglasPersona;
 use App\Support\TextoUnicode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
@@ -145,17 +146,17 @@ class EstudianteController extends Controller
         ]);
 
         $validated = $request->validate([
-            'dni' => 'required|string|max:8|unique:estudiantes,dni',
-            'nombres' => 'required|string|max:100',
-            'apellidos' => 'required|string|max:100',
+            'dni' => ['bail', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:estudiantes,dni'],
+            'nombres' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'apellidos' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'correo' => 'nullable|email|max:100|unique:estudiantes,correo',
-            'telefono' => 'nullable|string|max:20',
+            'telefono' => ['nullable', 'string', 'regex:/^[0-9]{9}$/'],
             'programa_estudios' => 'nullable|string|in:Diseño y Programación Web|max:100',
             'semestre' => 'required|string|max:20',
             'direccion' => 'nullable|string|max:150',
             'estado' => 'nullable|string|max:50',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
-        ]);
+        ], ReglasPersona::mensajes());
 
         $validated['programa_estudios'] = self::PROGRAMA_ESTUDIOS;
         if (empty($validated['estado'])) {
@@ -227,18 +228,18 @@ class EstudianteController extends Controller
         ]);
 
         $validated = $request->validate([
-            'dni' => 'sometimes|string|max:8|unique:estudiantes,dni,' . $id . ',id_estudiante',
-            'nombres' => 'sometimes|string|max:100',
-            'apellidos' => 'sometimes|string|max:100',
+            'dni' => ['sometimes', 'bail', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:estudiantes,dni,' . $id . ',id_estudiante'],
+            'nombres' => ['sometimes', 'bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'apellidos' => ['sometimes', 'bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'correo' => 'nullable|email|max:100|unique:estudiantes,correo,' . $id . ',id_estudiante',
-            'telefono' => 'nullable|string|max:20',
+            'telefono' => ['sometimes', 'nullable', 'string', 'regex:/^[0-9]{9}$/'],
             'programa_estudios' => 'sometimes|nullable|string|in:Diseño y Programación Web|max:100',
             'semestre' => 'sometimes|string|max:20',
             'direccion' => 'sometimes|nullable|string|max:150',
             'estado' => 'sometimes|string|max:50',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'eliminar_foto' => 'nullable',
-        ]);
+        ], ReglasPersona::mensajes());
         if (array_key_exists('programa_estudios', $validated)) {
             $validated['programa_estudios'] = self::PROGRAMA_ESTUDIOS;
         }

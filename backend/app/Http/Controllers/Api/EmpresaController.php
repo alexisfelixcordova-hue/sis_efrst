@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Empresa;
 use App\Models\RepresentanteEmpresa;
+use App\Support\ReglasPersona;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -46,7 +47,7 @@ class EmpresaController extends Controller
             'ruc'                        => 'required|string|size:11|regex:/^[0-9]{11}$/|unique:empresas_convenio,ruc',
             'razon_social'               => 'required|string|max:150',
             'id_representante_empresa'   => 'nullable|integer|exists:empresa_representantes,id_representante_empresa',
-            'supervisor_empresa_nombre'  => 'nullable|string|max:150',
+            'supervisor_empresa_nombre'  => ['nullable', 'string', 'max:150', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'supervisor_empresa_cargo'   => 'nullable|string|max:100',
             'telefono'                   => 'nullable|string|max:50',
             'correo_electronico'         => 'nullable|email|max:255',
@@ -58,7 +59,7 @@ class EmpresaController extends Controller
             'provincia'                  => 'nullable|string|max:100',
             'distrito'                   => 'nullable|string|max:100',
             'ubigeo'                     => 'nullable|string|max:6',
-        ]);
+        ], ReglasPersona::mensajes());
 
         $empresa = DB::transaction(function () use ($datos) {
             $datosEmpresa = collect($datos)
@@ -113,11 +114,11 @@ class EmpresaController extends Controller
         $empresa = Empresa::where('id_empresa', $id)->firstOrFail();
 
         $datos = $request->validate([
-            'nombre'   => 'required|string|max:150',
+            'nombre'   => ['required', 'string', 'max:150', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'cargo'    => 'nullable|string|max:100',
             'telefono' => 'nullable|string|max:50',
             'correo'   => 'nullable|email|max:150',
-        ]);
+        ], ReglasPersona::mensajes());
 
         $representante = $empresa->representantes()->create($datos);
 
@@ -145,11 +146,11 @@ class EmpresaController extends Controller
             ->firstOrFail();
 
         $datos = $request->validate([
-            'nombre'   => 'required|string|max:150',
+            'nombre'   => ['required', 'string', 'max:150', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'cargo'    => 'nullable|string|max:100',
             'telefono' => 'nullable|string|max:50',
             'correo'   => 'nullable|email|max:150',
-        ]);
+        ], ReglasPersona::mensajes());
 
         $representante->update($datos);
 

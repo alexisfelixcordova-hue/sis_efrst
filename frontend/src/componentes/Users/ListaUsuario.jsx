@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import api, { getCachedData } from '../../api/axios.js';
 import { resolverUrlFotoUsuario } from '../../utils/fotoUsuario.js';
+import { validarDatosPersona } from '../../utils/validacionesPersona.js';
 const POR_PAGINA = 6;
 
 /* ---------- Animaciones (keyframes propios) ---------- */
@@ -389,6 +390,12 @@ export default function ListaUsuario({ onIrCrear }) {
         event.preventDefault();
         if (!usuarioEditando || !datosEdicion || guardandoEdicion) return;
 
+        const errorValidacion = validarDatosPersona(datosEdicion);
+        if (errorValidacion) {
+            mostrarAlerta(errorValidacion, 'error');
+            return;
+        }
+
         setGuardandoEdicion(true);
         try {
             const { password, password_confirmation, ...datosUsuario } = datosEdicion;
@@ -584,7 +591,7 @@ export default function ListaUsuario({ onIrCrear }) {
 
             {/* Alerta */}
             {alerta.mensaje && (
-                <div className="lu-alert-in relative overflow-hidden flex items-center gap-3 px-4 py-3.5 rounded-xl text-sm font-medium border border-slate-200 bg-white text-slate-800 shadow-sm" role="status">
+                <div className="lu-alert-in fixed right-5 top-5 z-[80] flex w-[calc(100%-2.5rem)] max-w-md items-center gap-3 overflow-hidden rounded-xl border border-slate-200 bg-white px-4 py-3.5 text-sm font-medium text-slate-800 shadow-xl" role={alerta.tipo === 'error' ? 'alert' : 'status'}>
                     <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-full text-white [&>svg]:h-4 [&>svg]:w-4 ${ea.icono}`}><ea.Ico /></span>
                     <span className="flex-1">{alerta.mensaje}</span>
                     <button
@@ -972,11 +979,11 @@ export default function ListaUsuario({ onIrCrear }) {
                             </div>
                             </div>
                             {[
-                                { key: 'dni', label: 'DNI', required: true, maxLength: 15 },
+                                { key: 'dni', label: 'DNI', required: true },
                                 { key: 'nombres', label: 'Nombres', required: true, maxLength: 100 },
                                 { key: 'apellidos', label: 'Apellidos', required: true, maxLength: 100 },
                                 { key: 'correo', label: 'Correo electrónico', required: true, type: 'email', maxLength: 150 },
-                                { key: 'telefono', label: 'Teléfono', required: false, maxLength: 20 },
+                                { key: 'telefono', label: 'Teléfono', required: false },
                             ].map((campo) => (
                                 <label
                                     key={campo.key}
@@ -999,6 +1006,11 @@ export default function ListaUsuario({ onIrCrear }) {
                                         }
                                         className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
                                     />
+                                    {['nombres', 'apellidos'].includes(campo.key) && (
+                                        <span className="block text-[10px] font-normal text-slate-400">
+                                            Solo letras, espacios, guiones o apóstrofos.
+                                        </span>
+                                    )}
                                 </label>
                             ))}
                             <label className="space-y-1.5 text-xs font-semibold text-slate-700">

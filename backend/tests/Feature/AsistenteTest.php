@@ -17,7 +17,7 @@ class AsistenteTest extends TestCase
             'services.gemini.api_key' => 'test-gemini-key',
             'services.gemini.model' => 'gemini-test-model',
         ]);
-        Cache::put('asistente_datos_sistema', 'Datos actuales: sin datos.', 30);
+        Cache::put('asistente_datos_sistema_1_1', 'Datos actuales: sin datos.', 30);
         Http::fake([
             'generativelanguage.googleapis.com/*' => Http::response([
                 'candidates' => [[
@@ -30,11 +30,14 @@ class AsistenteTest extends TestCase
 
         $usuario = new User;
         $usuario->setAttribute('id_usuario', 1);
+        $usuario->setAttribute('id_rol', 1);
         Sanctum::actingAs($usuario);
 
         $this->postJson('/api/asistente', [
-            'mensaje' => '¿Dónde reviso un expediente?',
-            'historial' => [],
+            'mensaje' => 'Busca DNI 12345678, correo usuario@example.com, de Juan Pérez.',
+            'historial' => [
+                ['rol' => 'user', 'texto' => 'Mi DNI es 87654321 y soy María López.'],
+            ],
         ])->assertOk()->assertJson([
             'success' => true,
             'respuesta' => 'Puedes revisar el expediente desde el menú principal.',
@@ -42,6 +45,11 @@ class AsistenteTest extends TestCase
 
         Http::assertSent(fn (ClientRequest $request) => $request->hasHeader('x-goog-api-key', 'test-gemini-key')
             && str_contains($request->url(), 'gemini-test-model')
+            && ! str_contains($request->body(), '12345678')
+            && ! str_contains($request->body(), '87654321')
+            && ! str_contains($request->body(), 'usuario@example.com')
+            && ! str_contains($request->body(), 'Juan Pérez')
+            && ! str_contains($request->body(), 'María López')
         );
     }
 
@@ -52,6 +60,7 @@ class AsistenteTest extends TestCase
 
         $usuario = new User;
         $usuario->setAttribute('id_usuario', 1);
+        $usuario->setAttribute('id_rol', 1);
         Sanctum::actingAs($usuario);
 
         $this->postJson('/api/asistente', [

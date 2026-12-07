@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Pencil, X, Save, Loader2, IdCard, Phone } from "lucide-react";
+import { nombreValido } from "../../../../utils/validacionesPersona";
 
 /* ========== Funciones de ayuda (también las usan ResumenAlumno, CabeceraExpediente y ExpedienteAlumno) ========== */
 
@@ -178,6 +179,9 @@ function validar(form) {
   for (const c of TODOS) {
     const v = (form[c.id] ?? "").trim();
     if (c.requerido && !v) errores[c.id] = "Obligatorio";
+    else if (v && ["nombres", "apellidos"].includes(c.id) && !nombreValido(v)) {
+      errores[c.id] = "Solo letras, espacios, guiones o apóstrofos";
+    }
     else if (v && c.tipo === "dni" && !/^\d{8}$/.test(v)) errores[c.id] = "Debe tener 8 dígitos";
     else if (v && c.tipo === "email" && !/^\S+@\S+\.\S+$/.test(v)) errores[c.id] = "Correo no válido";
     else if (v && c.tipo === "tel" && !/^\d{9}$/.test(v)) errores[c.id] = "Debe tener 9 dígitos";
@@ -239,7 +243,16 @@ export default function DatosPersonales({
       await onGuardar?.(cambios);
       setEditando(false);
     } catch (err) {
-      setError(err.message || "No se pudo guardar");
+      const erroresServidor = err.response?.data?.errors;
+      const primerError = erroresServidor
+        ? Object.values(erroresServidor).flat().find(Boolean)
+        : null;
+      setError(
+        primerError ||
+          err.response?.data?.message ||
+          err.message ||
+          "No se pudo guardar"
+      );
     }
     setGuardando(false);
   };
@@ -316,7 +329,6 @@ export default function DatosPersonales({
                               id={`dp-${c.id}`}
                               type={c.tipo === "email" ? "email" : "text"}
                               inputMode={c.tipo === "dni" || c.tipo === "tel" ? "numeric" : undefined}
-                              maxLength={c.tipo === "dni" ? 8 : c.tipo === "tel" ? 9 : undefined}
                               value={form[c.id] ?? ""}
                               onChange={(e) => setForm({ ...form, [c.id]: e.target.value })}
                               className={input(Boolean(errores[c.id]))}

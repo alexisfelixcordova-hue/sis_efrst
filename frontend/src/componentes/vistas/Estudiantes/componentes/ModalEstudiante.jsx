@@ -12,6 +12,7 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import api from "../../../../api/axios";
+import { validarDatosPersona } from "../../../../utils/validacionesPersona";
 
 const formularioVacio = {
   dni: "",
@@ -82,7 +83,7 @@ export default function ModalEstudiante({
 
   if (!isOpen) return null;
 
-  const dniCompleto = formData.dni.length === 8;
+  const dniCompleto = /^\d{8}$/.test(formData.dni);
 
   // Consulta RENIEC (vía tu backend) y completa nombres y apellidos
   const buscarDniReniec = async () => {
@@ -155,10 +156,24 @@ export default function ModalEstudiante({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setGuardando(true);
     setErrorMsg("");
     setOkMsg("");
 
+    const errorValidacion = validarDatosPersona(formData);
+    if (errorValidacion) {
+      setErrorMsg(errorValidacion);
+      return;
+    }
+    if (formData.correo && !/^\S+@\S+\.\S+$/.test(formData.correo)) {
+      setErrorMsg("Ingresa un correo electrónico válido.");
+      return;
+    }
+    if (!String(formData.semestre ?? "").trim()) {
+      setErrorMsg("El semestre es obligatorio.");
+      return;
+    }
+
+    setGuardando(true);
     try {
       // Usamos FormData por si se envía imagen junto con los campos
       const payload = new FormData();
@@ -190,8 +205,14 @@ export default function ModalEstudiante({
       onClose();
     } catch (err) {
       console.error("Error al guardar estudiante:", err);
+      const erroresServidor = err.response?.data?.errors;
+      const primerError = erroresServidor
+        ? Object.values(erroresServidor).flat().find(Boolean)
+        : null;
       setErrorMsg(
-        err.response?.data?.message || "Verifica los campos e intenta nuevamente."
+        primerError ||
+          err.response?.data?.message ||
+          "Verifica los campos e intenta nuevamente."
       );
     } finally {
       setGuardando(false);
@@ -241,7 +262,7 @@ export default function ModalEstudiante({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 max-h-[85vh] overflow-y-auto space-y-6">
+        <form onSubmit={handleSubmit} noValidate className="p-6 max-h-[85vh] overflow-y-auto space-y-6">
           {/* Título principal del formulario */}
           <div className="border-b border-inherit pb-3">
             <h2 className="text-xl font-bold tracking-tight">
@@ -252,7 +273,7 @@ export default function ModalEstudiante({
           </div>
 
           {errorMsg && (
-            <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+            <div role="alert" className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700">
               <AlertCircle size={18} className="shrink-0" />
               <span>{errorMsg}</span>
             </div>
@@ -334,7 +355,6 @@ export default function ModalEstudiante({
                       <input
                         type="text"
                         inputMode="numeric"
-                        maxLength="8"
                         required
                         value={formData.dni}
                         onChange={(e) => setFormData({ ...formData, dni: e.target.value.trim() })}
@@ -492,8 +512,8 @@ export default function ModalEstudiante({
                   </label>
                   <div className="sm:col-span-8 flex items-center gap-3">
                     <input
-                      type="text"
-                      maxLength="20"
+                      type="tel"
+                      inputMode="numeric"
                       value={formData.telefono}
                       onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
                       placeholder="987654321"

@@ -7,6 +7,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use App\Models\User;
+use App\Support\ReglasPersona;
 use App\Support\TextoUnicode;
 use Throwable;
 
@@ -87,17 +88,17 @@ class AuthController extends Controller
         TextoUnicode::normalizarCampos($request, ['name', 'nombres', 'apellidos']);
 
         $request->validate([
-            'dni'       => 'required|string|numeric|digits:8|unique:usuarios,dni',
-            'name'      => 'required_without:nombres|string|max:100',
-            'nombres'   => 'required_without:name|string|max:100',
-            'apellidos' => 'required|string|max:100',
+            'dni'       => ['bail', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:usuarios,dni'],
+            'name'      => ['bail', 'required_without:nombres', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'nombres'   => ['bail', 'required_without:name', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'apellidos' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'correo'    => 'required|email|max:150|unique:usuarios,correo',
             'password'  => 'required|min:6',
             'rol_id'    => 'sometimes|integer|exists:roles,id_rol',
             'id_rol'    => 'sometimes|integer|exists:roles,id_rol',
-            'telefono'  => 'nullable|string|max:20',
+            'telefono'  => ['nullable', 'string', 'regex:/^[0-9]{9}$/'],
             'foto'      => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048'
-        ]);
+        ], ReglasPersona::mensajes());
 
         // Determinamos el rol a asignar (por defecto 2 = Docente si no se especifica)
         $idRolAsignado = $request->rol_id ?? $request->id_rol ?? 2;
@@ -179,16 +180,17 @@ class AuthController extends Controller
         $keyName = $usuario->getKeyName();
 
         $request->validate([
-            'nombres'   => 'sometimes|required|string|max:100',
-            'apellidos' => 'sometimes|required|string|max:100',
-            'dni'       => 'sometimes|required|string|max:15|unique:usuarios,dni,' . $primaryKey . ',' . $keyName,
+            'name'      => ['sometimes', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'nombres'   => ['sometimes', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'apellidos' => ['sometimes', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'dni'       => ['sometimes', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:usuarios,dni,' . $primaryKey . ',' . $keyName],
             'correo'    => 'sometimes|required|email|max:150|unique:usuarios,correo,' . $primaryKey . ',' . $keyName,
-            'telefono'  => 'nullable|string|max:20',
+            'telefono'  => ['sometimes', 'nullable', 'string', 'regex:/^[0-9]{9}$/'],
             'rol_id'    => 'sometimes|integer|exists:roles,id_rol',
             'id_rol'    => 'sometimes|integer|exists:roles,id_rol',
             'foto'      => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'password'  => 'sometimes|nullable|string|min:8|confirmed',
-        ]);
+        ], ReglasPersona::mensajes());
 
         $datosActualizacion = [
             'nombres'   => $request->name ?? $request->nombres ?? $usuario->nombres,

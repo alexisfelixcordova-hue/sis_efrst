@@ -76,11 +76,12 @@ class UsuarioFotoTest extends TestCase
 
         $response = $this->post('/api/usuarios', [
             'dni' => '12345678',
-            'name' => 'Ana',
-            'apellidos' => 'Prueba',
+            'name' => 'Ana María',
+            'apellidos' => 'Pérez Gómez',
             'correo' => 'ana@example.com',
             'password' => 'password123',
             'rol_id' => 2,
+            'telefono' => '987654321',
             'foto' => UploadedFile::fake()->image('ana.png'),
         ])->assertCreated();
 
@@ -88,6 +89,57 @@ class UsuarioFotoTest extends TestCase
         $this->assertStringStartsWith('/storage/perfiles/', $foto);
         Storage::disk('public')->assertExists(substr($foto, strlen('/storage/')));
         $this->assertSame($foto, \Illuminate\Support\Facades\DB::table('usuarios')->value('foto_perfil'));
+    }
+
+    public function test_create_rejects_invalid_dni_phone_and_names_with_spanish_errors(): void
+    {
+        DB::table('roles')->insert([
+            'id_rol' => 2,
+            'nombre_rol' => 'Docente',
+        ]);
+
+        $administrador = new User();
+        $administrador->setAttribute('id_usuario', 1);
+        $administrador->setAttribute('id_rol', 1);
+        Sanctum::actingAs($administrador);
+
+        $this->postJson('/api/usuarios', [
+            'dni' => '1234567',
+            'name' => 'Ana3',
+            'apellidos' => 'Prueba',
+            'correo' => 'ana@example.com',
+            'password' => 'password123',
+            'rol_id' => 2,
+            'telefono' => '12345678',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['dni', 'name', 'telefono'])
+            ->assertJsonPath('errors.dni.0', 'El DNI debe tener exactamente 8 dígitos.');
+    }
+
+    public function test_update_rejects_invalid_dni_phone_and_names(): void
+    {
+        DB::table('usuarios')->insert([
+            'id_usuario' => 2,
+            'dni' => '87654321',
+            'nombres' => 'Luis',
+            'apellidos' => 'Prueba',
+            'correo' => 'luis@example.com',
+            'contrasena_hash' => Hash::make('contrasena-vigente'),
+            'id_rol' => 2,
+        ]);
+
+        $administrador = new User();
+        $administrador->setAttribute('id_usuario', 1);
+        $administrador->setAttribute('id_rol', 1);
+        Sanctum::actingAs($administrador);
+
+        $this->putJson('/api/usuarios/2', [
+            'dni' => '123',
+            'nombres' => 'Luis2',
+            'apellidos' => 'Prueba',
+            'telefono' => '12345',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['dni', 'nombres', 'telefono']);
     }
 
     public function test_admin_can_change_user_password_without_exposing_it_in_the_response(): void

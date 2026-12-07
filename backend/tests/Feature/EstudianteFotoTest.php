@@ -108,4 +108,40 @@ class EstudianteFotoTest extends TestCase
         ])->assertUnprocessable()
             ->assertJsonValidationErrors('programa_estudios');
     }
+
+    public function test_student_creation_rejects_invalid_personal_fields(): void
+    {
+        $usuario = new User();
+        $usuario->setAttribute('id_usuario', 29);
+        Sanctum::actingAs($usuario);
+
+        $this->postJson('/api/estudiantes', [
+            'dni' => '12345',
+            'nombres' => 'Ana3',
+            'apellidos' => 'Prueba',
+            'telefono' => '1234',
+            'semestre' => 'VI Semestre',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['dni', 'nombres', 'telefono']);
+    }
+
+    public function test_student_update_rejects_invalid_personal_fields(): void
+    {
+        $usuario = new User();
+        $usuario->setAttribute('id_usuario', 29);
+        Sanctum::actingAs($usuario);
+
+        $estudiante = Estudiante::create([
+            'dni' => '98765432',
+            'nombres' => 'Ana',
+            'apellidos' => 'Prueba',
+            'semestre' => 'VI Semestre',
+        ]);
+
+        $this->putJson('/api/estudiantes/'.$estudiante->id_estudiante, [
+            'nombres' => 'Ana3',
+            'telefono' => '1234',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors(['nombres', 'telefono']);
+    }
 }

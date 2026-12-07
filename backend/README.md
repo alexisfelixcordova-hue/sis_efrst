@@ -31,6 +31,8 @@ Configura `FRONTEND_URL` y las variables `MAIL_*` en el `.env` del servidor con 
 
 El asistente consulta Gemini. Configura `GEMINI_API_KEY` como variable de entorno en Render; no guardes ni compartas la clave en el repositorio. `GEMINI_MODEL` es opcional y por defecto usa `gemini-flash-lite-latest`. Después de añadir o cambiar variables en Render, reinicia o despliega el servicio para que Laravel vuelva a cargar su configuración.
 
+Las listas se consultan localmente y se limitan al rol: administración institucional, docentes con sus estudiantes asignados y estudiantes con sus propios registros. Gemini recibe conteos dentro de ese alcance, no filas del sistema; los mensajes e historiales también filtran patrones comunes de identificadores, correos y nombres propios. El asistente todavía no crea ni modifica registros.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

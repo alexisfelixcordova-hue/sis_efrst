@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import api from '../../api/axios.js';
+import { validarDatosPersona } from '../../utils/validacionesPersona.js';
 
 const DOMINIO = 'worldnic.edu.pe';
 
@@ -280,7 +281,8 @@ export default function AgregarUsuario({ onVolver }) {
     }, [alerta]);
 
     const mostrarAlerta = (mensaje, tipo) => setAlerta({ id: Date.now(), mensaje, tipo });
-    const set = (campo) => (e) => setFormData({ ...formData, [campo]: e.target.value });
+    const set = (campo) => (e) =>
+        setFormData((actual) => ({ ...actual, [campo]: e.target.value }));
 
     const elegirFoto = (e) => {
         const archivo = e.target.files?.[0];
@@ -306,6 +308,12 @@ export default function AgregarUsuario({ onVolver }) {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+        const errorValidacion = validarDatosPersona(formData);
+        if (errorValidacion) {
+            mostrarAlerta(errorValidacion, 'error');
+            return;
+        }
+
         setCargando(true);
         try {
             let cuerpo = formData;
@@ -326,7 +334,7 @@ export default function AgregarUsuario({ onVolver }) {
         } catch (error) {
             const erroresValidacion = Object.values(error.response?.data?.errors || {}).flat().join(' ');
             mostrarAlerta(
-                error.response?.data?.message || erroresValidacion || 'No se pudo registrar el usuario.',
+                erroresValidacion || error.response?.data?.message || 'No se pudo registrar el usuario.',
                 'error'
             );
         } finally {
@@ -440,16 +448,18 @@ export default function AgregarUsuario({ onVolver }) {
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                             <Campo id="au-nombres" label="Nombres" requerido>
-                                <input id="au-nombres" type="text" value={formData.name} onChange={set('name')} placeholder="Juan Carlos" className={claseInput} required />
+                                <input id="au-nombres" type="text" value={formData.name} onChange={set('name')} placeholder="Juan Carlos" maxLength={100} className={claseInput} required />
+                                <span className="text-[10px] font-normal text-slate-400">Solo letras, espacios, guiones o apóstrofos.</span>
                             </Campo>
                             <Campo id="au-apellidos" label="Apellidos" requerido>
-                                <input id="au-apellidos" type="text" value={formData.apellidos} onChange={set('apellidos')} placeholder="Pérez Gómez" className={claseInput} required />
+                                <input id="au-apellidos" type="text" value={formData.apellidos} onChange={set('apellidos')} placeholder="Pérez Gómez" maxLength={100} className={claseInput} required />
+                                <span className="text-[10px] font-normal text-slate-400">Solo letras, espacios, guiones o apóstrofos.</span>
                             </Campo>
                             <Campo id="au-dni" label="DNI" requerido>
-                                <input id="au-dni" type="text" inputMode="numeric" maxLength="15" value={formData.dni} onChange={set('dni')} placeholder="45678996" className={`${claseInput} tabular-nums`} required />
+                                <input id="au-dni" type="text" inputMode="numeric" value={formData.dni} onChange={set('dni')} placeholder="45678996" className={`${claseInput} tabular-nums`} required />
                             </Campo>
                             <Campo id="au-tel" label="Teléfono">
-                                <input id="au-tel" type="tel" value={formData.telefono} onChange={set('telefono')} placeholder="987654321" className={`${claseInput} tabular-nums`} />
+                                <input id="au-tel" type="tel" inputMode="numeric" value={formData.telefono} onChange={set('telefono')} placeholder="987654321" className={`${claseInput} tabular-nums`} />
                             </Campo>
                         </div>
                     </Tarjeta>

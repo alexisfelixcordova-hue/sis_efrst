@@ -10,6 +10,7 @@ import {
   Loader2,
 } from "lucide-react";
 import api from "../../../../api/axios";
+import { nombreValido } from "../../../../utils/validacionesPersona";
 
 // Columnas que se aceptan en el archivo (se ignoran tildes, mayúsculas y espacios)
 const ALIAS = {
@@ -31,13 +32,13 @@ const ALIAS = {
 
 // Longitudes máximas según la tabla public.estudiantes
 const LIMITES = {
-  dni: 15,
+  dni: 8,
   nombres: 100,
   apellidos: 100,
   programa_estudios: 100,
   semestre: 20,
   correo: 100,
-  telefono: 20,
+  telefono: 9,
   direccion: 150,
   estado: 50,
 };
@@ -151,8 +152,18 @@ export default function ModalImportarEstudiantes({
         }
       });
 
-      if (fila.dni && !/^[A-Za-z0-9]+$/.test(fila.dni)) {
-        errores.push("DNI solo admite letras y números");
+      if (fila.dni && !/^\d{8}$/.test(fila.dni)) {
+        errores.push("DNI debe tener exactamente 8 dígitos");
+      }
+
+      ["nombres", "apellidos"].forEach((campo) => {
+        if (fila[campo] && !nombreValido(fila[campo])) {
+          errores.push(`${ETIQUETAS[campo]} solo debe contener letras, espacios, guiones o apóstrofos`);
+        }
+      });
+
+      if (fila.telefono && !/^\d{9}$/.test(fila.telefono)) {
+        errores.push("El celular debe contener exactamente 9 dígitos");
       }
 
       if (fila.correo && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(fila.correo)) {
@@ -262,7 +273,7 @@ export default function ModalImportarEstudiantes({
     const fallidos = [];
 
     for (let i = 0; i < validas.length; i++) {
-      const { numero, errores, ...completo } = validas[i];
+      const { numero, errores: _errores, ...completo } = validas[i];
       // Los campos opcionales vacíos se omiten para que apliquen los DEFAULT de la BD
       const datos = Object.fromEntries(
         Object.entries(completo).filter(([, v]) => v !== "")
@@ -274,7 +285,11 @@ export default function ModalImportarEstudiantes({
         correctos++;
       } catch (err) {
         console.error(`Error en fila ${numero}:`, err);
-        fallidos.push(numero);
+        const erroresServidor = err.response?.data?.errors;
+        const detalle = erroresServidor
+          ? Object.values(erroresServidor).flat().find(Boolean)
+          : err.response?.data?.message || "Error al registrar esta fila";
+        fallidos.push({ numero, detalle });
       }
       setProgreso(i + 1);
     }
@@ -327,7 +342,7 @@ export default function ModalImportarEstudiantes({
               </p>
               {resumen.fallidos.length > 0 && (
                 <p className="text-sm text-rose-500">
-                  No se pudieron guardar las filas: {resumen.fallidos.join(", ")}.
+                  No se pudieron guardar las filas:                   {resumen.fallidos.map(({ numero, detalle }) => `${numero}: ${detalle}`).join("; ")}.
                 </p>
               )}
             </div>
