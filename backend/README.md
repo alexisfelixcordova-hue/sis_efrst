@@ -21,6 +21,12 @@ Laravel is a web application framework with expressive, elegant syntax. We belie
 
 Laravel is accessible, powerful, and provides tools required for large, robust applications.
 
+## Recuperación de contraseña
+
+Para recuperar el acceso, cada cuenta debe tener una dirección de correo que pueda recibir mensajes. Antes de cerrar sesión, el administrador puede actualizar su dirección desde la edición de usuarios.
+
+Configura `FRONTEND_URL` y las variables `MAIL_*` en el `.env` del servidor con la URL pública del frontend y las credenciales SMTP. Después, ejecuta `php artisan migrate --force` para preparar la tabla de tokens. Los enlaces vencen en 60 minutos y solo pueden usarse una vez.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

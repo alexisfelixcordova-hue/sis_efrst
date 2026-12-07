@@ -20,9 +20,12 @@ use App\Http\Controllers\Api\ReporteController;
 use App\Http\Controllers\Api\DashboardController;
 use App\Http\Controllers\Api\ProyectoController;
 use App\Http\Controllers\Api\NotificacionController;
+use App\Http\Controllers\Api\PasswordResetController;
 
 // Rutas públicas
 Route::post('/login', [AuthController::class, 'login']);
+Route::post('/password/forgot', [PasswordResetController::class, 'sendLink']);
+Route::post('/password/reset', [PasswordResetController::class, 'reset']);
 
 // Rutas protegidas
 Route::middleware('auth:sanctum')->group(function () {

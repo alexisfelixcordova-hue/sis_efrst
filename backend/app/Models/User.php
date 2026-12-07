@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Notifications\UserPasswordResetNotification;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
@@ -13,6 +14,7 @@ class User extends Authenticatable
 
     // Tabla real en PostgreSQL y su clave primaria
     protected $table = 'usuarios';
+
     protected $primaryKey = 'id_usuario';
 
     // Campos permitidos para asignación masiva
@@ -52,6 +54,16 @@ class User extends Authenticatable
     public function getAuthPassword()
     {
         return $this->contrasena_hash;
+    }
+
+    public function getEmailForPasswordReset()
+    {
+        return $this->correo;
+    }
+
+    public function sendPasswordResetNotification($token)
+    {
+        $this->notify(new UserPasswordResetNotification($token));
     }
 
     // Relación con la tabla roles

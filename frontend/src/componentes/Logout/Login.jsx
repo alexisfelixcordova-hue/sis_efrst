@@ -7,6 +7,7 @@ import {
   LockKeyhole,
   UserRound,
   X,
+  CheckCircle2,
 } from "lucide-react";
 import fotoLogin from "../../assets/portada-login.webp";
 import LogoInstituto from "../../assets/LogoInstituto-login.webp";
@@ -127,9 +128,16 @@ function useEscritura(palabras, activo, inicio = 0) {
 }
 
 export default function Login({ foto = fotoLogin, onLogin, onExito }) {
-  const [abierto, setAbierto] = useState(false);
+  const parametrosIniciales = new URLSearchParams(window.location.search);
+  const tokenInicial = parametrosIniciales.get("token") || "";
+  const [abierto, setAbierto] = useState(Boolean(tokenInicial));
+  const [modo, setModo] = useState(tokenInicial ? "reset" : "login");
   const [correo, setCorreo] = useState("");
   const [password, setPassword] = useState("");
+  const [correoRecuperacion, setCorreoRecuperacion] = useState(parametrosIniciales.get("correo") || "");
+  const [tokenRestablecimiento, setTokenRestablecimiento] = useState(tokenInicial);
+  const [nuevaPassword, setNuevaPassword] = useState("");
+  const [confirmacionPassword, setConfirmacionPassword] = useState("");
   const [ver, setVer] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [fase, setFase] = useState("idle"); // idle | cargando | exito
@@ -208,6 +216,66 @@ export default function Login({ foto = fotoLogin, onLogin, onExito }) {
     }
   };
 
+  const solicitarEnlace = async (e) => {
+    e.preventDefault();
+    if (cargando) return;
+    setCargando(true);
+    setToast(null);
+
+    try {
+      await api.post("/password/forgot", { correo: correoRecuperacion });
+      setModo("login");
+      setCorreo(correoRecuperacion);
+      setToast({
+        id: Date.now(),
+        tipo: "success",
+        mensaje: "Si existe una cuenta con ese correo, recibirás instrucciones para restablecer la contraseña.",
+      });
+    } catch (err) {
+      setToast({
+        id: Date.now(),
+        mensaje: err?.response?.data?.message || "No se pudo solicitar el enlace. Inténtalo más tarde.",
+      });
+    } finally {
+      setCargando(false);
+    }
+  };
+
+  const restablecerPassword = async (e) => {
+    e.preventDefault();
+    if (cargando) return;
+    setCargando(true);
+    setToast(null);
+
+    try {
+      const response = await api.post("/password/reset", {
+        correo: correoRecuperacion,
+        token: tokenRestablecimiento,
+        password: nuevaPassword,
+        password_confirmation: confirmacionPassword,
+      });
+      setModo("login");
+      setCorreo(correoRecuperacion);
+      setPassword("");
+      setNuevaPassword("");
+      setConfirmacionPassword("");
+      setTokenRestablecimiento("");
+      window.history.replaceState({}, "", window.location.pathname);
+      setToast({
+        id: Date.now(),
+        tipo: "success",
+        mensaje: response.data?.message || "Contraseña restablecida. Ya puedes iniciar sesión.",
+      });
+    } catch (err) {
+      setToast({
+        id: Date.now(),
+        mensaje: err?.response?.data?.message || "No se pudo restablecer la contraseña.",
+      });
+    } finally {
+      setCargando(false);
+    }
+  };
+
   const handleCoverKeyDown = (e) => {
     if (!abierto && (e.key === "Enter" || e.key === " ")) {
       e.preventDefault();
@@ -234,10 +302,16 @@ export default function Login({ foto = fotoLogin, onLogin, onExito }) {
           style={{ animation: "lg-toast .4s cubic-bezier(.2,.8,.2,1) both" }}
           className="fixed right-4 top-4 z-[80] w-[min(25rem,calc(100vw-2rem))] overflow-hidden rounded-xl bg-white shadow-2xl shadow-slate-950/25"
         >
-          <div className="flex items-start gap-3 border-l-4 border-rose-500 p-4">
-            <AlertCircle size={20} className="mt-0.5 shrink-0 text-rose-600" />
+          <div className={`flex items-start gap-3 border-l-4 p-4 ${toast.tipo === "success" ? "border-emerald-500" : "border-rose-500"}`}>
+            {toast.tipo === "success" ? (
+              <CheckCircle2 size={20} className="mt-0.5 shrink-0 text-emerald-600" />
+            ) : (
+              <AlertCircle size={20} className="mt-0.5 shrink-0 text-rose-600" />
+            )}
             <div className="min-w-0 flex-1">
-              <p className="text-sm font-bold text-slate-900">No se pudo iniciar sesión</p>
+              <p className="text-sm font-bold text-slate-900">
+                {toast.tipo === "success" ? "Listo" : "No se pudo completar la solicitud"}
+              </p>
               <p className="mt-1 break-words text-sm leading-5 text-slate-600">{toast.mensaje}</p>
             </div>
             <button
@@ -512,7 +586,11 @@ export default function Login({ foto = fotoLogin, onLogin, onExito }) {
                 className={`${claseEntrada} mt-4 text-[15px] leading-6 text-slate-600`}
                 style={entrada(250)}
               >
-                Ingresa con tus credenciales institucionales para continuar.
+                {modo === "login"
+                  ? "Ingresa con tus credenciales institucionales para continuar."
+                  : modo === "forgot"
+                  ? "Te enviaremos un enlace al correo real registrado en tu cuenta."
+                  : "Ingresa y confirma tu nueva contraseña para recuperar el acceso."}
               </p>
             </div>
 
@@ -520,6 +598,7 @@ export default function Login({ foto = fotoLogin, onLogin, onExito }) {
               className="mt-7"
               style={sacudir ? { animation: "lg-shake .6s cubic-bezier(.36,.07,.19,.97) both" } : undefined}
             >
+              {modo === "login" && (
               <form onSubmit={enviar} className="space-y-4">
                 {/* Correo */}
                 <div className={claseEntrada} style={entrada(300)}>
@@ -578,6 +657,20 @@ export default function Login({ foto = fotoLogin, onLogin, onExito }) {
                     </button>
                     <span className="lg-line" />
                   </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCorreoRecuperacion(correo);
+                      setModo("forgot");
+                      setToast(null);
+                    }}
+                    className="text-xs font-semibold text-blue-700 transition hover:text-blue-900"
+                  >
+                    ¿Olvidaste tu contraseña?
+                  </button>
                 </div>
 
                 {/* Botón: se contrae en círculo al enviar y confirma con un check */}
@@ -656,14 +749,94 @@ export default function Login({ foto = fotoLogin, onLogin, onExito }) {
                   </button>
                 </div>
               </form>
+              )}
+
+              {modo === "forgot" && (
+                <form onSubmit={solicitarEnlace} className="space-y-4">
+                  <label className="block space-y-2 text-sm font-semibold text-slate-700">
+                    Correo real de la cuenta
+                    <input
+                      type="email"
+                      required
+                      autoComplete="email"
+                      value={correoRecuperacion}
+                      onChange={(e) => setCorreoRecuperacion(e.target.value)}
+                      placeholder="nombre@dominio.com"
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-normal text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={cargando}
+                    className="h-12 w-full rounded-xl bg-blue-700 text-sm font-bold text-white transition hover:bg-blue-800 disabled:opacity-60"
+                  >
+                    {cargando ? "Enviando..." : "Enviar enlace de recuperación"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModo("login")}
+                    className="w-full py-2 text-sm font-semibold text-slate-600 transition hover:text-blue-700"
+                  >
+                    Volver al inicio de sesión
+                  </button>
+                </form>
+              )}
+
+              {modo === "reset" && (
+                <form onSubmit={restablecerPassword} className="space-y-4">
+                  <p className="text-sm text-slate-600">
+                    Crea una nueva contraseña para <strong>{correoRecuperacion}</strong>.
+                  </p>
+                  <label className="block space-y-2 text-sm font-semibold text-slate-700">
+                    Nueva contraseña
+                    <input
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      value={nuevaPassword}
+                      onChange={(e) => setNuevaPassword(e.target.value)}
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-normal text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                    />
+                  </label>
+                  <label className="block space-y-2 text-sm font-semibold text-slate-700">
+                    Confirmar contraseña
+                    <input
+                      type="password"
+                      required
+                      autoComplete="new-password"
+                      value={confirmacionPassword}
+                      onChange={(e) => setConfirmacionPassword(e.target.value)}
+                      className="h-12 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 text-sm font-normal text-slate-900 outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+                    />
+                  </label>
+                  <button
+                    type="submit"
+                    disabled={cargando}
+                    className="h-12 w-full rounded-xl bg-blue-700 text-sm font-bold text-white transition hover:bg-blue-800 disabled:opacity-60"
+                  >
+                    {cargando ? "Restableciendo..." : "Guardar nueva contraseña"}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModo("forgot")}
+                    className="w-full py-2 text-sm font-semibold text-slate-600 transition hover:text-blue-700"
+                  >
+                    Solicitar otro enlace
+                  </button>
+                </form>
+              )}
             </div>
 
             <p
               className={`${claseEntrada} mt-6 text-xs leading-5 text-slate-500`}
               style={entrada(650)}
             >
-              La sesión se cerrará automáticamente al volver a abrir el sistema. ¿Problemas para
-              ingresar? Contacta al administrador.
+              {modo === "login"
+                ? "La sesión se cerrará automáticamente al volver a abrir el sistema. Si no puedes ingresar, recupera tu contraseña con el correo real asociado a tu cuenta."
+                : modo === "forgot"
+                ? "El enlace solo puede enviarse a una dirección real asociada a la cuenta."
+                : "El enlace de recuperación es temporal y solo puede utilizarse una vez."}
             </p>
 
             <p
