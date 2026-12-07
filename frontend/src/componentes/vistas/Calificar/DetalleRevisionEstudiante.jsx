@@ -26,6 +26,8 @@ import {
   Info,
   MoreVertical,
   Users,
+  Pencil,
+  Save,
   Camera,
   ClipboardList,
   History,
@@ -113,6 +115,52 @@ const NIVELES = [
   },
 ];
 
+const crearRubricaPredeterminada = () => ({
+  criterios: CRITERIOS.map((criterio) => ({ ...criterio })),
+  niveles: NIVELES.map((nivel) => ({ ...nivel })),
+});
+
+const normalizarRubrica = (datos) => {
+  const criteriosGuardados = Array.isArray(datos?.criterios) ? datos.criterios : [];
+  const nivelesGuardados = Array.isArray(datos?.niveles) ? datos.niveles : [];
+  const criterios = CRITERIOS.map((criterio) => {
+    const guardado = criteriosGuardados.find((item) => item?.id === criterio.id);
+    return {
+      ...criterio,
+      nombre: typeof guardado?.nombre === "string" && guardado.nombre.trim()
+        ? guardado.nombre.trim()
+        : criterio.nombre,
+      descripcion: typeof guardado?.descripcion === "string" && guardado.descripcion.trim()
+        ? guardado.descripcion.trim()
+        : criterio.descripcion,
+      peso: Number(guardado?.peso ?? criterio.peso),
+    };
+  });
+  const pesoTotal = criterios.reduce((total, criterio) => total + criterio.peso, 0);
+
+  if (
+    criterios.some((criterio) => !Number.isFinite(criterio.peso) || criterio.peso <= 0) ||
+    Math.abs(pesoTotal - 100) > 0.001
+  ) {
+    return crearRubricaPredeterminada();
+  }
+
+  const niveles = NIVELES.map((nivel) => {
+    const guardado = nivelesGuardados.find((item) => Number(item?.valor) === nivel.valor);
+    return {
+      ...nivel,
+      nombre: typeof guardado?.nombre === "string" && guardado.nombre.trim()
+        ? guardado.nombre.trim()
+        : nivel.nombre,
+      descripcion: typeof guardado?.descripcion === "string" && guardado.descripcion.trim()
+        ? guardado.descripcion.trim()
+        : nivel.descripcion,
+    };
+  });
+
+  return { criterios, niveles };
+};
+
 const esImagen = (nombre = "", mime = "") => {
   if (String(mime).startsWith("image/")) return true;
   return /\.(jpe?g|png|gif|webp|bmp)$/i.test(String(nombre));
@@ -152,8 +200,8 @@ const fechaActual = () => {
   return local.toISOString().slice(0, 10);
 };
 
-const calcularNota = (evaluacion) =>
-  CRITERIOS.reduce((total, criterio) => {
+const calcularNota = (evaluacion, criterios = CRITERIOS) =>
+  criterios.reduce((total, criterio) => {
     const nivel = Number(evaluacion[criterio.id] || 0);
     return total + (nivel / 4) * criterio.peso * 0.2;
   }, 0);
@@ -405,6 +453,13 @@ export default function DetalleRevisionEstudiante({
   const claveModulo = `${estudiante.estudianteId}-m${moduloActivo.numero_modulo}`;
 
   const [evaluaciones, setEvaluaciones] = useState({});
+  const [rubrica, setRubrica] = useState(crearRubricaPredeterminada);
+  const [rubricaCargada, setRubricaCargada] = useState(false);
+  const [errorRubrica, setErrorRubrica] = useState("");
+  const [borradorRubrica, setBorradorRubrica] = useState(null);
+  const [guardandoRubrica, setGuardandoRubrica] = useState(false);
+  const criteriosRubrica = rubrica.criterios;
+  const nivelesRubrica = rubrica.niveles;
   const [evidencias, setEvidencias] = useState(() =>
     leerStorageRevision(keyEvidencias, {})
   );
@@ -433,6 +488,29 @@ export default function DetalleRevisionEstudiante({
     setAviso({ tipo, mensaje });
     window.setTimeout(() => setAviso(null), 4500);
   };
+
+  useEffect(() => {
+    let activo = true;
+    api.get("/apps/rubrica")
+      .then(({ data }) => {
+        if (activo) setRubrica(normalizarRubrica(data?.data));
+      })
+      .catch((error) => {
+        if (activo) {
+          setErrorRubrica(
+            error?.response?.data?.message ||
+              "No se pudo cargar tu rúbrica guardada. Se usarán los valores predeterminados."
+          );
+        }
+      })
+      .finally(() => {
+        if (activo) setRubricaCargada(true);
+      });
+
+    return () => {
+      activo = false;
+    };
+  }, []);
 
   // Cierra los menús de tres puntos al hacer clic fuera
   useEffect(() => {
@@ -739,8 +817,18 @@ export default function DetalleRevisionEstudiante({
 
   const moduloYaCalificado = Boolean(moduloActivo?.adjuntado);
   const evaluacionActual = evaluaciones[claveModulo] || {};
-  const notaCalculada = calcularNota(evaluacionActual);
-  const criteriosCompletados = CRITERIOS.filter(
+  const notaCalculada = calcularNota(evaluacionActual, criteriosRubrica);
+  const notaGuardada = moduloActivo?.nota ?? moduloActivo?.calificacion;
+  const tieneNotaGuardada =
+    notaGuardada !== null &&
+    notaGuardada !== undefined &&
+    String(notaGuardada).trim() !== "" &&
+    Number.isFinite(Number(notaGuardada));
+  const notaMostrada =
+    moduloYaCalificado && tieneNotaGuardada
+      ? Number(notaGuardada)
+      : notaCalculada;
+  const criteriosCompletados = criteriosRubrica.filter(
     (criterio) => Number(evaluacionActual[criterio.id]) > 0
   ).length;
 
@@ -816,7 +904,7 @@ export default function DetalleRevisionEstudiante({
   const horasConformes =
     horasAcumuladasActuales > 0 &&
     horasAcumuladasActuales >= horasRequeridasActuales;
-  const notaAprobatoria = notaCalculada >= 13;
+  const notaAprobatoria = notaMostrada >= 13;
   const tieneEvidencias = evidenciasElegidas.length > 0;
 
   const listoParaConstancia =
@@ -834,6 +922,87 @@ export default function DetalleRevisionEstudiante({
         [criterioId]: nivel,
       },
     }));
+  };
+
+  const iniciarEdicionRubrica = () => {
+    if (!rubricaCargada) return;
+    if (moduloYaCalificado) {
+      mostrarAviso("error", "La rúbrica no se puede cambiar después de adjuntar una calificación.");
+      return;
+    }
+
+    setBorradorRubrica({
+      criterios: criteriosRubrica.map((criterio) => ({ ...criterio })),
+      niveles: nivelesRubrica.map((nivel) => ({ ...nivel })),
+    });
+  };
+
+  const actualizarCriterioRubrica = (indice, campo, valor) => {
+    setBorradorRubrica((actual) => ({
+      ...actual,
+      criterios: actual.criterios.map((criterio, i) =>
+        i === indice
+          ? { ...criterio, [campo]: campo === "peso" ? Number(valor) : valor }
+          : criterio
+      ),
+    }));
+  };
+
+  const actualizarNivelRubrica = (indice, campo, valor) => {
+    setBorradorRubrica((actual) => ({
+      ...actual,
+      niveles: actual.niveles.map((nivel, i) =>
+        i === indice ? { ...nivel, [campo]: valor } : nivel
+      ),
+    }));
+  };
+
+  const guardarRubrica = async () => {
+    if (!borradorRubrica || moduloYaCalificado) return;
+
+    const sumaPesos = borradorRubrica.criterios.reduce(
+      (total, criterio) => total + Number(criterio.peso),
+      0
+    );
+    const textosCompletos = [
+      ...borradorRubrica.criterios,
+      ...borradorRubrica.niveles,
+    ].every((item) => item.nombre.trim() && item.descripcion.trim());
+
+    if (!textosCompletos) {
+      mostrarAviso("error", "Completa el nombre y la descripción de todos los criterios y niveles.");
+      return;
+    }
+    if (
+      borradorRubrica.criterios.some(
+        (criterio) => !Number.isFinite(Number(criterio.peso)) || Number(criterio.peso) <= 0
+      ) ||
+      Math.abs(sumaPesos - 100) > 0.001
+    ) {
+      mostrarAviso("error", "Los pesos de los criterios deben sumar exactamente 100%.");
+      return;
+    }
+
+    setGuardandoRubrica(true);
+    try {
+      await api.put("/apps/rubrica", { datos: borradorRubrica });
+      setRubrica(normalizarRubrica(borradorRubrica));
+      setBorradorRubrica(null);
+      setErrorRubrica("");
+      invalidateApiCache("/apps/rubrica");
+      mostrarAviso("ok", "Tu rúbrica se guardó correctamente.");
+    } catch (error) {
+      const erroresServidor = error.response?.data?.errors;
+      const primerError = erroresServidor
+        ? Object.values(erroresServidor).flat().find(Boolean)
+        : null;
+      mostrarAviso(
+        "error",
+        primerError || error.response?.data?.message || "No se pudo guardar la rúbrica."
+      );
+    } finally {
+      setGuardandoRubrica(false);
+    }
   };
 
   const setsetterSafe = (setter, valor) => {
@@ -1072,6 +1241,11 @@ export default function DetalleRevisionEstudiante({
   const guardarCalificacion = async () => {
     if (!estudiante || !moduloActivo) return;
 
+    if (!rubricaCargada) {
+      mostrarAviso("error", "Espera a que termine de cargar la rúbrica antes de guardar.");
+      return;
+    }
+
     if (moduloYaCalificado) {
       mostrarAviso(
         "error",
@@ -1080,7 +1254,7 @@ export default function DetalleRevisionEstudiante({
       return;
     }
 
-    if (criteriosCompletados !== CRITERIOS.length) {
+    if (criteriosCompletados !== criteriosRubrica.length) {
       mostrarAviso(
         "error",
         "Completa todos los criterios de evaluación antes de guardar."
@@ -1091,12 +1265,13 @@ export default function DetalleRevisionEstudiante({
     try {
       setGuardando(true);
 
-      const detalle = CRITERIOS.map((criterio) => ({
+      const detalle = criteriosRubrica.map((criterio) => ({
+        criterio_id: criterio.id,
         criterio: criterio.nombre,
         peso: criterio.peso,
         nivel: Number(evaluacionActual[criterio.id]),
         nivel_nombre:
-          NIVELES.find(
+          nivelesRubrica.find(
             (nivel) => nivel.valor === Number(evaluacionActual[criterio.id])
           )?.nombre || "",
       }));
@@ -1308,7 +1483,7 @@ export default function DetalleRevisionEstudiante({
     {
       id: "nota",
       titulo: "Nota aprobatoria",
-      detalle: `${formatoNota(notaCalculada)} · mín. 13`,
+      detalle: `${formatoNota(notaMostrada)} · mín. 13`,
       ok: notaAprobatoria,
       ir: "evaluacion",
       icono: Target,
@@ -1346,7 +1521,7 @@ export default function DetalleRevisionEstudiante({
       (horasAcumuladasActuales / Math.max(1, horasRequeridasActuales)) * 100
     )
   );
-  const valoresRadar = CRITERIOS.map((c) => Number(evaluacionActual[c.id] || 0));
+  const valoresRadar = criteriosRubrica.map((c) => Number(evaluacionActual[c.id] || 0));
   const evidenciasVisibles = tareasActuales.filter(
     (e) => filtroEvidencia === "Todas" || e.estado === filtroEvidencia
   );
@@ -1420,8 +1595,11 @@ export default function DetalleRevisionEstudiante({
           null
         );
         if (Array.isArray(guardado?.detalle_evaluacion)) {
-          CRITERIOS.forEach((c) => {
-            const f = guardado.detalle_evaluacion.find((x) => x.criterio === c.nombre);
+          criteriosRubrica.forEach((c, indice) => {
+            const f =
+              guardado.detalle_evaluacion.find((x) => x.criterio_id === c.id) ||
+              guardado.detalle_evaluacion.find((x) => x.criterio === c.nombre) ||
+              guardado.detalle_evaluacion[indice];
             if (f) niveles[c.id] = Number(f.nivel);
           });
         }
@@ -1429,10 +1607,13 @@ export default function DetalleRevisionEstudiante({
       mapa[num] = niveles;
     });
     return mapa;
-  }, [modulosEstudiante, moduloActivo, evaluaciones, claveModulo, estudiante.estudianteId, moduloYaCalificado]);
+  }, [modulosEstudiante, moduloActivo, evaluaciones, claveModulo, estudiante.estudianteId, criteriosRubrica]);
 
   const notaDeModulo = (m) => {
     const esActivo = Number(m.numero_modulo) === Number(moduloActivo.numero_modulo);
+    if (esActivo && moduloYaCalificado && tieneNotaGuardada) {
+      return Number(notaGuardada);
+    }
     if (esActivo && criteriosCompletados > 0) return notaCalculada;
     return m.nota !== null && m.nota !== undefined ? Number(m.nota) : null;
   };
@@ -1479,8 +1660,11 @@ export default function DetalleRevisionEstudiante({
 
   const inpBase = `w-full bg-transparent text-sm outline-none disabled:cursor-not-allowed disabled:opacity-70 ${k.inp}`;
   const puedeGuardar =
-    !guardando && !moduloYaCalificado && criteriosCompletados === CRITERIOS.length;
-  const faltanCriterios = CRITERIOS.length - criteriosCompletados;
+    !guardando &&
+    rubricaCargada &&
+    !moduloYaCalificado &&
+    criteriosCompletados === criteriosRubrica.length;
+  const faltanCriterios = criteriosRubrica.length - criteriosCompletados;
 
   const tituloBoton = guardando
     ? "Guardando…"
@@ -1789,23 +1973,152 @@ export default function DetalleRevisionEstudiante({
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h2 className="text-base font-medium">Rúbrica EFSRT</h2>
-                    <p className={`text-sm ${k.suave}`}>Haz clic en el nivel logrado por cada criterio. La nota se calcula sola.</p>
+                    <p className={`text-sm ${k.suave}`}>Selecciona el nivel logrado; la nota se calcula sola.</p>
                   </div>
-                  <span className={`rounded-full px-3 py-1 text-xs ${k.relleno} ${k.suave}`}>
-                    {criteriosCompletados} de {CRITERIOS.length} evaluados
-                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-3 py-1 text-xs ${k.relleno} ${k.suave}`}>
+                      {criteriosCompletados} de {criteriosRubrica.length} evaluados
+                    </span>
+                    <button
+                      type="button"
+                      onClick={iniciarEdicionRubrica}
+                      disabled={!rubricaCargada || moduloYaCalificado || guardandoRubrica}
+                      title={moduloYaCalificado ? "No se puede editar después de adjuntar la calificación" : "Editar criterios, pesos y niveles"}
+                      className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium transition disabled:cursor-not-allowed disabled:opacity-50 ${k.borde} ${k.hover}`}
+                    >
+                      <Pencil size={14} />
+                      {rubricaCargada ? "Editar rúbrica" : "Cargando rúbrica…"}
+                    </button>
+                  </div>
                 </div>
+
+                {errorRubrica && (
+                  <p role="status" className="mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                    {errorRubrica}
+                  </p>
+                )}
+
+                {borradorRubrica && (
+                  <div className={`mb-4 space-y-4 rounded-lg border p-4 ${k.borde}`}>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <h3 className="text-sm font-medium">Editar rúbrica</h3>
+                        <p className={`text-xs ${k.suave}`}>Los pesos deben sumar 100%. Los cambios se guardan en tu cuenta docente.</p>
+                      </div>
+                      <span className={`rounded-full px-2.5 py-1 text-xs ${k.relleno} ${k.suave}`}>
+                        Total: {borradorRubrica.criterios.reduce((total, criterio) => total + Number(criterio.peso || 0), 0)}%
+                      </span>
+                    </div>
+
+                    <div className="grid gap-3 lg:grid-cols-2">
+                      {borradorRubrica.criterios.map((criterio, indice) => (
+                        <fieldset key={criterio.id} className={`space-y-2 rounded-md border p-3 ${k.borde}`}>
+                          <legend className={`px-1 text-xs font-medium ${k.suave}`}>
+                            Criterio {indice + 1}
+                          </legend>
+                          <label className="block space-y-1 text-xs">
+                            <span>Nombre</span>
+                            <input
+                              type="text"
+                              maxLength={120}
+                              value={criterio.nombre}
+                              disabled={guardandoRubrica}
+                              onChange={(event) => actualizarCriterioRubrica(indice, "nombre", event.target.value)}
+                              className={`${inpBase} rounded-md border px-3 py-2`}
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs">
+                            <span>Descripción</span>
+                            <textarea
+                              rows={2}
+                              maxLength={500}
+                              value={criterio.descripcion}
+                              disabled={guardandoRubrica}
+                              onChange={(event) => actualizarCriterioRubrica(indice, "descripcion", event.target.value)}
+                              className={`${inpBase} resize-y rounded-md border px-3 py-2`}
+                            />
+                          </label>
+                          <label className="flex items-center gap-2 text-xs">
+                            <span>Peso (%)</span>
+                            <input
+                              type="number"
+                              min={1}
+                              max={100}
+                              step={1}
+                              value={criterio.peso}
+                              disabled={guardandoRubrica}
+                              onChange={(event) => actualizarCriterioRubrica(indice, "peso", event.target.value)}
+                              className={`${inpBase} max-w-24 rounded-md border px-3 py-2`}
+                            />
+                          </label>
+                        </fieldset>
+                      ))}
+                    </div>
+
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {borradorRubrica.niveles.map((nivel, indice) => (
+                        <fieldset key={nivel.valor} className={`space-y-2 rounded-md border p-3 ${k.borde}`}>
+                          <legend className={`px-1 text-xs font-medium ${k.suave}`}>
+                            Nivel {nivel.valor}
+                          </legend>
+                          <label className="block space-y-1 text-xs">
+                            <span>Nombre</span>
+                            <input
+                              type="text"
+                              maxLength={60}
+                              value={nivel.nombre}
+                              disabled={guardandoRubrica}
+                              onChange={(event) => actualizarNivelRubrica(indice, "nombre", event.target.value)}
+                              className={`${inpBase} rounded-md border px-3 py-2`}
+                            />
+                          </label>
+                          <label className="block space-y-1 text-xs">
+                            <span>Descripción</span>
+                            <textarea
+                              rows={2}
+                              maxLength={300}
+                              value={nivel.descripcion}
+                              disabled={guardandoRubrica}
+                              onChange={(event) => actualizarNivelRubrica(indice, "descripcion", event.target.value)}
+                              className={`${inpBase} resize-y rounded-md border px-3 py-2`}
+                            />
+                          </label>
+                        </fieldset>
+                      ))}
+                    </div>
+
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={guardandoRubrica}
+                        onClick={() => setBorradorRubrica(null)}
+                        className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-2 text-xs font-medium ${k.borde} ${k.hover} disabled:opacity-50`}
+                      >
+                        <X size={14} /> Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={guardandoRubrica || moduloYaCalificado}
+                        onClick={guardarRubrica}
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[#188038] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#137333] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        <Save size={14} />
+                        {guardandoRubrica ? "Guardando…" : "Guardar rúbrica"}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="overflow-x-auto">
                   <div className="min-w-[780px]">
                     <div className="grid grid-cols-[210px_repeat(4,minmax(0,1fr))] gap-2 pb-2">
                       <span />
-                      {NIVELES.map((n) => (
+                      {nivelesRubrica.map((n) => (
                         <span key={n.valor} className={`px-1 text-center text-xs font-medium ${k.suave}`}>{n.nombre}</span>
                       ))}
                     </div>
 
-                    {CRITERIOS.map((c) => {
+                    {criteriosRubrica.map((c) => {
                       const sel = Number(evaluacionActual[c.id] || 0);
                       return (
                         <div key={c.id} className={`grid grid-cols-[210px_repeat(4,minmax(0,1fr))] gap-2 border-t py-3 ${k.borde}`}>
@@ -1822,14 +2135,14 @@ export default function DetalleRevisionEstudiante({
                             </p>
                           </div>
 
-                          {NIVELES.map((n) => {
+                          {nivelesRubrica.map((n) => {
                             const activo = sel === n.valor;
                             const pts = (n.valor / 4) * c.peso * 0.2;
                             return (
                               <button
                                 key={n.valor}
                                 type="button"
-                                disabled={moduloYaCalificado}
+                                disabled={!rubricaCargada || moduloYaCalificado}
                                 aria-pressed={activo}
                                 onClick={() => actualizarNivel(c.id, n.valor)}
                                 className={`flex min-h-[88px] flex-col rounded-md border p-2.5 text-left transition disabled:cursor-not-allowed ${
@@ -1852,10 +2165,10 @@ export default function DetalleRevisionEstudiante({
 
                 <div className={`mt-2 flex items-center justify-between border-t pt-3 ${k.borde}`}>
                   <span className={`text-sm ${k.suave}`}>
-                    {notaAprobatoria ? "Desempeño aprobatorio" : criteriosCompletados === CRITERIOS.length ? "Por debajo del mínimo (13)" : "En proceso de evaluación"}
+                    {notaAprobatoria ? "Desempeño aprobatorio" : criteriosCompletados === criteriosRubrica.length ? "Por debajo del mínimo (13)" : "En proceso de evaluación"}
                   </span>
                   <span className={`text-lg font-medium tabular-nums ${notaAprobatoria ? k.acento : ""}`}>
-                    {formatoNota(notaCalculada)} <span className={`text-sm ${k.suave}`}>/ 20</span>
+                    {formatoNota(notaMostrada)} <span className={`text-sm ${k.suave}`}>/ 20</span>
                   </span>
                 </div>
               </section>
@@ -1877,7 +2190,7 @@ export default function DetalleRevisionEstudiante({
               <div>
                 <p className="mb-1.5 text-sm font-medium">Puntos</p>
                 <div className={`flex items-center justify-between rounded-md border px-3 py-2.5 ${k.borde}`}>
-                  <span className={`text-base font-medium tabular-nums ${notaAprobatoria ? k.acento : ""}`}>{formatoNota(notaCalculada)}</span>
+                  <span className={`text-base font-medium tabular-nums ${notaAprobatoria ? k.acento : ""}`}>{formatoNota(notaMostrada)}</span>
                   <span className={`text-xs ${k.suave}`}>de 20 · mínimo 13</span>
                 </div>
               </div>
@@ -2487,7 +2800,7 @@ export default function DetalleRevisionEstudiante({
                   <div className={`grid grid-cols-[240px_130px_repeat(5,minmax(130px,1fr))] border-b ${k.borde}`}>
                     <div className={`flex items-end p-4 text-sm font-medium ${k.suave}`}>Módulo</div>
                     <div className={`flex items-end border-l p-4 text-sm font-medium ${k.borde} ${k.suave}`}>Calificación</div>
-                    {CRITERIOS.map((c) => (
+                    {criteriosRubrica.map((c) => (
                       <div key={c.id} className={`border-l p-3 ${k.borde}`}>
                         <p className={`text-[11px] ${k.suave}`}>Peso {c.peso}%</p>
                         <p className={`mt-0.5 line-clamp-2 text-sm font-medium leading-snug ${k.acento}`}>{c.nombre}</p>
@@ -2502,7 +2815,7 @@ export default function DetalleRevisionEstudiante({
                       <Users size={20} /> Máximo posible
                     </div>
                     <div className={`flex items-center border-l p-4 text-sm ${k.borde} ${k.suave}`}>20 · mín. 13</div>
-                    {CRITERIOS.map((c) => (
+                    {criteriosRubrica.map((c) => (
                       <div key={c.id} className={`flex items-center border-l p-4 text-sm ${k.borde} ${k.suave}`}>{(c.peso * 0.2).toFixed(2)}</div>
                     ))}
                   </div>
@@ -2543,7 +2856,7 @@ export default function DetalleRevisionEstudiante({
                           )}
                         </div>
 
-                        {CRITERIOS.map((c) => {
+                        {criteriosRubrica.map((c) => {
                           const nivel = Number(niveles[c.id] || 0);
                           const pts = (nivel / 4) * c.peso * 0.2;
                           return (
@@ -2552,7 +2865,7 @@ export default function DetalleRevisionEstudiante({
                                 <span className="text-[#d93025]">Sin evaluar</span>
                               ) : (
                                 <>
-                                  <span className={nivel >= 3 ? k.acento : ""}>{NIVELES[nivel - 1].nombre}</span>
+                                  <span className={nivel >= 3 ? k.acento : ""}>{nivelesRubrica[nivel - 1]?.nombre || "Nivel sin nombre"}</span>
                                   <span className={`text-xs ${k.suave}`}>{pts.toFixed(2)} pts</span>
                                 </>
                               )}
@@ -2576,7 +2889,7 @@ export default function DetalleRevisionEstudiante({
                 <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[260px_1fr]">
                   <RadarCriterios valores={valoresRadar} />
                   <div className="flex items-center justify-center gap-6">
-                    <AnilloNota nota={notaCalculada} aprobado={notaAprobatoria} size={150} />
+                    <AnilloNota nota={notaMostrada} aprobado={notaAprobatoria} size={150} />
                   </div>
                 </div>
 
@@ -2614,7 +2927,7 @@ export default function DetalleRevisionEstudiante({
 
                 <ul className="mt-4 space-y-2.5">
                   {[
-                    { l: "Rúbrica completa", ok: criteriosCompletados === CRITERIOS.length, i: CheckCircle2 },
+                    { l: "Rúbrica completa", ok: criteriosCompletados === criteriosRubrica.length, i: CheckCircle2 },
                     ...pasos.map((p) => ({ l: p.titulo, ok: p.ok, i: p.icono })),
                     { l: `Expediente (${moduloActivo.nombre_modulo})`, ok: moduloYaCalificado, i: LockKeyhole, t: moduloYaCalificado ? "Adjuntado" : "Pendiente" },
                   ].map((r) => {

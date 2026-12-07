@@ -418,7 +418,6 @@ function App() {
           <MisAlumnos
             darkMode={darkMode}
             usuario={usuarioBD}
-            onVerEstudiante={(est) => abrirFichaEstudiante(est, "Mis Alumnos")}
           />
         );
 

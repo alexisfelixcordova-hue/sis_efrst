@@ -9,6 +9,7 @@ import {
   Mail,
   ChevronLeft,
   ChevronRight,
+  X,
   GraduationCap,
   CheckCircle2,
   Layers,
@@ -200,7 +201,7 @@ const useMontado = () => {
   return m;
 };
 
-export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
+export default function MisAlumnos({ darkMode = false }) {
   const moduloSistema = useModuloSistema();
   const claveSesion = useMemo(() => obtenerClaveSesion(), []);
   const cacheInicial = useMemo(
@@ -223,6 +224,7 @@ export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
   const [error, setError] = useState("");
   const [vista, setVista] = useState("tabla");
   const [pagina, setPagina] = useState(1);
+  const [alumnoSeleccionado, setAlumnoSeleccionado] = useState(null);
 
   const sincronizarDatos = useCallback(
     async ({ forzarSpinner = false, forzarRed = false } = {}) => {
@@ -558,8 +560,7 @@ export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
             Mis Alumnos Asignados
           </h1>
           <p className={`mt-1 text-sm ${tema.secundario}`}>
-            Distribución ordenada por módulo EFSRT, contacto y expediente del
-            practicante.
+            Revisa tus estudiantes por módulo EFSRT y consulta su ficha resumida.
           </p>
         </div>
 
@@ -666,6 +667,77 @@ export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
           )}
         </div>
       </div>
+
+      {alumnoSeleccionado && (
+        <section
+          aria-label="Resumen del alumno seleccionado"
+          className={`ma-up rounded-2xl border p-5 shadow-sm ${tema.tarjeta}`}
+        >
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 items-center gap-3">
+              <AvatarEstudiante
+                estudiante={alumnoSeleccionado}
+                className="h-12 w-12 rounded-2xl text-sm font-bold"
+              />
+              <div className="min-w-0">
+                <h2 className="truncate text-lg font-bold">
+                  {nombreCompleto(alumnoSeleccionado)}
+                </h2>
+                <p className={`mt-0.5 text-sm ${tema.secundario}`}>
+                  DNI {alumnoSeleccionado.dni || "Sin registrar"}
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setAlumnoSeleccionado(null)}
+              aria-label="Cerrar resumen del alumno"
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition hover:text-blue-600 ${tema.borde}`}
+            >
+              <X size={16} />
+            </button>
+          </div>
+
+          <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div>
+              <dt className={`text-xs font-medium ${tema.secundario}`}>Módulo EFSRT</dt>
+              <dd className="mt-1 text-sm font-semibold">{moduloDe(alumnoSeleccionado)}</dd>
+            </div>
+            <div>
+              <dt className={`text-xs font-medium ${tema.secundario}`}>Programa</dt>
+              <dd className="mt-1 text-sm font-semibold">
+                {alumnoSeleccionado.programa_estudios || "Diseño y Programación Web"}
+              </dd>
+            </div>
+            <div>
+              <dt className={`text-xs font-medium ${tema.secundario}`}>Semestre / periodo</dt>
+              <dd className="mt-1 text-sm font-semibold">
+                {[alumnoSeleccionado.semestre, alumnoSeleccionado.periodo_academico]
+                  .filter(Boolean)
+                  .join(" · ") || "Sin registrar"}
+              </dd>
+            </div>
+            <div>
+              <dt className={`text-xs font-medium ${tema.secundario}`}>Correo</dt>
+              <dd className="mt-1 break-all text-sm font-semibold">
+                {alumnoSeleccionado.correo || alumnoSeleccionado.email || "Sin registrar"}
+              </dd>
+            </div>
+            <div>
+              <dt className={`text-xs font-medium ${tema.secundario}`}>Celular</dt>
+              <dd className="mt-1 text-sm font-semibold">
+                {alumnoSeleccionado.telefono || alumnoSeleccionado.celular || "Sin registrar"}
+              </dd>
+            </div>
+            <div>
+              <dt className={`text-xs font-medium ${tema.secundario}`}>Estado</dt>
+              <dd className="mt-1 text-sm font-semibold">
+                {estadoDe(alumnoSeleccionado)}
+              </dd>
+            </div>
+          </dl>
+        </section>
+      )}
 
       <div
         style={{ animationDelay: "300ms" }}
@@ -857,7 +929,7 @@ export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
                         alumno.id_modulo || i
                       }`}
                       style={{ animationDelay: `${i * 40}ms` }}
-                    onClick={() => onVerEstudiante?.(alumno)}
+                    onClick={() => setAlumnoSeleccionado(alumno)}
                     className={`ma-row group relative cursor-pointer transition-colors ${tema.fila}`}
                     >
                       <td className="relative px-6 py-3.5">
@@ -954,7 +1026,7 @@ export default function MisAlumnos({ darkMode = false, onVerEstudiante }) {
                     alumno.id_modulo || i
                   }`}
                   style={{ animationDelay: `${i * 55}ms` }}
-                  onClick={() => onVerEstudiante?.(alumno)}
+                  onClick={() => setAlumnoSeleccionado(alumno)}
                   className={`ma-up ma-lift relative cursor-pointer overflow-hidden rounded-2xl border p-5 pt-6 transition hover:-translate-y-0.5 hover:shadow-md ${tema.tarjeta}`}
                 >
                   <span
