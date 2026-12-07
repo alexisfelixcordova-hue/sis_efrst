@@ -27,6 +27,10 @@ Para recuperar el acceso, cada cuenta debe tener una dirección de correo que pu
 
 Configura `FRONTEND_URL` y las variables `MAIL_*` en el `.env` del servidor con la URL pública del frontend y las credenciales SMTP. Después, ejecuta `php artisan migrate --force` para preparar la tabla de tokens. Los enlaces vencen en 60 minutos y solo pueden usarse una vez.
 
+## Asistente virtual
+
+El asistente consulta Gemini. Configura `GEMINI_API_KEY` como variable de entorno en Render; no guardes ni compartas la clave en el repositorio. `GEMINI_MODEL` es opcional y por defecto usa `gemini-flash-lite-latest`. Después de añadir o cambiar variables en Render, reinicia o despliega el servicio para que Laravel vuelva a cargar su configuración.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

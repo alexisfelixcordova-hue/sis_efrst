@@ -72,6 +72,16 @@ class AsistenteController extends Controller
             return response()->json(['success' => true, 'respuesta' => $lista], 200);
         }
 
+        $apiKey = config('services.gemini.api_key');
+        if (!$apiKey) {
+            Log::error('Asistente: GEMINI_API_KEY no está configurada.');
+
+            return response()->json([
+                'success' => false,
+                'message' => 'El asistente no está configurado. Contacta al administrador.',
+            ], 503);
+        }
+
         // Historial de la conversación + la pregunta nueva
         $contenido = [];
         foreach ($request->historial ?? [] as $m) {
@@ -82,10 +92,10 @@ class AsistenteController extends Controller
         }
         $contenido[] = ['role' => 'user', 'parts' => [['text' => $request->mensaje]]];
 
-        $modelo = env('GEMINI_MODEL', 'gemini-flash-lite-latest');
+        $modelo = config('services.gemini.model');
 
         try {
-            $respuesta = Http::withHeaders(['x-goog-api-key' => env('GEMINI_API_KEY')])
+            $respuesta = Http::withHeaders(['x-goog-api-key' => $apiKey])
                 ->connectTimeout(4)
                 ->timeout(14)
                 ->post("https://generativelanguage.googleapis.com/v1beta/models/{$modelo}:generateContent", [
