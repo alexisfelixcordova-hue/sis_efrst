@@ -7,6 +7,8 @@ use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -86,5 +88,60 @@ class UsuarioFotoTest extends TestCase
         $this->assertStringStartsWith('/storage/perfiles/', $foto);
         Storage::disk('public')->assertExists(substr($foto, strlen('/storage/')));
         $this->assertSame($foto, \Illuminate\Support\Facades\DB::table('usuarios')->value('foto_perfil'));
+    }
+
+    public function test_admin_can_change_user_password_without_exposing_it_in_the_response(): void
+    {
+        $passwordAnterior = Hash::make('contrasena-anterior');
+        DB::table('usuarios')->insert([
+            'id_usuario' => 2,
+            'dni' => '87654321',
+            'nombres' => 'Luis',
+            'apellidos' => 'Prueba',
+            'correo' => 'luis@example.com',
+            'contrasena_hash' => $passwordAnterior,
+            'id_rol' => 2,
+        ]);
+
+        $administrador = new User();
+        $administrador->setAttribute('id_usuario', 1);
+        $administrador->setAttribute('id_rol', 1);
+        Sanctum::actingAs($administrador);
+
+        $response = $this->putJson('/api/usuarios/2', [
+            'password' => 'nueva-clave-segura',
+            'password_confirmation' => 'nueva-clave-segura',
+        ])->assertOk();
+
+        $hashGuardado = DB::table('usuarios')->where('id_usuario', 2)->value('contrasena_hash');
+        $this->assertTrue(Hash::check('nueva-clave-segura', $hashGuardado));
+        $this->assertFalse(Hash::check('contrasena-anterior', $hashGuardado));
+        $this->assertArrayNotHasKey('contrasena_hash', $response->json('data'));
+    }
+
+    public function test_omitting_password_keeps_existing_user_password(): void
+    {
+        $hashExistente = Hash::make('contrasena-vigente');
+        DB::table('usuarios')->insert([
+            'id_usuario' => 2,
+            'dni' => '87654321',
+            'nombres' => 'Luis',
+            'apellidos' => 'Prueba',
+            'correo' => 'luis@example.com',
+            'contrasena_hash' => $hashExistente,
+            'id_rol' => 2,
+        ]);
+
+        $administrador = new User();
+        $administrador->setAttribute('id_usuario', 1);
+        $administrador->setAttribute('id_rol', 1);
+        Sanctum::actingAs($administrador);
+
+        $this->putJson('/api/usuarios/2', ['nombres' => 'Luis actualizado'])->assertOk();
+
+        $this->assertSame(
+            $hashExistente,
+            DB::table('usuarios')->where('id_usuario', 2)->value('contrasena_hash')
+        );
     }
 }

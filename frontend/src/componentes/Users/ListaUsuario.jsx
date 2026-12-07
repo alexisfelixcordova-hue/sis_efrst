@@ -363,6 +363,8 @@ export default function ListaUsuario({ onIrCrear }) {
             correo: u.correo || '',
             telefono: u.telefono || '',
             id_rol: String(u.id_rol ?? 2),
+            password: '',
+            password_confirmation: '',
         });
     };
 
@@ -389,14 +391,19 @@ export default function ListaUsuario({ onIrCrear }) {
 
         setGuardandoEdicion(true);
         try {
+            const { password, password_confirmation, ...datosUsuario } = datosEdicion;
             const datos = {
-                ...datosEdicion,
+                ...datosUsuario,
                 id_rol: esUsuarioActual(usuarioEditando)
                     ? usuarioEditando.id_rol
                     : Number(datosEdicion.id_rol),
             };
             const payload = new FormData();
             Object.entries(datos).forEach(([campo, valor]) => payload.append(campo, valor ?? ''));
+            if (password) {
+                payload.append('password', password);
+                payload.append('password_confirmation', password_confirmation);
+            }
             if (fotoEdicion) payload.append('foto', fotoEdicion);
             payload.append('_method', 'PUT');
 
@@ -1021,6 +1028,47 @@ export default function ListaUsuario({ onIrCrear }) {
                                     </span>
                                 )}
                             </label>
+                            <div className="space-y-3 sm:col-span-2">
+                                <p className="text-xs font-semibold text-slate-700">
+                                    Cambiar contraseña <span className="font-normal text-slate-400">(opcional)</span>
+                                </p>
+                                <div className="grid gap-3 sm:grid-cols-2">
+                                    <label className="space-y-1.5 text-xs font-semibold text-slate-700">
+                                        Nueva contraseña
+                                        <input
+                                            type="password"
+                                            autoComplete="new-password"
+                                            minLength={8}
+                                            value={datosEdicion.password}
+                                            onChange={(e) =>
+                                                setDatosEdicion((actuales) => ({
+                                                    ...actuales,
+                                                    password: e.target.value,
+                                                }))
+                                            }
+                                            className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                                        />
+                                    </label>
+                                    <label className="space-y-1.5 text-xs font-semibold text-slate-700">
+                                        Confirmar contraseña
+                                        <input
+                                            type="password"
+                                            autoComplete="new-password"
+                                            value={datosEdicion.password_confirmation}
+                                            onChange={(e) =>
+                                                setDatosEdicion((actuales) => ({
+                                                    ...actuales,
+                                                    password_confirmation: e.target.value,
+                                                }))
+                                            }
+                                            className="h-10 w-full rounded-lg border border-slate-200 bg-white px-3 text-sm font-normal text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10"
+                                        />
+                                    </label>
+                                </div>
+                                <p className="text-[11px] font-normal text-slate-400">
+                                    Déjalos vacíos para conservar la contraseña actual. Mínimo 8 caracteres.
+                                </p>
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 gap-3 border-t border-slate-100 px-6 py-4">
                             <button

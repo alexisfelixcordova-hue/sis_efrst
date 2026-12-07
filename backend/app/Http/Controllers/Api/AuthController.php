@@ -187,6 +187,7 @@ class AuthController extends Controller
             'rol_id'    => 'sometimes|integer|exists:roles,id_rol',
             'id_rol'    => 'sometimes|integer|exists:roles,id_rol',
             'foto'      => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
+            'password'  => 'sometimes|nullable|string|min:8|confirmed',
         ]);
 
         $datosActualizacion = [
@@ -197,6 +198,9 @@ class AuthController extends Controller
             'telefono'  => $request->telefono ?? $usuario->telefono,
             'id_rol'    => $request->rol_id ?? $request->id_rol ?? $usuario->id_rol,
         ];
+        if ($request->filled('password')) {
+            $datosActualizacion['contrasena_hash'] = Hash::make($request->password);
+        }
         $fotoAnterior = $usuario->foto_perfil;
         $rutaFotoNueva = null;
 
