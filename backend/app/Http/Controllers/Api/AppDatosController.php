@@ -8,7 +8,7 @@ use Illuminate\Http\Request;
 
 class AppDatosController extends Controller
 {
-    private const APLICACIONES = ['notas', 'contactos', 'archivos'];
+    private const APLICACIONES = ['notas', 'contactos', 'archivos', 'rubrica'];
 
     private function validarAplicacion(string $aplicacion): void
     {
@@ -40,7 +40,7 @@ class AppDatosController extends Controller
     {
         $this->validarAplicacion($aplicacion);
         $validado = $request->validate([
-            'datos' => ['required', 'array'],
+            'datos' => ['present', 'array'],
         ]);
 
         $registro = AppDato::updateOrCreate(

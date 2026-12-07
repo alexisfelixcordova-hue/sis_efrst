@@ -2,64 +2,26 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
-class Empresa extends Model
+class Evento extends Model
 {
-    use HasFactory;
-
-    protected $table = 'empresas_convenio';
-
-    protected $primaryKey = 'id_empresa';
+    protected $table = 'eventos';
+    protected $primaryKey = 'id_evento';
 
     protected $fillable = [
-        'id_representante_empresa',
-        'ruc',
-        'razon_social',
-        'estado_convenio',
-        'documento_convenio_ruta',
-        'telefono',
-        'correo_electronico',
-        'direccion',
-        'estado',
-        'condicion',
-        'tipo_contribuyente',
-        'departamento',
-        'provincia',
-        'distrito',
-        'ubigeo',
+        'id_usuario',
+        'id_empresa',
+        'id_estudiante',
+        'titulo',
+        'nota',
+        'tipo',
+        'fecha',
+        'hora_inicio',
+        'hora_fin',
     ];
 
-    public function expedientes()
-    {
-        return $this->hasMany(ExpedienteEfsrt::class, 'id_empresa', 'id_empresa');
-    }
-
-    public function representantes()
-    {
-        return $this->hasMany(RepresentanteEmpresa::class, 'id_empresa', 'id_empresa')
-            ->orderBy('nombre');
-    }
-
-    public function representantePrincipal()
-    {
-        return $this->belongsTo(
-            RepresentanteEmpresa::class,
-            'id_representante_empresa',
-            'id_representante_empresa'
-        );
-    }
-
-    public function estudiantes()
-    {
-        return $this->hasManyThrough(
-            Estudiante::class,
-            ExpedienteEfsrt::class,
-            'id_empresa',
-            'id_estudiante',
-            'id_empresa',
-            'id_estudiante'
-        );
-    }
+    protected $casts = [
+        'fecha' => 'date:Y-m-d',
+    ];
 }

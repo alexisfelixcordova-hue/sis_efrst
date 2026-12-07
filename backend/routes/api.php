@@ -64,9 +64,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/apps/archivos/subir', [ArchivoAplicacionController::class, 'store']);
     Route::get('/apps/archivos/{id}/descargar', [ArchivoAplicacionController::class, 'download']);
     Route::get('/apps/{aplicacion}', [AppDatosController::class, 'show'])
-        ->whereIn('aplicacion', ['notas', 'contactos', 'archivos']);
+        ->whereIn('aplicacion', ['notas', 'contactos', 'archivos', 'rubrica']);
     Route::put('/apps/{aplicacion}', [AppDatosController::class, 'update'])
-        ->whereIn('aplicacion', ['notas', 'contactos', 'archivos']);
+        ->whereIn('aplicacion', ['notas', 'contactos', 'archivos', 'rubrica']);
 
     Route::get('/notificaciones', [NotificacionController::class, 'index']);
     Route::post('/notificaciones/leer-todas', [NotificacionController::class, 'marcarTodasLeidas']);

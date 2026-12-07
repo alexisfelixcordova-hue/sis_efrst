@@ -65,6 +65,56 @@ class AppDatosTest extends TestCase
             ->assertExactJson(['success' => true, 'data' => []]);
     }
 
+    public function test_app_data_can_be_cleared_with_an_empty_array(): void
+    {
+        $usuario = new User();
+        $usuario->setAttribute('id_usuario', 17);
+        Sanctum::actingAs($usuario);
+
+        $this->putJson('/api/apps/notas', [
+            'datos' => [['id' => 'nota-1', 'titulo' => 'Seguimiento']],
+        ])->assertOk();
+
+        $this->putJson('/api/apps/notas', ['datos' => []])
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'data' => []]);
+
+        $this->getJson('/api/apps/notas')
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'data' => []]);
+    }
+
+    public function test_rubric_data_is_persisted_per_teacher(): void
+    {
+        $rubrica = [
+            'criterios' => [
+                ['id' => 'cumplimiento', 'nombre' => 'Cumplimiento actualizado', 'peso' => 100],
+            ],
+            'niveles' => [
+                ['valor' => 1, 'nombre' => 'Inicial', 'descripcion' => 'Requiere apoyo.'],
+            ],
+        ];
+        $docente = new User();
+        $docente->setAttribute('id_usuario', 17);
+        Sanctum::actingAs($docente);
+
+        $this->putJson('/api/apps/rubrica', ['datos' => $rubrica])
+            ->assertOk()
+            ->assertJsonPath('data.criterios.0.nombre', 'Cumplimiento actualizado');
+
+        $this->getJson('/api/apps/rubrica')
+            ->assertOk()
+            ->assertJsonPath('data.niveles.0.nombre', 'Inicial');
+
+        $otroDocente = new User();
+        $otroDocente->setAttribute('id_usuario', 18);
+        Sanctum::actingAs($otroDocente);
+
+        $this->getJson('/api/apps/rubrica')
+            ->assertOk()
+            ->assertExactJson(['success' => true, 'data' => []]);
+    }
+
     public function test_uploaded_file_is_private_and_downloadable_only_by_owner(): void
     {
         Storage::fake('local');

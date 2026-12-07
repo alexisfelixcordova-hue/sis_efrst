@@ -158,7 +158,10 @@ class CalendarioController extends Controller
 
         $nota = CalendarioNota::updateOrCreate(
             ['id_usuario' => $idUsuario],
-            ['contenido' => $data['contenido'] ?? '']
+            [
+                'contenido' => $data['contenido'] ?? '',
+                'updated_at' => now(),
+            ]
         );
 
         return response()->json([
