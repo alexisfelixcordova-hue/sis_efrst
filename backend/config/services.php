@@ -35,7 +35,7 @@ return [
 
     'supabase' => [
         'url' => env('SUPABASE_URL'),
-        'bucket' => env('SUPABASE_BUCKET', 'efsrt-archivos'),
+        'bucket' => env('SUPABASE_BUCKET', 'fotos-efsrt'),
         'service_role_key' => env('SUPABASE_SERVICE_ROLE_KEY'),
     ],
 

@@ -35,7 +35,7 @@ Las listas se consultan localmente y se limitan al rol: administración instituc
 
 ## Almacenamiento de fotos y evidencias
 
-Las fotos de perfil y evidencias EFSRT nuevas se suben al bucket público `efsrt-archivos` de Supabase; la base de datos conserva la URL pública del objeto. Crea el bucket en Supabase Storage con acceso público y configura `SUPABASE_URL`, `SUPABASE_BUCKET` y `SUPABASE_SERVICE_ROLE_KEY` en el `.env` local y como secretos del servicio Laravel en Render. La clave de servicio solo debe existir en el backend; no la agregues al frontend ni al repositorio.
+Las fotos de perfil y evidencias EFSRT nuevas se suben al bucket público `fotos-efsrt` de Supabase; la base de datos conserva la URL pública del objeto. Configura `SUPABASE_URL`, `SUPABASE_BUCKET` y `SUPABASE_SERVICE_ROLE_KEY` en el `.env` local y como secretos del servicio Laravel en Render. La clave de servicio solo debe existir en el backend; no la agregues al frontend ni al repositorio.
 
 Las cargas anteriores que apuntan a `/storage/...` siguen siendo rutas locales y no se migran automáticamente.
 
