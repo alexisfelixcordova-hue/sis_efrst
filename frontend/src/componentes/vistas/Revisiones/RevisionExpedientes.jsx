@@ -1,9 +1,6 @@
-import { Fragment, Component, useState, useEffect, useMemo, useCallback } from "react";
+import { Component, useState, useEffect, useMemo, useCallback } from "react";
 import {
   Search,
-  ChevronDown,
-  LayoutGrid,
-  Table as TableIcon,
   FileText,
   ExternalLink,
   ArrowLeft,
@@ -11,9 +8,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Clock,
-  Lock,
   Layers,
-  X,
 } from "lucide-react";
 import { tema, foco, Cabecera } from "../Docente/componentes/DocenteComun.jsx";
 import ExpedienteAlumno from "../Estudiantes/ExpedienteAlumno.jsx";
@@ -24,6 +19,7 @@ import {
   publicarModuloSistema,
   useModuloSistema,
 } from "../../../utils/moduloSistema.js";
+import { obtenerPeriodoAcademicoActual } from "../../../utils/periodoAcademico.js";
 
 const CACHE_MEMORIA = {
   clave: "",
@@ -57,19 +53,12 @@ class ExpedienteErrorBoundary extends Component {
    Los del alumno se revisan UNA sola vez (aunque curse varios módulos);
    los del módulo se revisan por cada módulo. */
 const DOCS_ALUMNO = ["Copia de DNI", "Ficha de datos"];
-const DOCS_MODULO = ["Carta de presentación", "Convenio firmado", "Plan de prácticas", "Informe final"];
+const DOCS_MODULO = ["Carta de presentación", "Convenio firmado", "Plan de prácticas", "Actividades con foto"];
 const DOCS = [...DOCS_ALUMNO, ...DOCS_MODULO];
 
 // La evaluación no es progresiva: al final se registra una nota por módulo (escala vigesimal)
 const NOTA_MAX = 20;
 const NOTA_MINIMA = 13;
-const REQUIERE_EXPEDIENTE_COMPLETO = true;
-
-const OPCIONES = [
-  { v: "pendiente", t: "Pendiente", on: "bg-slate-500 text-white" },
-  { v: "conforme", t: "Conforme", on: "bg-emerald-600 text-white" },
-  { v: "observado", t: "Observado", on: "bg-red-600 text-white" },
-];
 
 const FILTROS = ["Todos", "Sin completar", "Con observaciones", "Completos", "Sin nota"];
 
@@ -142,22 +131,19 @@ const nombreModuloDe = (m) =>
 const claveAlumno = (a, idx = 0) =>
   String(a?.id_estudiante ?? a?.id ?? a?.dni ?? `alu-${idx}`);
 
+const normalizarNota = (valor) => {
+  if (valor === null || valor === undefined || String(valor).trim() === "") {
+    return null;
+  }
+  const nota = Number(valor);
+  return Number.isFinite(nota) ? nota : null;
+};
+
 const cortoModulo = (n) =>
   normalizarNombreModulo(n) || "Nombre de módulo no disponible";
 const subModulo = (n) => {
   const p = String(n || "").split(/\s+[–—-]\s+/);
   return p.length > 1 ? p.slice(1).join(" – ") : "";
-};
-
-const normalizarDocumentoEstado = (val) => {
-  const s = String(val || "pendiente").toLowerCase();
-  if (s === "conforme" || s === "aprobado" || s === "validado" || s === "ok") {
-    return "conforme";
-  }
-  if (s === "observado" || s === "rechazado" || s === "obs") {
-    return "observado";
-  }
-  return "pendiente";
 };
 
 const normalizarAlumno = (item = {}, idx = 0) => {
@@ -186,7 +172,7 @@ const normalizarAlumno = (item = {}, idx = 0) => {
     id_estudiante: idAlumno,
     id_modulo: idModulo,
     modulo_nombre: nombreModulo,
-    periodo_academico: item.periodo_academico || est.periodo_academico || "2026-II",
+    periodo_academico: item.periodo_academico || est.periodo_academico || obtenerPeriodoAcademicoActual(),
     nombres,
     apellidos,
     dni: String(est.dni || item.dni || ""),
@@ -207,10 +193,25 @@ const modulosDeItem = (it) => {
     return it.modulos.map((m) =>
       typeof m === "string"
         ? { id: null, nombre: m, periodo: it.periodo_academico }
-        : { id: obtenerIdModulo(m) ?? null, nombre: nombreModuloDe(m) || "Nombre de módulo no disponible", periodo: m.periodo_academico || it.periodo_academico }
+        : {
+            ...m,
+            id: obtenerIdModulo(m) ?? null,
+            nombre: nombreModuloDe(m) || "Nombre de módulo no disponible",
+            periodo: m.periodo_academico || it.periodo_academico,
+            nota: normalizarNota(m.nota ?? m.calificacion ?? m.nota_final),
+            estado_efsrt: m.estado_efsrt ?? null,
+            id_expediente: m.id_expediente ?? null,
+          }
     );
   }
-  return [{ id: it.id_modulo ?? null, nombre: it.modulo_nombre, periodo: it.periodo_academico }];
+  return [{
+    id: it.id_modulo ?? null,
+    nombre: it.modulo_nombre,
+    periodo: it.periodo_academico,
+    nota: normalizarNota(it.nota ?? it.calificacion ?? it.nota_final),
+    estado_efsrt: it.estado_efsrt ?? null,
+    id_expediente: it.id_expediente ?? null,
+  }];
 };
 
 const agruparPorAlumno = (items, catalogoApi) => {
@@ -230,8 +231,25 @@ const agruparPorAlumno = (items, catalogoApi) => {
         normalizarNombreModulo(m.nombre) ||
         "Nombre de módulo no disponible";
       const mk = String(m.id ?? nombre);
-      if (!est.modulos.some((x) => x.mk === mk)) {
-        est.modulos.push({ mk, id_modulo: m.id, nombre, periodo: m.periodo || "" });
+      const existente = est.modulos.find((x) => x.mk === mk);
+      if (!existente) {
+        est.modulos.push({
+          mk,
+          id_modulo: m.id,
+          nombre,
+          periodo: m.periodo || "",
+          nota: m.nota,
+          estado_efsrt: m.estado_efsrt,
+          id_expediente: m.id_expediente,
+        });
+      } else {
+        if (existente.nota == null && m.nota != null) existente.nota = m.nota;
+        if (!existente.estado_efsrt && m.estado_efsrt) {
+          existente.estado_efsrt = m.estado_efsrt;
+        }
+        if (!existente.id_expediente && m.id_expediente) {
+          existente.id_expediente = m.id_expediente;
+        }
       }
     });
   });
@@ -296,16 +314,6 @@ const leerRevisionesLocal = (clave) => {
   }
 };
 
-const guardarRevisionesLocal = (clave, revObj) => {
-  try {
-    const payload = JSON.stringify(revObj);
-    sessionStorage.setItem(`rev_docs_${clave}`, payload);
-    localStorage.setItem(`rev_docs_${clave}`, payload);
-  } catch {
-    /* ignorar */
-  }
-};
-
 const leerNotasLocal = (clave) => {
   try {
     const raw =
@@ -314,16 +322,6 @@ const leerNotasLocal = (clave) => {
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
-  }
-};
-
-const guardarNotasLocal = (clave, notasObj) => {
-  try {
-    const payload = JSON.stringify(notasObj);
-    sessionStorage.setItem(`rev_notas_${clave}`, payload);
-    localStorage.setItem(`rev_notas_${clave}`, payload);
-  } catch {
-    /* ignorar */
   }
 };
 
@@ -353,7 +351,7 @@ const Cifra = ({ valor }) => <>{useContador(valor)}</>;
 const EstadoChip = ({ estado }) => (
   <span className={`inline-flex items-center gap-1.5 whitespace-nowrap text-xs font-semibold ${colorResultado[estado]}`}>
     <i className={`h-1.5 w-1.5 rounded-full ${puntoEstado[estado]}`} />
-    {estado}
+    {estado === "Sin revisar" ? "Docs sin revisar" : estado}
   </span>
 );
 
@@ -390,150 +388,15 @@ function AnilloNota({ nota, tam = 44, d }) {
   );
 }
 
-function NotaEditor({ nota, habilitada, onGuardar, t }) {
-  const [txt, setTxt] = useState(nota == null ? "" : String(nota));
-  const [err, setErr] = useState("");
-
-  useEffect(() => {
-    setTxt(nota == null ? "" : String(nota));
-    setErr("");
-  }, [nota]);
-
-  const guardar = () => {
-    const n = Number(txt);
-    if (txt.trim() === "" || !Number.isFinite(n) || n < 0 || n > NOTA_MAX) {
-      setErr(`Ingresa una nota entre 0 y ${NOTA_MAX}.`);
-      return;
-    }
-    setErr("");
-    onGuardar(Math.round(n));
-  };
-
-  if (!habilitada) {
-    return (
-      <p className={`flex items-center gap-2 text-xs ${t.suave}`}>
-        <Lock size={13} /> Se habilita cuando el expediente esté completo.
-      </p>
-    );
-  }
-
-  return (
-    <div>
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="number"
-          min={0}
-          max={NOTA_MAX}
-          step={1}
-          inputMode="numeric"
-          value={txt}
-          aria-label="Nota final"
-          placeholder={`0–${NOTA_MAX}`}
-          onChange={(e) => { setTxt(e.target.value); setErr(""); }}
-          onKeyDown={(e) => { if (e.key === "Enter") guardar(); }}
-          className={`w-24 rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-600/15 ${t.entrada}`}
-        />
-        <button
-          type="button"
-          onClick={guardar}
-          className={`cursor-pointer rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 active:scale-95 ${foco}`}
-        >
-          {nota == null ? "Registrar nota" : "Actualizar nota"}
-        </button>
-        {nota != null && (
-          <button
-            type="button"
-            onClick={() => onGuardar(null)}
-            className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2.5 py-2 text-xs font-semibold text-red-600 transition hover:bg-red-600/10 ${foco}`}
-          >
-            <X size={13} /> Quitar
-          </button>
-        )}
-      </div>
-      {err && <p role="alert" className="rx-pop mt-1.5 text-xs text-red-500">{err}</p>}
-    </div>
-  );
-}
-
-/* Revisión de documentos + nota final de UN módulo de UN alumno */
-function PanelRevision({ est, item, d, t, h }) {
-  const { mod, r, nota } = item;
-  const compartido = est.modulos.length > 1;
-  const puedeNota = !REQUIERE_EXPEDIENTE_COMPLETO || r.estado === "Completo" || nota != null;
-
-  const lista = (docs) => (
-    <ul className="space-y-2.5">
-      {docs.map((doc) => (
-        <li key={doc} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-          <span className="text-[13px]">{doc}</span>
-          <span className={`flex overflow-hidden rounded-lg border text-[11px] font-medium ${t.borde}`}>
-            {OPCIONES.map((o) => {
-              const activo = h.valorDoc(est, mod, doc) === o.v;
-              return (
-                <button
-                  key={o.v}
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); h.poner(est, mod, doc, o.v); }}
-                  aria-pressed={activo}
-                  className={`cursor-pointer px-2.5 py-1 transition-colors ${activo ? o.on : `${t.suave} hover:bg-black/5`}`}
-                >
-                  {o.t}
-                </button>
-              );
-            })}
-          </span>
-        </li>
-      ))}
-    </ul>
-  );
-
-  return (
-    <div className="space-y-5 p-4">
-      <div>
-        <div className="mb-2.5 flex items-center justify-between gap-2">
-          <p className="text-xs font-bold">Documentos del alumno</p>
-          {compartido && (
-            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${t.borde} ${t.suave}`} title="Se revisan una sola vez para todos sus módulos">
-              Compartidos entre módulos
-            </span>
-          )}
-        </div>
-        {lista(DOCS_ALUMNO)}
-      </div>
-
-      <div className={`border-t pt-4 ${t.borde}`}>
-        <p className="mb-2.5 flex items-center gap-2 text-xs font-bold">
-          <i className={`h-2 w-2 rounded-full ${h.colorDe(mod.mk)}`} />
-          Documentos de {cortoModulo(mod.nombre)}
-        </p>
-        {lista(DOCS_MODULO)}
-      </div>
-
-      <div className={`flex flex-wrap items-center gap-4 border-t pt-4 ${t.borde}`}>
-        <AnilloNota nota={nota} tam={56} d={d} />
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold">Nota final del módulo</p>
-          {nota != null && (
-            <p className={`mb-2 flex items-center gap-1.5 text-xs font-semibold ${nota >= NOTA_MINIMA ? "text-emerald-600" : "text-red-600"}`}>
-              <i className={`h-1.5 w-1.5 rounded-full ${nota >= NOTA_MINIMA ? "bg-emerald-500" : "bg-red-500"}`} />
-              {nota >= NOTA_MINIMA ? "Aprobado" : "Desaprobado"} · mínima {NOTA_MINIMA}
-            </p>
-          )}
-          <div className={nota == null ? "mt-1.5" : ""}>
-            <NotaEditor nota={nota} habilitada={puedeNota} onGuardar={(n) => h.guardarNota(est, mod, n)} t={t} />
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 /* Una tarjeta por alumno; si cursa varios módulos, se cambia de módulo dentro de la misma tarjeta */
 function TarjetaAlumno({ reg, i, modoTodos, d, t, h }) {
   const [mk, setMk] = useState(reg.items[0].mod.mk);
-  const [abierto, setAbierto] = useState(false);
   const item = reg.items.find((x) => x.mod.mk === mk) || reg.items[0];
   const varios = reg.items.length > 1 && modoTodos;
+  const estadoModulo = String(item.mod.estado_efsrt || "").trim().toLowerCase();
+  const moduloCompletado = ["aprobado", "completado", "verificado", "cerrado"].includes(
+    estadoModulo
+  );
 
   const notas = reg.est.modulos.length > 1 ? reg.todos.map((x) => x.nota) : [];
   const promedio = notas.length > 1 && notas.every((n) => n != null)
@@ -608,28 +471,26 @@ function TarjetaAlumno({ reg, i, modoTodos, d, t, h }) {
             <p className={`mt-1.5 flex flex-wrap items-center gap-x-2 text-xs ${t.suave}`}>
               <EstadoChip estado={item.r.estado} />
               {item.mod.periodo && <span>· {item.mod.periodo}</span>}
+              {moduloCompletado && (
+                <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                  · Módulo completado
+                </span>
+              )}
             </p>
           </div>
-          <AnilloNota nota={item.nota} d={d} />
+          {item.nota == null ? (
+            <span
+              title="Todavía no se registra una calificación"
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2 py-1 text-[10px] font-semibold ${t.borde} ${t.suave}`}
+            >
+              <Clock size={12} />
+              Sin nota
+            </span>
+          ) : (
+            <AnilloNota nota={item.nota} d={d} />
+          )}
         </div>
 
-        <button
-          type="button"
-          aria-expanded={abierto}
-          onClick={() => setAbierto((v) => !v)}
-          className={`flex w-full cursor-pointer items-center justify-between border-t px-3 py-2 text-xs font-semibold text-blue-600 transition-colors hover:bg-black/5 ${t.borde} ${foco}`}
-        >
-          {abierto ? "Ocultar revisión" : "Revisar documentos y nota"}
-          <ChevronDown size={14} className={`transition-transform duration-300 ${abierto ? "rotate-180" : ""}`} />
-        </button>
-
-        <div className={`grid transition-[grid-template-rows] duration-300 ease-out ${abierto ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}>
-          <div className={`overflow-hidden ${abierto ? "visible" : "invisible"}`}>
-            <div className={`border-t ${t.borde}`}>
-              <PanelRevision est={reg.est} item={item} d={d} t={t} h={h} />
-            </div>
-          </div>
-        </div>
       </div>
 
       <div className="mt-3 flex justify-end">
@@ -639,7 +500,7 @@ function TarjetaAlumno({ reg, i, modoTodos, d, t, h }) {
           className={`inline-flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-xs font-semibold text-blue-600 transition-colors hover:bg-blue-500/10 ${t.borde} ${foco}`}
         >
           <FileText size={13} />
-          Ver expediente completo
+          Abrir expediente
           <ExternalLink size={12} />
         </button>
       </div>
@@ -653,7 +514,6 @@ export default function RevisionExpedientes({
   setVista,
   onSeleccionarAlumno,
   onAbrirExpediente,
-  onGuardarNota,
 }) {
   const d = !!darkMode;
   const t = tema(d);
@@ -673,8 +533,6 @@ export default function RevisionExpedientes({
 
   const [q, setQ] = useState("");
   const [filtro, setFiltro] = useState("Todos");
-  const [vistaActual, setVistaActual] = useState("tarjetas");
-  const [celdaAbierta, setCeldaAbierta] = useState(null);
 
   const cargarDatos = useCallback(async ({ forzarSpinner = false } = {}) => {
     const claveActual = obtenerClaveSesion();
@@ -774,25 +632,13 @@ export default function RevisionExpedientes({
     : tabs.some((x) => x.id === moduloSeleccionado)
       ? moduloSeleccionado
       : "todos";
-  /* ---------- Revisión de documentos y notas ---------- */
+  /* ---------- Resumen de documentación y nota registrada ---------- */
   const kAM = (est, mod) => `${est.k}::${mod.mk}`;
 
   const valorDoc = (est, mod, doc) =>
     DOCS_ALUMNO.includes(doc)
       ? rev[est.k]?.[doc] || "pendiente"
       : rev[kAM(est, mod)]?.[doc] ?? rev[est.k]?.[doc] ?? "pendiente";
-
-  const poner = (est, mod, doc, v) => {
-    const bucket = DOCS_ALUMNO.includes(doc) ? est.k : kAM(est, mod);
-    setRev((p) => {
-      const siguiente = {
-        ...p,
-        [bucket]: { ...p[bucket], [doc]: normalizarDocumentoEstado(v) },
-      };
-      guardarRevisionesLocal(claveSesion, siguiente);
-      return siguiente;
-    });
-  };
 
   const resumen = (est, mod) => {
     const c = DOCS.filter((x) => valorDoc(est, mod, x) === "conforme").length;
@@ -804,22 +650,14 @@ export default function RevisionExpedientes({
     };
   };
 
-  const guardarNota = (est, mod, n) => {
-    const key = kAM(est, mod);
-    setNotas((p) => {
-      const s = { ...p };
-      if (n == null) delete s[key];
-      else s[key] = n;
-      guardarNotasLocal(claveSesion, s);
-      return s;
-    });
-    onGuardarNota?.({ alumno: est.base, modulo: mod, nota: n });
-  };
-
   const registros = useMemo(
     () =>
       estudiantes.map((est) => {
-        const todos = est.modulos.map((mod) => ({ mod, r: resumen(est, mod), nota: notas[kAM(est, mod)] ?? null }));
+        const todos = est.modulos.map((mod) => ({
+          mod,
+          r: resumen(est, mod),
+          nota: normalizarNota(mod.nota) ?? normalizarNota(notas[kAM(est, mod)]),
+        }));
         return { est, todos, items: todos };
       }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -876,6 +714,8 @@ export default function RevisionExpedientes({
       id_modulo: mod.id_modulo,
       modulo_nombre: mod.nombre,
       entidad: `${mod.nombre}${mod.periodo ? ` (${mod.periodo})` : ""}`,
+      id_expediente: mod.id_expediente ?? est.base.id_expediente ?? null,
+      estado_efsrt: mod.estado_efsrt ?? est.base.estado_efsrt ?? null,
       estado_expediente: item?.r.estado || "Sin revisar",
       documentos_conformes: item?.r.c ?? 0,
       documentos_observados: item?.r.o ?? 0,
@@ -898,7 +738,7 @@ export default function RevisionExpedientes({
     setExpedienteActivo(payload);
   };
 
-  const h = { abrir: abrirExpediente, valorDoc, poner, guardarNota, colorDe };
+  const h = { abrir: abrirExpediente, colorDe };
 
   /* ---------- Vista del expediente ---------- */
   if (expedienteActivo) {
@@ -923,7 +763,7 @@ export default function RevisionExpedientes({
             className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold ${t.boton}`}
           >
             <ArrowLeft size={14} />
-            Volver a revisión
+            Volver a expedientes
           </button>
         </div>
 
@@ -987,16 +827,14 @@ export default function RevisionExpedientes({
     );
   }
 
-  const columnasMatriz = moduloSel === "todos" ? catalogo : catalogo.filter((m) => m.mk === moduloSel);
-
   return (
     <div className={`space-y-5 text-sm ${t.texto}`}>
       <style>{ESTILOS}</style>
 
       <Cabecera
         t={t}
-        titulo="Revisión de Expedientes"
-        subtitulo="Alumnos asignados al docente y verificación de documentación EFSRT."
+        titulo="Expedientes de alumnos"
+        subtitulo="Consulta cada expediente en formato de tarjetas. Las calificaciones se registran desde la sección Calificar."
         pill={`Por completar: ${pendientes}`}
       />
 
@@ -1020,7 +858,6 @@ export default function RevisionExpedientes({
                   aria-selected={activa}
                   onClick={() => {
                     setModuloSeleccionado(tb.id);
-                    setCeldaAbierta(null);
                     if (tb.id === "todos") {
                       publicarModuloSistema(null);
                       return;
@@ -1148,37 +985,12 @@ export default function RevisionExpedientes({
                 ))}
               </div>
 
-              <div className={`flex items-center gap-1 border-t pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0 ${t.borde}`}>
-                <span className={`mr-1 text-[11px] font-medium ${t.suave}`}>Vista</span>
-                <button
-                  type="button"
-                  onClick={() => setVistaActual("tarjetas")}
-                  title="Tarjetas: un alumno por tarjeta"
-                  aria-pressed={vistaActual === "tarjetas"}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                    vistaActual === "tarjetas" ? t.chipOn : t.boton
-                  }`}
-                >
-                  <LayoutGrid size={14} /> Tarjetas
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setVistaActual("matriz")}
-                  title="Matriz: alumnos por módulo"
-                  aria-pressed={vistaActual === "matriz"}
-                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-                    vistaActual === "matriz" ? t.chipOn : t.boton
-                  }`}
-                >
-                  <TableIcon size={14} /> Matriz
-                </button>
-              </div>
             </div>
           </div>
         </div>
 
         {/* Tarjetas: un alumno, una tarjeta */}
-        {vistaActual === "tarjetas" && visibles.length > 0 && (
+        {visibles.length > 0 && (
           <div className="mt-5 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {visibles.map((reg, i) => (
               <TarjetaAlumno
@@ -1191,109 +1003,6 @@ export default function RevisionExpedientes({
                 h={h}
               />
             ))}
-          </div>
-        )}
-
-        {/* Matriz: filas = alumnos, columnas = módulos (sin repetir datos del alumno) */}
-        {vistaActual === "matriz" && visibles.length > 0 && (
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full" style={{ minWidth: `${420 + columnasMatriz.length * 190}px` }}>
-              <thead>
-                <tr className={`border-b text-left text-[11px] font-bold uppercase tracking-wider ${t.borde} ${t.th}`}>
-                  <th className="py-3">Alumno</th>
-                  {columnasMatriz.map((m) => (
-                    <th key={m.mk} className="py-3 pr-3">
-                      <span className="inline-flex items-center gap-1.5">
-                        <i className={`h-2 w-2 rounded-full ${colorDe(m.mk)}`} />
-                        {cortoModulo(m.nombre)}
-                      </span>
-                    </th>
-                  ))}
-                  <th className="py-3 text-right">Expediente</th>
-                </tr>
-              </thead>
-              <tbody>
-                {visibles.map((reg) => (
-                  <Fragment key={reg.est.k}>
-                    <tr className={`border-b transition-colors ${t.borde} ${t.fila}`}>
-                      <td className="py-3.5">
-                        <span className="flex items-center gap-3">
-                          <AvatarEstudiante
-                            estudiante={reg.est.base}
-                            className="h-8 w-8 rounded-full text-[11px] font-bold"
-                            fallbackClassName={d ? "bg-slate-700 text-slate-200" : "bg-slate-100 text-slate-600"}
-                          />
-                          <span className="leading-tight">
-                            <span className="block font-semibold">{reg.est.nombre}</span>
-                            <span className={`text-xs ${t.suave}`}>
-                              {reg.est.dni ? `DNI ${reg.est.dni}` : `ID #${reg.est.base.id_estudiante ?? reg.est.base.id}`}
-                            </span>
-                          </span>
-                        </span>
-                      </td>
-
-                      {columnasMatriz.map((m) => {
-                        const x = reg.items.find((it) => it.mod.mk === m.mk);
-                        if (!x) {
-                          return <td key={m.mk} className={`py-3.5 pr-3 text-xs ${t.suave}`}>—</td>;
-                        }
-                        const abierta = celdaAbierta?.k === reg.est.k && celdaAbierta?.mk === m.mk;
-                        return (
-                          <td key={m.mk} className="py-3.5 pr-3">
-                            <button
-                              type="button"
-                              aria-expanded={abierta}
-                              onClick={() => setCeldaAbierta(abierta ? null : { k: reg.est.k, mk: m.mk })}
-                              className={`flex w-full max-w-[200px] cursor-pointer items-center gap-2.5 rounded-lg border px-2.5 py-1.5 text-left transition-colors hover:border-blue-500 ${foco} ${
-                                abierta ? "border-blue-500" : t.borde
-                              }`}
-                            >
-                              <span className="min-w-0 flex-1">
-                                <EstadoChip estado={x.r.estado} />
-                              </span>
-                              <span className={`shrink-0 text-sm font-extrabold tabular-nums ${x.nota == null ? "text-slate-400" : x.nota >= NOTA_MINIMA ? "text-emerald-600" : "text-red-600"}`}>
-                                {x.nota ?? "—"}
-                              </span>
-                              <ChevronDown size={13} className={`shrink-0 transition-transform duration-200 ${t.suave} ${abierta ? "rotate-180" : ""}`} />
-                            </button>
-                          </td>
-                        );
-                      })}
-
-                      <td className="py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => abrirExpediente(reg.est, (reg.items.find((it) => celdaAbierta?.k === reg.est.k && it.mod.mk === celdaAbierta?.mk) || reg.items[0]).mod)}
-                          className={`cursor-pointer rounded-lg border px-2.5 py-1 text-xs font-semibold text-blue-600 ${t.boton}`}
-                        >
-                          Abrir expediente
-                        </button>
-                      </td>
-                    </tr>
-
-                    {celdaAbierta?.k === reg.est.k && reg.items.some((it) => it.mod.mk === celdaAbierta.mk) && (
-                      <tr className={`border-b ${t.borde}`}>
-                        <td colSpan={columnasMatriz.length + 2} className="p-0">
-                          <div className={`rx-pop m-3 overflow-hidden rounded-xl border ${t.borde}`}>
-                            <div className={`flex items-center gap-2 border-b px-4 py-2.5 text-xs font-bold ${t.borde}`}>
-                              <i className={`h-2 w-2 rounded-full ${colorDe(celdaAbierta.mk)}`} />
-                              {reg.est.nombre} · {reg.items.find((it) => it.mod.mk === celdaAbierta.mk).mod.nombre}
-                            </div>
-                            <PanelRevision
-                              est={reg.est}
-                              item={reg.items.find((it) => it.mod.mk === celdaAbierta.mk)}
-                              d={d}
-                              t={t}
-                              h={h}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
           </div>
         )}
 

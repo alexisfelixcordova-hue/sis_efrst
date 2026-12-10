@@ -26,7 +26,11 @@ final class ReglasPersona
             'correo.required' => 'El correo es obligatorio.',
             'correo.email' => 'Ingresa un correo electrónico válido.',
             'correo.unique' => 'Este correo ya está registrado.',
+            'telefono.required' => 'El celular es obligatorio.',
             'telefono.regex' => 'El celular debe contener exactamente 9 dígitos.',
+            'direccion.required' => 'La dirección es obligatoria.',
+            'estado.required' => 'El estado es obligatorio.',
+            'programa_estudios.required' => 'El programa de estudios es obligatorio.',
         ];
     }
 }

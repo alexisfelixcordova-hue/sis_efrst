@@ -21,4 +21,23 @@ class NotificadorEfsrt
 
         $usuario->notify(new EventoEfsrt($categoria, $titulo, $detalle, $vista));
     }
+
+    public static function enviarAUsuarios(
+        iterable $usuarios,
+        int $idActor,
+        string $categoria,
+        string $titulo,
+        string $detalle,
+        string $vista
+    ): void {
+        $enviados = [];
+        foreach ($usuarios as $usuario) {
+            $idUsuario = (int) $usuario->getAuthIdentifier();
+            if ($idUsuario === $idActor || isset($enviados[$idUsuario])) {
+                continue;
+            }
+            $enviados[$idUsuario] = true;
+            self::enviar($usuario, $categoria, $titulo, $detalle, $vista);
+        }
+    }
 }

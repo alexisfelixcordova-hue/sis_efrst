@@ -6,8 +6,8 @@ use App\Models\Estudiante;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
 use Tests\TestCase;
 
@@ -38,7 +38,12 @@ class EstudianteFotoTest extends TestCase
             $table->string('foto_url')->nullable();
             $table->timestamps();
         });
-        Storage::fake('public');
+        config([
+            'services.supabase.url' => 'https://supabase.test',
+            'services.supabase.bucket' => 'efsrt-test',
+            'services.supabase.service_role_key' => 'test-service-role-key',
+        ]);
+        Http::fake(['*' => Http::response([], 200)]);
         $this->schemaPreparado = true;
     }
 
@@ -46,7 +51,6 @@ class EstudianteFotoTest extends TestCase
     {
         if ($this->schemaPreparado) {
             Schema::dropIfExists('estudiantes');
-            Storage::disk('public')->deleteDirectory('estudiantes');
         }
 
         parent::tearDown();
@@ -64,6 +68,10 @@ class EstudianteFotoTest extends TestCase
             'apellidos' => 'Prueba',
             'semestre' => 'VI Semestre',
             'direccion' => 'Av. Perú 123',
+            'correo' => 'ana.prueba@example.com',
+            'telefono' => '987654321',
+            'programa_estudios' => 'Diseño y Programación Web',
+            'estado' => 'En progreso',
             'foto' => UploadedFile::fake()->image('alumna.png'),
         ])->assertCreated()
             ->assertJsonPath('data.programa_estudios', 'Diseño y Programación Web')
@@ -71,26 +79,48 @@ class EstudianteFotoTest extends TestCase
 
         $estudianteId = $creado->json('data.id_estudiante');
         $fotoInicial = $creado->json('data.foto_url');
-        $rutaInicial = substr($fotoInicial, strlen('/storage/'));
-        Storage::disk('public')->assertExists($rutaInicial);
+        $this->assertStringStartsWith(
+            'https://supabase.test/storage/v1/object/public/efsrt-test/estudiantes/',
+            $fotoInicial
+        );
 
         $actualizado = $this->post('/api/estudiantes/'.$estudianteId, [
             '_method' => 'PUT',
+            'dni' => '98765432',
+            'nombres' => 'Ana',
+            'apellidos' => 'Prueba',
+            'correo' => 'ana.prueba@example.com',
+            'telefono' => '987654321',
+            'programa_estudios' => 'Diseño y Programación Web',
+            'semestre' => 'VI Semestre',
+            'direccion' => 'Av. Perú 123',
+            'estado' => 'En progreso',
             'foto' => UploadedFile::fake()->image('alumna-actualizada.png'),
         ])->assertOk();
 
         $fotoActualizada = $actualizado->json('data.foto_url');
-        $rutaActualizada = substr($fotoActualizada, strlen('/storage/'));
-        Storage::disk('public')->assertMissing($rutaInicial);
-        Storage::disk('public')->assertExists($rutaActualizada);
+        $this->assertStringStartsWith(
+            'https://supabase.test/storage/v1/object/public/efsrt-test/estudiantes/',
+            $fotoActualizada
+        );
+        $this->assertNotSame($fotoInicial, $fotoActualizada);
 
         $this->post('/api/estudiantes/'.$estudianteId, [
             '_method' => 'PUT',
+            'dni' => '98765432',
+            'nombres' => 'Ana',
+            'apellidos' => 'Prueba',
+            'correo' => 'ana.prueba@example.com',
+            'telefono' => '987654321',
+            'programa_estudios' => 'Diseño y Programación Web',
+            'semestre' => 'VI Semestre',
+            'direccion' => 'Av. Perú 123',
+            'estado' => 'En progreso',
             'eliminar_foto' => '1',
         ])->assertOk()->assertJsonPath('data.foto_url', null);
 
-        Storage::disk('public')->assertMissing($rutaActualizada);
         $this->assertNull(Estudiante::find($estudianteId)->foto_url);
+        Http::assertSentCount(4);
     }
 
     public function test_student_creation_rejects_a_different_study_program(): void
@@ -139,9 +169,48 @@ class EstudianteFotoTest extends TestCase
         ]);
 
         $this->putJson('/api/estudiantes/'.$estudiante->id_estudiante, [
+            'dni' => '98765432',
             'nombres' => 'Ana3',
+            'apellidos' => 'Prueba',
+            'correo' => 'ana.prueba@example.com',
             'telefono' => '1234',
+            'programa_estudios' => 'Diseño y Programación Web',
+            'semestre' => 'VI Semestre',
+            'direccion' => 'Av. Perú 123',
+            'estado' => 'En progreso',
         ])->assertUnprocessable()
             ->assertJsonValidationErrors(['nombres', 'telefono']);
+    }
+
+    public function test_student_creation_rejects_duplicate_full_name(): void
+    {
+        $usuario = new User();
+        $usuario->setAttribute('id_usuario', 29);
+        Sanctum::actingAs($usuario);
+
+        Estudiante::create([
+            'dni' => '98765432',
+            'nombres' => 'Ana María',
+            'apellidos' => 'Prueba Pérez',
+            'correo' => 'ana@example.com',
+            'telefono' => '987654321',
+            'programa_estudios' => 'Diseño y Programación Web',
+            'semestre' => 'VI Semestre',
+            'direccion' => 'Av. Perú 123',
+            'estado' => 'En progreso',
+        ]);
+
+        $this->postJson('/api/estudiantes', [
+            'dni' => '12345678',
+            'nombres' => 'ANA MARIA',
+            'apellidos' => 'PRUEBA PEREZ',
+            'correo' => 'otra@example.com',
+            'telefono' => '912345678',
+            'programa_estudios' => 'Diseño y Programación Web',
+            'semestre' => 'VI Semestre',
+            'direccion' => 'Jr. Lima 456',
+            'estado' => 'En progreso',
+        ])->assertUnprocessable()
+            ->assertJsonValidationErrors('nombres');
     }
 }

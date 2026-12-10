@@ -1,22 +1,15 @@
 import React, { useState, useMemo, useEffect } from "react";
+import * as XLSX from "xlsx";
 import api from "../../../api/axios.js";
-import ReportesDocente from "./ReportesDocente.jsx";
 
 const MESES = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Set", "Oct", "Nov", "Dic"];
-const PROGRAMA = "Diseño y Programación Web";
-
-// Un solo programa de estudios: el reporte se divide por módulo formativo
-const MODULOS_BASE = [
-  { clave: "soporte", nombre: "Módulo I – Soporte", color: "#06b6d4", share: 0.3 },
-  { clave: "desarrollo", nombre: "Módulo II – Desarrollo", color: "#2563eb", share: 0.45 },
-  { clave: "redes", nombre: "Módulo III – Redes", color: "#8b5cf6", share: 0.25 },
-];
-
-// Respaldo mientras el endpoint /api/reportes/estadisticas se termina de poblar
-const monthlyFallback = (y) => {
-  const base = [12, 15, 20, 25, 30, 28, 18, 22, 35, 40, 38, 30];
-  return base.map((v) => Math.max(0, v + (y - 2024) * 5));
-};
+const COLORES_MODULO = ["#06b6d4", "#2563eb", "#8b5cf6", "#f59e0b", "#10b981", "#f43f5e"];
+const ANIO_ACTUAL = new Date().getFullYear();
+const fechaHoraReporte = () => new Date().toLocaleString("es-PE");
+const ANIOS_DISPONIBLES = Array.from(
+  { length: ANIO_ACTUAL - 1999 },
+  (_, indice) => ANIO_ACTUAL - indice
+);
 
 const sum = (a) => a.reduce((s, b) => s + b, 0);
 const fmt = (n) => Math.round(n).toLocaleString("es-PE");
@@ -185,39 +178,35 @@ const Kpi = ({ icono, etiqueta, children, detalle, delay, extra }) => (
   </Tarjeta>
 );
 
-export default function Reportes({ usuario, darkMode }) {
-  const rolId = Number(usuario?.id_rol ?? usuario?.rol_id);
-  const rolNombre = String(usuario?.rol_nombre ?? usuario?.rol ?? usuario?.role ?? "");
-  const esDocente =
-    rolId === 2 || (rolId !== 1 && /docente|asesor/i.test(rolNombre));
-
-  if (esDocente) {
-    return <ReportesDocente usuario={usuario} darkMode={darkMode} />;
-  }
-
+export default function Reportes({ darkMode }) {
   return <ReportesAdministrador darkMode={darkMode} />;
 }
 
 function ReportesAdministrador({ darkMode }) {
   const oscuro = !!darkMode;
-  const [y, setY] = useState(2026);
+  const [y, setY] = useState(ANIO_ACTUAL);
   const [per, setPer] = useState("Mensual");
   const [tipo, setTipo] = useState("linea");
   const [comparar, setComparar] = useState(false);
   const [hv, setHv] = useState(null);
   const [mo, setMo] = useState(null);
   const [orden, setOrden] = useState({ col: "i", dir: "asc" });
+  const [seccion, setSeccion] = useState("Resumen");
 
   // Estado conectado a la base de datos (PostgreSQL / Laravel)
-  const [cargando, setCargando] = useState(true);
   const [fuenteReal, setFuenteReal] = useState(false);
   const [datosApi, setDatosApi] = useState(null);
+  const [errorDatos, setErrorDatos] = useState("");
+  const [cargandoDatos, setCargandoDatos] = useState(true);
+  const seleccionarAnio = (evento) => {
+    setCargandoDatos(true);
+    setY(Number(evento.target.value));
+  };
 
   useEffect(() => {
     let cancelado = false;
 
     const cargarReportes = async () => {
-      setCargando(true);
       try {
         const { data } = await api.get("/reportes/estadisticas", {
           params: { anio: y },
@@ -225,14 +214,16 @@ function ReportesAdministrador({ darkMode }) {
         if (!cancelado) {
           setDatosApi(data);
           setFuenteReal(true);
+          setErrorDatos("");
         }
-      } catch {
+      } catch (error) {
         if (!cancelado) {
           setDatosApi(null);
           setFuenteReal(false);
+          setErrorDatos(error?.response?.data?.message || "No fue posible cargar las estadísticas institucionales.");
         }
       } finally {
-        if (!cancelado) setCargando(false);
+        if (!cancelado) setCargandoDatos(false);
       }
     };
 
@@ -245,21 +236,21 @@ function ReportesAdministrador({ darkMode }) {
   /* ---------- Datos ---------- */
   const mensual = useMemo(() => {
     if (Array.isArray(datosApi?.mensual) && datosApi.mensual.length === 12) return datosApi.mensual.map((v) => Number(v) || 0);
-    return monthlyFallback(y);
-  }, [datosApi, y]);
+    return Array(12).fill(0);
+  }, [datosApi]);
 
   const mensualPrev = useMemo(() => {
     if (Array.isArray(datosApi?.mensual_anterior) && datosApi.mensual_anterior.length === 12) return datosApi.mensual_anterior.map((v) => Number(v) || 0);
-    return monthlyFallback(y - 1);
-  }, [datosApi, y]);
+    return Array(12).fill(0);
+  }, [datosApi]);
 
   const historicoAnual = useMemo(() => {
     if (Array.isArray(datosApi?.anual) && datosApi.anual.length > 0) {
       return { labels: datosApi.anual.map((item) => String(item.anio)), vals: datosApi.anual.map((item) => Number(item.total) || 0) };
     }
-    const anios = [2023, 2024, 2025, 2026];
-    return { labels: anios.map(String), vals: anios.map((a) => sum(monthlyFallback(a))) };
-  }, [datosApi]);
+    const anios = [y - 3, y - 2, y - 1, y];
+    return { labels: anios.map(String), vals: anios.map(() => 0) };
+  }, [datosApi, y]);
 
   const { vals, labels } = useMemo(() => {
     if (per === "Mensual") return { vals: mensual, labels: MESES };
@@ -290,30 +281,36 @@ function ReportesAdministrador({ darkMode }) {
   const idxPico = vals.indexOf(maxVal);
   const idxMin = vals.indexOf(minVal);
   const totalVals = sum(vals);
-  const empresas = datosApi?.empresas_convenio !== undefined ? Number(datosApi.empresas_convenio) : 40 + (y - 2023) * 14;
-  const tasa = datosApi?.tasa_aprobacion !== undefined ? Number(datosApi.tasa_aprobacion) : Math.min(100, 88 + (y - 2024) * 3);
+  const empresas = Number(datosApi?.empresas_convenio) || 0;
+  const tasa = datosApi?.tasa_aprobacion == null ? null : Number(datosApi.tasa_aprobacion);
+  const sistema = datosApi?.sistema ?? {};
+  const usuariosPorRol = datosApi?.usuarios_por_rol ?? [];
+  const usuariosPorEstado = datosApi?.usuarios_por_estado ?? [];
+  const estadosExpedientes = datosApi?.expedientes_por_estado ?? [];
+  const estadosProyectos = datosApi?.proyectos_por_estado ?? [];
+  const empresasPorEstado = datosApi?.empresas_por_estado ?? [];
+  const evidenciasPorTipo = datosApi?.evidencias_por_tipo ?? [];
+  const constanciasPorTipo = datosApi?.constancias_por_tipo ?? [];
+  const programas = datosApi?.programas ?? [];
+  const actividadAnual = datosApi?.actividad_anual ?? {};
   const ring = useContador(1, 1000);
 
   const { paso, techo } = useMemo(() => escala(Math.max(maxVal, ...(verPrev ? valsPrev : [0]))), [maxVal, verPrev, valsPrev]);
 
-  /* ---------- Estudiantes por módulo ---------- */
+  /* ---------- Expedientes por módulo ---------- */
   const modulosLista = useMemo(() => {
-    if (Array.isArray(datosApi?.modulos) && datosApi.modulos.length > 0) {
-      const totalMod = sum(datosApi.modulos.map((m) => Number(m.total) || 0)) || 1;
-      return datosApi.modulos.map((m, idx) => {
-        const txt = String(m.modulo || m.nombre || "");
-        const base = MODULOS_BASE.find((b) => txt.toLowerCase().includes(b.clave)) || MODULOS_BASE[idx % MODULOS_BASE.length];
-        const total = Number(m.total) || 0;
-        return { nombre: txt || base.nombre, total, share: total / totalMod, color: base.color };
-      });
-    }
-    let acumulado = 0;
-    return MODULOS_BASE.map((b, idx) => {
-      const total = idx === MODULOS_BASE.length - 1 ? Math.max(0, tot - acumulado) : Math.round(tot * b.share);
-      acumulado += total;
-      return { nombre: b.nombre, total, share: b.share, color: b.color };
+    if (!Array.isArray(datosApi?.modulos)) return [];
+    const totalMod = sum(datosApi.modulos.map((m) => Number(m.total) || 0));
+    return datosApi.modulos.map((m, idx) => {
+      const total = Number(m.total) || 0;
+      return {
+        nombre: String(m.nombre || "Módulo sin nombre"),
+        total,
+        share: totalMod ? total / totalMod : 0,
+        color: COLORES_MODULO[idx % COLORES_MODULO.length],
+      };
     });
-  }, [datosApi, tot]);
+  }, [datosApi]);
 
   const lider = useMemo(() => [...modulosLista].sort((a, b) => b.total - a.total)[0], [modulosLista]);
   const totalMod = sum(modulosLista.map((m) => m.total));
@@ -344,7 +341,7 @@ function ReportesAdministrador({ darkMode }) {
     setHv(Math.min(n - 1, Math.max(0, Math.floor(((vx - PL) / PW) * n))));
   };
 
-  const claveAnim = `${per}-${y}-${tipo}-${fuenteReal ? "bd" : "demo"}`;
+  const claveAnim = `${per}-${y}-${tipo}-${fuenteReal ? "bd" : "sin-datos"}`;
 
   /* ---------- Tabla ---------- */
   const filas = useMemo(() => {
@@ -377,31 +374,318 @@ function ReportesAdministrador({ darkMode }) {
     { ...(top3[2] || { v: 0, l: "-" }), rank: 3, h: "h-16", color: "bg-slate-200 text-slate-600" },
   ];
 
-  /* ---------- Lectura rápida ---------- */
-  const lecturas = [
-    { t: "Mayor actividad", v: `${labels[idxPico]} · ${maxVal} estudiantes` },
-    { t: "Menor actividad", v: `${labels[idxMin]} · ${minVal} estudiantes` },
-    { t: `Variación frente a ${y - 1}`, v: signo(d), tono: d >= 0 ? "text-emerald-600" : "text-rose-600" },
-    { t: "Módulo con más estudiantes", v: lider ? `${lider.nombre} · ${Math.round(lider.share * 100)}%` : "—" },
+  const metricasInstitucionales = [
+    ["Usuarios", sistema.usuarios],
+    ["Administradores", sistema.administradores],
+    ["Docentes", sistema.docentes],
+    ["Estudiantes", sistema.estudiantes],
+    ["Asignaciones de asesoría", sistema.asignaciones],
+    ["Expedientes EFSRT", sistema.expedientes],
+    ["Evidencias", sistema.evidencias],
+    ["Constancias emitidas", sistema.constancias],
+    ["Empresas con convenio", sistema.empresas],
+    ["Convenios activos", sistema.empresas_activas],
+    ["Módulos profesionales", sistema.modulos],
+    ["Proyectos", sistema.proyectos],
+    [`Horas formativas ${y}`, datosApi?.horas_formativas],
+  ];
+  const metricasAnuales = [
+    ["Usuarios creados", actividadAnual.usuarios],
+    ["Estudiantes registrados", actividadAnual.estudiantes],
+    ["Asignaciones creadas", actividadAnual.asignaciones],
+    ["Expedientes iniciados", actividadAnual.expedientes],
+    ["Evidencias registradas", actividadAnual.evidencias],
+    ["Constancias emitidas", actividadAnual.constancias],
+    ["Empresas registradas", actividadAnual.empresas],
+    ["Proyectos creados", actividadAnual.proyectos],
+  ];
+  const distribuciones = [
+    {
+      titulo: "Usuarios por rol",
+      seccion: "Personas",
+      items: usuariosPorRol.map((item) => ({
+        nombre: item.nombre || `Rol ${item.rol_id}`,
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Cuentas por estado",
+      seccion: "Personas",
+      items: usuariosPorEstado.map((item) => ({
+        nombre: item.nombre || "Sin estado",
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Empresas por estado de convenio",
+      seccion: "Gestión",
+      items: empresasPorEstado.map((item) => ({
+        nombre: item.nombre || "Sin estado",
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Expedientes por estado",
+      seccion: "Prácticas",
+      items: estadosExpedientes.map((item) => ({
+        nombre: item.estado || "Sin estado",
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Evidencias por tipo",
+      seccion: "Prácticas",
+      items: evidenciasPorTipo.map((item) => ({
+        nombre: item.nombre || "Sin tipo",
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Constancias por tipo de emisión",
+      seccion: "Gestión",
+      items: constanciasPorTipo.map((item) => ({
+        nombre: item.nombre || "Sin tipo",
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Proyectos por estado",
+      seccion: "Gestión",
+      items: estadosProyectos.map((item) => ({
+        nombre: item.estado || "Sin estado",
+        total: Number(item.total) || 0,
+      })),
+    },
+    {
+      titulo: "Expedientes por programa",
+      seccion: "Personas",
+      items: programas.map((item) => ({
+        nombre: item.programa || "Sin programa registrado",
+        total: Number(item.total) || 0,
+      })),
+    },
   ];
 
-  /* ---------- Exportar ---------- */
+  const tarjetasDistribucion = (categoria) => (
+    <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+      {distribuciones.filter((distribucion) => distribucion.seccion === categoria).map((distribucion) => (
+        <Tarjeta key={distribucion.titulo} className="space-y-4 p-5">
+          <Titulo t={distribucion.titulo} s={`Registros del ${y} cuando hay fecha; los estados reflejan la situación actual.`} />
+          {distribucion.items.length ? (
+            <div className="space-y-2">
+              {distribucion.items.map((item) => (
+                <div key={item.nombre} className="flex items-center justify-between gap-4 rounded-lg bg-slate-50 px-3 py-2.5">
+                  <span className="min-w-0 truncate text-xs font-medium text-slate-600">{item.nombre}</span>
+                  <span className="shrink-0 text-sm font-bold tabular-nums text-slate-900">{fmt(item.total)}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-3 text-center text-xs text-slate-500">No hay datos registrados en esta categoría.</p>
+          )}
+        </Tarjeta>
+      ))}
+    </div>
+  );
+
+  /* ---------- Lectura rápida ---------- */
+  const lecturas = [
+    { t: "Mayor actividad", v: `${labels[idxPico]} · ${maxVal} expedientes` },
+    { t: "Menor actividad", v: `${labels[idxMin]} · ${minVal} expedientes` },
+    { t: `Variación frente a ${y - 1}`, v: signo(d), tono: d >= 0 ? "text-emerald-600" : "text-rose-600" },
+    { t: "Módulo con más expedientes", v: lider ? `${lider.nombre} · ${Math.round(lider.share * 100)}%` : "—" },
+  ];
+
+  /* ---------- Exportaciones ---------- */
+  const actividadFilas = [
+    ["Indicador", `Registros en ${y}`],
+    ["Usuarios creados", actividadAnual.usuarios],
+    ["Estudiantes registrados", actividadAnual.estudiantes],
+    ["Asignaciones creadas", actividadAnual.asignaciones],
+    ["Expedientes iniciados", actividadAnual.expedientes],
+    ["Evidencias registradas", actividadAnual.evidencias],
+    ["Constancias emitidas", actividadAnual.constancias],
+    ["Empresas registradas", actividadAnual.empresas],
+    ["Proyectos creados", actividadAnual.proyectos],
+  ];
+  const estadoFilas = (lista, campo = "nombre") =>
+    lista.map((item) => [item[campo] || "Sin registro", Number(item.total) || 0]);
+  const mensualFilas = [
+    ["Mes", "Expedientes", "Año anterior"],
+    ...MESES.map((mes, indice) => [mes, mensual[indice], mensualPrev[indice]]),
+  ];
+
   const exportarCSV = () => {
-    const esc = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const escaparCelda = (valor) => `"${String(valor ?? "").replace(/"/g, '""')}"`;
     const filasCsv = [
-      ["Periodo", "Estudiantes", "Participación %", "Variación %"],
-      ...vals.map((v, i) => [labels[i], v, totalVals ? Math.round((v / totalVals) * 100) : 0, i > 0 ? pctDe(v, vals[i - 1]) : ""]),
+      ["Reporte institucional EFSRT", y],
+      ["Actividad anual"],
+      ...actividadFilas,
       [],
-      ["Módulo", "Estudiantes", "Participación %"],
-      ...modulosLista.map((m) => [m.nombre, m.total, Math.round(m.share * 100)]),
+      ["Serie histórica anual", "Expedientes"],
+      ...historicoAnual.labels.map((anio, indice) => [anio, historicoAnual.vals[indice]]),
+      [],
+      ...mensualFilas,
+      [],
+      ["Módulos", "Expedientes"],
+      ...modulosLista.map((modulo) => [modulo.nombre, modulo.total]),
+      ...distribuciones.flatMap((distribucion) => [
+        [],
+        [distribucion.titulo, "Total"],
+        ...distribucion.items.map((item) => [item.nombre, item.total]),
+      ]),
+      [],
+      ["Indicadores institucionales actuales", "Total"],
+      ...Object.entries(sistema),
     ];
-    const csv = "\uFEFF" + filasCsv.map((f) => f.map(esc).join(",")).join("\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `reporte_efsrt_${per.toLowerCase()}_${y}.csv`;
-    a.click();
+    const contenido = "\uFEFF" + filasCsv.map((fila) => fila.map(escaparCelda).join(",")).join("\n");
+    const url = URL.createObjectURL(new Blob([contenido], { type: "text/csv;charset=utf-8;" }));
+    const enlace = document.createElement("a");
+    enlace.href = url;
+    enlace.download = `reporte_efsrt_${y}.csv`;
+    enlace.click();
     URL.revokeObjectURL(url);
+  };
+
+  const exportarExcel = () => {
+    const libro = XLSX.utils.book_new();
+    const agregarHoja = (nombre, filasHoja) => {
+      const hoja = XLSX.utils.aoa_to_sheet(filasHoja);
+      hoja["!cols"] = [{ wch: 36 }, { wch: 22 }, { wch: 18 }];
+      XLSX.utils.book_append_sheet(libro, hoja, nombre);
+    };
+
+    agregarHoja("Resumen", [
+      ["Reporte institucional EFSRT", y],
+      ["Generado", fechaHoraReporte()],
+      [],
+      ["Indicador", "Valor"],
+      ["Expedientes iniciados en el año", tot],
+      ["Horas formativas del año", datosApi?.horas_formativas ?? "Sin dato"],
+      ["Tasa de aprobación", tasa === null ? "Sin calificaciones" : `${tasa}%`],
+      ["Empresas con convenio (actual)", empresas],
+      ["Convenios activos (actuales)", sistema.empresas_activas ?? 0],
+      ["Variación frente al año anterior", signo(d)],
+    ]);
+    agregarHoja("Actividad mensual", mensualFilas);
+    agregarHoja("Serie anual", [
+      ["Año", "Expedientes"],
+      ...historicoAnual.labels.map((anio, indice) => [anio, historicoAnual.vals[indice]]),
+    ]);
+    agregarHoja("Actividad anual", actividadFilas);
+    agregarHoja("Prácticas", [
+      ["Expedientes por módulo", "Total"],
+      ...modulosLista.map((modulo) => [modulo.nombre, modulo.total]),
+      [],
+      ["Expedientes por estado", "Total"],
+      ...estadoFilas(estadosExpedientes, "estado"),
+      [],
+      ["Expedientes por programa", "Total"],
+      ...estadoFilas(programas.map((item) => ({ nombre: item.programa, total: item.total }))),
+    ]);
+    agregarHoja("Personas", [
+      ["Usuarios por rol", "Total"],
+      ...estadoFilas(usuariosPorRol.map((item) => ({
+        nombre: item.nombre || `Rol ${item.rol_id}`,
+        total: item.total,
+      }))),
+      [],
+      ["Cuentas por estado", "Total"],
+      ...estadoFilas(usuariosPorEstado),
+      [],
+      ["Actividad anual", "Total"],
+      ...actividadFilas.slice(1, 4),
+      ["Estudiantes actuales", sistema.estudiantes ?? 0],
+      ["Docentes actuales", sistema.docentes ?? 0],
+    ]);
+    agregarHoja("Gestión", [
+      ["Empresas por estado (actual)", "Total"],
+      ...estadoFilas(empresasPorEstado),
+      [],
+      ["Proyectos del año por estado", "Total"],
+      ...estadoFilas(estadosProyectos, "estado"),
+      [],
+      ["Evidencias por tipo en el año", "Total"],
+      ...estadoFilas(evidenciasPorTipo),
+      [],
+      ["Constancias por tipo en el año", "Total"],
+      ...estadoFilas(constanciasPorTipo),
+      [],
+      ["Indicadores institucionales actuales", "Total"],
+      ...Object.entries(sistema),
+    ]);
+    XLSX.writeFile(libro, `reporte_efsrt_${y}.xlsx`);
+  };
+
+  const escaparHtml = (valor) =>
+    String(valor ?? "Sin dato").replace(/[&<>"']/g, (caracter) => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;",
+    })[caracter]);
+  const tablaImpresion = (titulo, encabezados, registros) => `
+    <section>
+      <h2>${escaparHtml(titulo)}</h2>
+      <table>
+        <thead><tr>${encabezados.map((celda) => `<th>${escaparHtml(celda)}</th>`).join("")}</tr></thead>
+        <tbody>${registros.map((fila) => `<tr>${fila.map((celda) => `<td>${escaparHtml(celda)}</td>`).join("")}</tr>`).join("")}</tbody>
+      </table>
+    </section>`;
+
+  const exportarPDF = () => {
+    const ventana = window.open("", "_blank");
+    if (!ventana) {
+      window.alert("Permite las ventanas emergentes para generar el reporte PDF.");
+      return;
+    }
+
+    const secciones = [
+      tablaImpresion("Resumen institucional", ["Indicador", "Valor"], [
+        ["Año del reporte", y],
+        ["Expedientes iniciados", tot],
+        ["Horas formativas", datosApi?.horas_formativas ?? "Sin dato"],
+        ["Tasa de aprobación", tasa === null ? "Sin calificaciones" : `${tasa}%`],
+        ["Empresas con convenio (actual)", empresas],
+        ["Convenios activos (actuales)", sistema.empresas_activas ?? 0],
+        ["Variación frente al año anterior", signo(d)],
+      ]),
+      tablaImpresion("Actividad anual por sección", ["Indicador", "Registros en el año"], actividadFilas.slice(1)),
+      tablaImpresion(
+        "Serie histórica anual de expedientes",
+        ["Año", "Expedientes"],
+        historicoAnual.labels.map((anio, indice) => [anio, historicoAnual.vals[indice]])
+      ),
+      tablaImpresion("Actividad mensual de expedientes", mensualFilas[0], mensualFilas.slice(1)),
+      tablaImpresion("Prácticas: expedientes por módulo", ["Módulo", "Total"], modulosLista.map((item) => [item.nombre, item.total])),
+      tablaImpresion("Prácticas: expedientes por estado", ["Estado", "Total"], estadoFilas(estadosExpedientes, "estado")),
+      tablaImpresion("Prácticas: expedientes por programa", ["Programa", "Total"], estadoFilas(programas.map((item) => ({ nombre: item.programa, total: item.total })))),
+      tablaImpresion("Personas: usuarios por rol", ["Rol", "Total"], estadoFilas(usuariosPorRol.map((item) => ({ nombre: item.nombre || `Rol ${item.rol_id}`, total: item.total })))),
+      tablaImpresion("Personas: cuentas por estado", ["Estado", "Total"], estadoFilas(usuariosPorEstado)),
+      ...distribuciones
+        .filter((distribucion) => distribucion.seccion === "Gestión")
+        .map((distribucion) => tablaImpresion(distribucion.titulo, ["Categoría", "Total"], distribucion.items.map((item) => [item.nombre, item.total]))),
+      tablaImpresion("Indicadores institucionales actuales", ["Indicador", "Total"], Object.entries(sistema)),
+    ].join("");
+
+    ventana.document.open();
+    ventana.document.write(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Reporte EFSRT ${y}</title>
+      <style>
+        body{font:12px Arial,sans-serif;color:#172033;margin:24px}
+        h1{font-size:22px;margin:0 0 6px}p{color:#64748b;margin:0 0 22px}
+        section{margin:0 0 22px;break-inside:avoid}h2{font-size:15px;margin:0 0 8px}
+        table{width:100%;border-collapse:collapse}th,td{border:1px solid #cbd5e1;padding:6px 8px;text-align:left}
+        th{background:#eff6ff}tr:nth-child(even){background:#f8fafc}
+        @page{size:A4 landscape;margin:12mm}
+      </style></head><body><h1>Reporte institucional EFSRT</h1>
+      <p>Año ${y} · Generado ${escaparHtml(fechaHoraReporte())}</p>
+      ${secciones}</body></html>`);
+    ventana.document.close();
+    ventana.setTimeout(() => {
+      ventana.focus();
+      ventana.print();
+    }, 250);
   };
 
   /* ---------- Tooltip ---------- */
@@ -432,19 +716,53 @@ function ReportesAdministrador({ darkMode }) {
           </p>
           <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">Reportes y estadísticas EFSRT</h1>
           <p className="mt-1 max-w-2xl text-[12px] text-slate-500">
-            Estudiantes en prácticas del programa <b className="text-slate-700">{PROGRAMA}</b>, por periodo y por módulo formativo.
+            Resumen institucional y actividad de expedientes por periodo, programa y módulo formativo.
           </p>
         </div>
-        <span className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-[12px] font-semibold text-slate-600">
-          <i className={`h-2 w-2 rounded-full ${cargando ? "animate-pulse bg-slate-400" : fuenteReal ? "bg-emerald-500" : "bg-blue-500"}`} />
-          {cargando ? "Sincronizando datos…" : fuenteReal ? "Conectado a PostgreSQL" : "Vista previa local"}
-        </span>
       </header>
+
+      {errorDatos && (
+        <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">
+          {errorDatos}
+        </div>
+      )}
+      {cargandoDatos && (
+        <p role="status" className="text-xs font-medium text-slate-500">
+          Cargando datos del año {y}…
+        </p>
+      )}
+
+      <nav
+        role="tablist"
+        aria-label="Secciones de reportes administrativos"
+        className="rp-up flex flex-wrap gap-2 border-b border-slate-200 pb-2"
+      >
+        {["Resumen", "Prácticas", "Personas", "Gestión"].map((item) => (
+          <button
+            key={item}
+            id={`reporte-tab-${item.toLowerCase()}`}
+            type="button"
+            role="tab"
+            aria-selected={seccion === item}
+            aria-controls={`reporte-panel-${item.toLowerCase()}`}
+            onClick={() => setSeccion(item)}
+            className={`rounded-lg px-4 py-2.5 text-sm font-bold transition-all duration-200 ${fv} ${
+              seccion === item
+                ? "bg-slate-900 text-white shadow-md shadow-slate-900/15"
+                : "text-slate-500 hover:bg-slate-100 hover:text-slate-900"
+            }`}
+          >
+            {item}
+          </button>
+        ))}
+      </nav>
 
       {/* ================= CONTROLES (módulos) ================= */}
       <Tarjeta style={{ animationDelay: ".05s" }} className="flex flex-wrap items-stretch divide-slate-200 sm:divide-x">
         {[
-          ["Año", <Seg key="a" etiqueta="Año" opts={[2024, 2025, 2026].map((a) => [a, String(a)])} v={y} set={setY} />],
+          ["Año", <select key="a" aria-label="Año del reporte" value={y} onChange={seleccionarAnio} className="h-9 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 outline-none focus:border-blue-500">
+            {ANIOS_DISPONIBLES.map((anio) => <option key={anio} value={anio}>{anio}</option>)}
+          </select>],
           ["Periodo", <Seg key="p" etiqueta="Periodo" opts={["Mensual", "Trimestral", "Anual"].map((p) => [p, p])} v={per} set={setPer} />],
           ["Gráfico", <Seg key="g" etiqueta="Tipo de gráfico" opts={[["linea", "Línea"], ["barras", "Barras"]]} v={tipo} set={setTipo} />],
           ["Comparar", <Interruptor key="c" activo={verPrev} disabled={valsPrev === null} onChange={setComparar}>con {y - 1}</Interruptor>],
@@ -454,52 +772,177 @@ function ReportesAdministrador({ darkMode }) {
             <div className="flex h-9 items-center">{ctl}</div>
           </div>
         ))}
-        <div className="ml-auto flex items-center px-5 py-4">
+        <div className="ml-auto flex flex-wrap items-center gap-2 px-5 py-4">
           <button
-            onClick={exportarCSV}
-            className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition hover:bg-blue-700 active:scale-95 ${fv}`}
+            type="button"
+            disabled={cargandoDatos || !datosApi}
+            onClick={exportarExcel}
+            className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white transition hover:bg-emerald-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${fv}`}
           >
-            <IconDownload /> Exportar CSV
+            <IconDownload /> Excel
+          </button>
+          <button
+            type="button"
+            disabled={cargandoDatos || !datosApi}
+            onClick={exportarPDF}
+            className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg bg-blue-600 px-4 text-xs font-semibold text-white transition hover:bg-blue-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${fv}`}
+          >
+            <IconDownload /> PDF
+          </button>
+          <button
+            type="button"
+            disabled={cargandoDatos || !datosApi}
+            onClick={exportarCSV}
+            className={`inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 active:scale-95 disabled:cursor-not-allowed disabled:opacity-50 ${fv}`}
+          >
+            <IconDownload /> CSV
           </button>
         </div>
       </Tarjeta>
 
       {/* ================= KPIs ================= */}
+      {seccion === "Resumen" && (
+      <section
+        key={seccion}
+        id="reporte-panel-resumen"
+        role="tabpanel"
+        aria-labelledby="reporte-tab-resumen"
+        className="rp-up space-y-6"
+      >
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Kpi delay={0.1} icono={<IconUsers />} etiqueta={`Estudiantes en prácticas ${y}`} detalle={<Variacion d={d} sufijo={`vs ${y - 1}`} />}>
+        <Kpi delay={0.1} icono={<IconUsers />} etiqueta={`Expedientes EFSRT ${y}`} detalle={<Variacion d={d} sufijo={`vs ${y - 1}`} />}>
           <Num v={tot} />
         </Kpi>
-        <Kpi delay={0.15} icono={<IconBars />} etiqueta={`Promedio por ${per === "Mensual" ? "mes" : per === "Trimestral" ? "trimestre" : "año"}`} detalle="Estudiantes por periodo">
+        <Kpi delay={0.15} icono={<IconBars />} etiqueta={`Promedio por ${per === "Mensual" ? "mes" : per === "Trimestral" ? "trimestre" : "año"}`} detalle="Expedientes por periodo">
           <Num v={promedio} />
         </Kpi>
-        <Kpi delay={0.2} icono={<IconBuilding />} etiqueta="Empresas con convenio" detalle="Formadoras activas">
+        <Kpi delay={0.2} icono={<IconBuilding />} etiqueta="Empresas con convenio" detalle={`${fmt(Number(sistema.empresas_activas) || 0)} convenios activos`}>
           <Num v={empresas} />
         </Kpi>
         <Kpi
           delay={0.25}
           icono={<span className="text-[11px] font-extrabold">%</span>}
           etiqueta="Tasa de aprobación"
-          detalle="Estudiantes aprobados"
+          detalle={tasa === null ? "Sin calificaciones registradas" : "Expedientes aprobados"}
           extra={
-            <svg viewBox="0 0 36 36" className="h-12 w-12 shrink-0 -rotate-90" aria-hidden="true">
-              <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#e2e8f0" strokeWidth="4" />
-              <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#10b981" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${tasa * ring} ${100 - tasa * ring}`} />
-            </svg>
+            tasa === null ? null : (
+              <svg viewBox="0 0 36 36" className="h-12 w-12 shrink-0 -rotate-90" aria-hidden="true">
+                <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#e2e8f0" strokeWidth="4" />
+                <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#10b981" strokeWidth="4" strokeLinecap="round" strokeDasharray={`${tasa * ring} ${100 - tasa * ring}`} />
+              </svg>
+            )
           }
         >
-          {tasa}%
+          {tasa === null ? "—" : `${tasa}%`}
         </Kpi>
       </div>
+
+      <Tarjeta className="p-6">
+        <Titulo t="Lectura rápida" s="Indicadores clave del periodo seleccionado." />
+        <dl className="mt-4 grid grid-cols-1 divide-y divide-slate-100 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          {lecturas.map((lectura) => (
+            <div key={lectura.t} className="flex items-baseline justify-between gap-4 px-3 py-3">
+              <dt className="text-[12px] text-slate-500">{lectura.t}</dt>
+              <dd className={`text-right text-[13px] font-bold tabular-nums ${lectura.tono || "text-slate-900"}`}>{lectura.v}</dd>
+            </div>
+          ))}
+        </dl>
+      </Tarjeta>
+      </section>
+      )}
+
+      {seccion === "Gestión" && (
+      <section
+        key={seccion}
+        id="reporte-panel-gestión"
+        role="tabpanel"
+        aria-labelledby="reporte-tab-gestión"
+        className="rp-up space-y-6"
+      >
+      <Tarjeta style={{ animationDelay: ".27s" }} className="space-y-5 p-5">
+        <Titulo t="Resumen institucional" s="Totales actuales de los módulos del sistema." />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+          {metricasInstitucionales.map(([etiqueta, total]) => (
+            <div key={etiqueta} className="min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-3">
+              <p className="truncate text-[11px] font-medium text-slate-500" title={etiqueta}>{etiqueta}</p>
+              <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">
+                {datosApi && total != null ? <Num v={Number(total) || 0} /> : "—"}
+              </p>
+            </div>
+          ))}
+        </div>
+      </Tarjeta>
+
+      <Tarjeta className="space-y-5 p-5">
+        <Titulo
+          t={`Actividad registrada en ${y}`}
+          s="Conteos anuales basados en la fecha de creación o emisión disponible en cada registro."
+        />
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          {metricasAnuales.map(([etiqueta, total]) => (
+            <div key={etiqueta} className="min-w-0 rounded-xl border border-slate-100 bg-slate-50 px-3 py-3">
+              <p className="text-[11px] font-medium text-slate-500">{etiqueta}</p>
+              <p className="mt-1 text-xl font-extrabold tabular-nums text-slate-900">
+                {total == null ? "Sin fecha" : <Num v={Number(total) || 0} />}
+              </p>
+            </div>
+          ))}
+        </div>
+      </Tarjeta>
+
+      {tarjetasDistribucion("Gestión")}
+      </section>
+      )}
+
+      {seccion === "Personas" && (
+        <section
+          key={seccion}
+          id="reporte-panel-personas"
+          role="tabpanel"
+          aria-labelledby="reporte-tab-personas"
+          className="rp-up space-y-5"
+        >
+          <Tarjeta className="space-y-4 p-5">
+            <Titulo
+              t={`Altas de personas en ${y}`}
+              s="Registros creados durante el año; si la tabla no conserva fecha, se indica como no disponible."
+            />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {[
+                ["Usuarios creados", actividadAnual.usuarios],
+                ["Estudiantes registrados", actividadAnual.estudiantes],
+              ].map(([etiqueta, total]) => (
+                <div key={etiqueta} className="rounded-xl border border-slate-100 bg-slate-50 px-4 py-3">
+                  <p className="text-xs font-medium text-slate-500">{etiqueta}</p>
+                  <p className="mt-1 text-2xl font-extrabold tabular-nums text-slate-900">
+                    {total == null ? "Sin fecha" : <Num v={Number(total) || 0} />}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </Tarjeta>
+          {tarjetasDistribucion("Personas")}
+        </section>
+      )}
+
+      {seccion === "Prácticas" && (
+      <section
+        key={seccion}
+        id="reporte-panel-prácticas"
+        role="tabpanel"
+        aria-labelledby="reporte-tab-prácticas"
+        className="rp-up space-y-6"
+      >
 
       {/* ================= GRÁFICO + MÓDULOS ================= */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         <Tarjeta style={{ animationDelay: ".3s" }} className="space-y-4 p-6 xl:col-span-8">
           <Titulo
-            t={`Flujo de estudiantes (${per.toLowerCase()})`}
+            t={`Flujo de expedientes (${per.toLowerCase()})`}
             s={`${per === "Anual" ? "Comparativo histórico" : `Año ${y}`}. Pasa el cursor para ver el detalle de cada periodo.`}
             derecha={
               <div className="flex flex-wrap items-center gap-4 text-[12px] text-slate-600">
-                <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-blue-600" /> Estudiantes</span>
+                <span className="flex items-center gap-1.5"><i className="h-2.5 w-2.5 rounded-sm bg-blue-600" /> Expedientes</span>
                 {verPrev && <span className="flex items-center gap-1.5"><i className="h-0 w-4 border-t-2 border-dashed border-slate-400" /> {y - 1}</span>}
                 <span className="flex items-center gap-1.5"><i className="h-0 w-4 border-t border-dashed border-slate-400" /> Promedio</span>
               </div>
@@ -507,7 +950,7 @@ function ReportesAdministrador({ darkMode }) {
           />
 
           <div className="relative cursor-crosshair select-none" onPointerMove={onMover} onPointerLeave={() => setHv(null)} style={{ touchAction: "pan-y" }}>
-            <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Gráfico de estudiantes por periodo, ${per.toLowerCase()}`}>
+            <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={`Gráfico de expedientes por periodo, ${per.toLowerCase()}`}>
               {/* Rejilla */}
               {[0, 1, 2, 3, 4].map((g) => {
                 const yy = py(g * paso);
@@ -596,7 +1039,7 @@ function ReportesAdministrador({ darkMode }) {
                 }}
               >
                 <p className="text-[11px] font-semibold text-slate-400">{labels[hv]}</p>
-                <p className="text-[14px] font-extrabold">{vals[hv]} estudiantes</p>
+                <p className="text-[14px] font-extrabold">{vals[hv]} expedientes</p>
                 <p className="text-[11px] text-slate-300">
                   {Math.round((vals[hv] / (totalVals || 1)) * 100)}% del total
                   {hv > 0 ? ` · ${vals[hv] >= vals[hv - 1] ? "▲" : "▼"} ${Math.abs(pctDe(vals[hv], vals[hv - 1]))}% vs anterior` : ""}
@@ -611,13 +1054,13 @@ function ReportesAdministrador({ darkMode }) {
           </div>
         </Tarjeta>
 
-        {/* Estudiantes por módulo */}
+        {/* Expedientes por módulo */}
         <Tarjeta style={{ animationDelay: ".35s" }} className="flex flex-col gap-5 p-6 xl:col-span-4">
-          <Titulo t="Estudiantes por módulo" s={`Programa ${PROGRAMA}`} />
+          <Titulo t="Expedientes por módulo" s="Distribución según los registros del sistema" />
 
           <div className="mx-auto grid place-items-center">
             <div className="relative h-44 w-44">
-              <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90" role="img" aria-label="Distribución de estudiantes por módulo">
+              <svg viewBox="0 0 36 36" className="h-full w-full -rotate-90" role="img" aria-label="Distribución de expedientes por módulo">
                 <circle cx="18" cy="18" r="15.9155" fill="none" stroke="#f1f5f9" strokeWidth="4.5" />
                 {segmentos.map((s, i) => (
                   <circle
@@ -641,7 +1084,7 @@ function ReportesAdministrador({ darkMode }) {
                 <div key={mo} className="rp-pop px-5">
                   <p className="text-[26px] font-extrabold leading-none tabular-nums">{moSel ? moSel.total : <Num v={totalMod} />}</p>
                   <p className="mt-1 text-[11px] leading-tight text-slate-500">
-                    {moSel ? `${Math.round(moSel.share * 100)}% · ${moSel.nombre.replace(/^Módulo\s+/, "")}` : "estudiantes"}
+                    {moSel ? `${Math.round(moSel.share * 100)}% · ${moSel.nombre.replace(/^Módulo\s+/, "")}` : "expedientes"}
                   </p>
                 </div>
               </div>
@@ -670,6 +1113,9 @@ function ReportesAdministrador({ darkMode }) {
                 </div>
               </div>
             ))}
+            {!modulosLista.length && (
+              <p className="px-3 py-4 text-center text-xs text-slate-500">No hay expedientes asociados a módulos para este periodo.</p>
+            )}
           </div>
         </Tarjeta>
       </div>
@@ -684,7 +1130,7 @@ function ReportesAdministrador({ darkMode }) {
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-y border-slate-200 text-[12px] font-semibold text-slate-500">
-                  {[["i", "Periodo", "px-6 text-left"], ["v", "Estudiantes", "px-4 text-right"], [null, "Participación", "px-4 text-left"], ["d", "Variación", "px-6 text-right"]].map(([k, t, cls]) => (
+                  {[["i", "Periodo", "px-6 text-left"], ["v", "Expedientes", "px-4 text-right"], [null, "Participación", "px-4 text-left"], ["d", "Variación", "px-6 text-right"]].map(([k, t, cls]) => (
                     <th key={t} className={`py-3 ${cls}`} aria-sort={k && orden.col === k ? (orden.dir === "asc" ? "ascending" : "descending") : undefined}>
                       {k ? (
                         <button onClick={() => ordenar(k)} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md transition-colors hover:text-slate-900 ${fv} ${orden.col === k ? "text-slate-900" : ""}`}>
@@ -728,12 +1174,12 @@ function ReportesAdministrador({ darkMode }) {
 
         <div className="space-y-6 xl:col-span-4">
           <Tarjeta style={{ animationDelay: ".45s" }} className="p-6">
-            <Titulo t="Los 3 periodos con más estudiantes" s={`Ranking ${per.toLowerCase()}`} />
+            <Titulo t="Los 3 periodos con más expedientes" s={`Ranking ${per.toLowerCase()}`} />
             <div key={claveAnim} className="grid grid-cols-3 items-end gap-3 pt-8">
               {podio.map((item, i) => (
                 <div key={item.rank} className="flex flex-col items-center gap-1.5 text-center">
                   <span className="text-[13px] font-bold text-slate-700">{item.l}</span>
-                  <span className="text-[11px] font-semibold tabular-nums text-slate-400">{item.v} estud.</span>
+                  <span className="text-[11px] font-semibold tabular-nums text-slate-400">{item.v} exp.</span>
                   <div className={`rp-grow-y flex w-full items-center justify-center rounded-t-xl text-lg font-black ${item.h} ${item.color}`} style={{ animationDelay: `${i * 90}ms` }}>
                     {item.rank}
                   </div>
@@ -742,19 +1188,11 @@ function ReportesAdministrador({ darkMode }) {
             </div>
           </Tarjeta>
 
-          <Tarjeta style={{ animationDelay: ".5s" }} className="p-6">
-            <Titulo t="Lectura rápida" s="Lo más relevante del periodo, en una mirada." />
-            <dl className="mt-4 divide-y divide-slate-100">
-              {lecturas.map((l) => (
-                <div key={l.t} className="flex items-baseline justify-between gap-4 py-3">
-                  <dt className="text-[12px] text-slate-500">{l.t}</dt>
-                  <dd className={`text-right text-[13px] font-bold tabular-nums ${l.tono || "text-slate-900"}`}>{l.v}</dd>
-                </div>
-              ))}
-            </dl>
-          </Tarjeta>
         </div>
       </div>
+      {tarjetasDistribucion("Prácticas")}
+      </section>
+      )}
     </div>
   );
 }

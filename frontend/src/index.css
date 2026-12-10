@@ -14,6 +14,8 @@ body {
 }
 
 .app-main-content > :not(style) {
+  min-width: 0;
+  max-width: 100%;
   padding: 0 !important;
 }
 
@@ -161,22 +163,31 @@ body {
 }
 
 .app-theme-dark [class~="bg-blue-50"],
+.app-theme-dark [class~="bg-blue-100"],
+.app-theme-dark [class~="bg-sky-50"],
+.app-theme-dark [class~="bg-sky-100"],
 .app-theme-dark [class~="bg-[#e8f0ff]"],
-.app-theme-dark [class~="bg-[#eff6ff]"],
+.app-theme-dark [class~="bg-[#eff6ff]"] {
+  background-color: var(--color-system-action-soft) !important;
+}
+
 .app-theme-dark [class~="bg-emerald-50"],
 .app-theme-dark [class~="bg-[#e6f7ee]"],
+.app-theme-dark [class~="bg-[#1e3a29]"] {
+  background-color: rgb(168 184 173 / 12%) !important;
+}
+
 .app-theme-dark [class~="bg-red-50"],
 .app-theme-dark [class~="bg-rose-50"],
 .app-theme-dark [class~="bg-[#fde8ea]"] {
-  background-color: rgb(228 228 229 / 9%) !important;
+  background-color: rgb(201 154 160 / 12%) !important;
 }
 
 .app-theme-dark [class*="bg-blue-50/"],
-.app-theme-dark [class*="bg-emerald-50/"],
-.app-theme-dark [class*="bg-rose-50/"],
+.app-theme-dark [class*="bg-sky-50/"],
 .app-theme-dark [class~="dark:bg-blue-950/30"],
 .app-theme-dark [class~="dark:bg-blue-950/40"] {
-  background-color: rgb(230 233 236 / 8%) !important;
+  background-color: var(--color-system-action-soft) !important;
 }
 
 .app-theme-dark [class~="dark:bg-slate-900"] {
@@ -185,6 +196,36 @@ body {
 
 .app-theme-dark [class~="dark:bg-slate-800"] {
   background-color: var(--tema-superficie-hover) !important;
+}
+
+.app-theme-dark [class*="from-white"],
+.app-theme-dark [class*="from-slate-50"],
+.app-theme-dark [class*="from-gray-50"] {
+  --tw-gradient-from: var(--tema-superficie) !important;
+}
+
+.app-theme-dark [class*="via-white"],
+.app-theme-dark [class*="via-slate-50"],
+.app-theme-dark [class*="via-gray-50"] {
+  --tw-gradient-via: var(--tema-superficie) !important;
+}
+
+.app-theme-dark [class*="to-white"],
+.app-theme-dark [class*="to-slate-50"],
+.app-theme-dark [class*="to-gray-50"] {
+  --tw-gradient-to: var(--tema-superficie) !important;
+}
+
+.app-theme-dark [class*="from-blue-50"] {
+  --tw-gradient-from: var(--color-system-action-soft) !important;
+}
+
+.app-theme-dark [class*="via-blue-50"] {
+  --tw-gradient-via: var(--color-system-action-soft) !important;
+}
+
+.app-theme-dark [class*="to-blue-50"] {
+  --tw-gradient-to: var(--color-system-action-soft) !important;
 }
 
 .app-theme-dark [class~="dark:bg-slate-700"],
@@ -196,10 +237,13 @@ body {
 .app-theme-dark [class~="bg-blue-700"],
 .app-theme-dark [class~="bg-blue-500"],
 .app-theme-dark [class~="bg-blue-800"],
+.app-theme-dark [class~="bg-sky-500"],
+.app-theme-dark [class~="bg-sky-600"],
+.app-theme-dark [class~="bg-sky-700"],
 .app-theme-dark [class~="dark:bg-blue-600"],
 .app-theme-dark [class~="bg-[#2f6bff]"],
 .app-theme-dark [class~="bg-[#1f57e0]"] {
-  background-color: #707780 !important;
+  background-color: var(--color-system-action) !important;
 }
 
 .app-theme-dark [class*="bg-blue-400/"],
@@ -207,10 +251,8 @@ body {
 .app-theme-dark [class*="bg-blue-600/"],
 .app-theme-dark [class*="bg-blue-700/"],
 .app-theme-dark [class*="bg-sky-400/"],
-.app-theme-dark [class*="bg-sky-500/"],
-.app-theme-dark [class*="bg-indigo-500/"],
-.app-theme-dark [class*="bg-violet-500/"] {
-  background-color: rgb(226 229 232 / 8%) !important;
+.app-theme-dark [class*="bg-sky-500/"] {
+  background-color: var(--color-system-action-soft) !important;
 }
 
 .app-theme-dark [class*="bg-emerald-"][class*="/"],
@@ -231,7 +273,7 @@ body {
 }
 
 .app-theme-dark [class~="bg-blue-600"] {
-  background-color: #707780 !important;
+  background-color: var(--color-system-action) !important;
 }
 
 .app-theme-dark [class~="bg-amber-50"],
@@ -380,7 +422,7 @@ body {
 .app-theme-dark [class~="text-[#2f6bff]"],
 .app-theme-dark [class*="text-blue-"],
 .app-theme-dark [class*="text-sky-"] {
-  color: var(--tema-texto-secundario) !important;
+  color: var(--color-system-action-text) !important;
 }
 
 .app-theme-dark [class*="text-amber-"],
@@ -477,15 +519,11 @@ body {
 }
 
 .app-theme-dark .recharts-wrapper {
-  filter: grayscale(0.78) saturate(0.55);
+  filter: none;
 }
 
 .app-theme-dark .reportes-page svg {
-  filter: grayscale(0.78) saturate(0.55);
-}
-
-.app-theme-dark img.rounded-full {
-  filter: grayscale(0.82) contrast(0.96);
+  filter: none;
 }
 
 .app-theme-dark .recharts-cartesian-axis-tick text,
@@ -532,8 +570,25 @@ button {
     padding: 0.5rem;
   }
 
+  .app-main-content [class~="grid-cols-2"] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .app-main-content [class~="grid-cols-3"],
+  .app-main-content [class~="grid-cols-4"],
+  .app-main-content [class~="grid-cols-5"],
+  .app-main-content [class~="grid-cols-6"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
   [role="dialog"] {
     max-height: calc(100dvh - 1.5rem);
+  }
+
+  .app-main-content [role="dialog"] {
+    width: calc(100vw - 1rem);
+    max-width: calc(100vw - 1rem);
+    overflow-y: auto;
   }
 
   table {
@@ -543,6 +598,31 @@ button {
   .rv-up nav[aria-label],
   [role="tablist"] {
     overflow-x: auto;
+  }
+}
+
+@media (max-width: 767px) {
+  .app-main-content [class~="overflow-x-auto"] {
+    max-width: 100%;
+    overscroll-behavior-x: contain;
+  }
+
+  .app-main-content {
+    min-width: 0;
+  }
+
+  .app-main-content [class~="overflow-x-auto"] > table {
+    width: max-content;
+    min-width: 100%;
+  }
+}
+
+@media (min-width: 640px) and (max-width: 1023px) {
+  .app-main-content [class~="grid-cols-3"],
+  .app-main-content [class~="grid-cols-4"],
+  .app-main-content [class~="grid-cols-5"],
+  .app-main-content [class~="grid-cols-6"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
 
@@ -640,6 +720,36 @@ button {
   animation: dashboard-greeting-face 4.5s ease-in-out infinite;
 }
 
+@keyframes docente-view-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.docente-view-enter {
+  animation: docente-view-appear 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes docente-flow-step-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.docente-flow-step {
+  animation: docente-flow-step-appear 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .dashboard-enter,
   .dashboard-item-enter,
@@ -647,7 +757,167 @@ button {
   .dashboard-progress-enter,
   .dashboard-greeting-copy,
   .dashboard-greeting-caption,
-  .dashboard-greeting-face {
-    animation: none;
+  .dashboard-greeting-face,
+  .docente-view-enter,
+  .docente-flow-step {
+    animation: none !important;
+  }
+}
+
+#root {
+  --color-system-action: #7f1d1d;
+  --color-system-action-hover: #9f2637;
+  --color-system-action-text: #7f1d1d;
+  --color-system-action-soft: rgb(127 29 29 / 8%);
+  --color-system-action-border: #b4535b;
+  --color-system-action-focus: rgb(159 38 55 / 40%);
+}
+
+#root.app-theme-dark {
+  --color-system-action: #9f2637;
+  --color-system-action-hover: #b9374a;
+  --color-system-action-text: #fecdd3;
+  --color-system-action-soft: rgb(159 38 55 / 20%);
+  --color-system-action-border: #b75a66;
+  --color-system-action-focus: rgb(248 113 113 / 45%);
+}
+
+#root svg:is([class*="text-blue-"], [class*="text-sky-"]),
+#root :is([class*="text-blue-"], [class*="text-sky-"]) svg {
+  color: var(--color-system-action-text) !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-50"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-100"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-400/10"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-500/10"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-500/15"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-500/20"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-600/10"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-50"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-100"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-500/10"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-500/15"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-500/20"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-blue-50"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-blue-100"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-sky-50"]:hover:not(:disabled) {
+  background-color: var(--color-system-action-soft) !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="text-blue-"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="text-sky-"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="hover:text-blue-"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="hover:text-sky-"]:hover:not(:disabled) {
+  color: var(--color-system-action-text) !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="border-blue-"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="border-sky-"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="hover:border-blue-"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="hover:border-sky-"]:hover:not(:disabled) {
+  border-color: var(--color-system-action-border) !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-500"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-600"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-700"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-blue-800"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-[#2f6bff]"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-500"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-600"],
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="bg-sky-700"] {
+  background-color: var(--color-system-action) !important;
+  border-color: var(--color-system-action) !important;
+  color: #fff !important;
+}
+
+#root :is(button, a, [role="button"], [role="tab"]) [class~="bg-blue-500"],
+#root :is(button, a, [role="button"], [role="tab"]) [class~="bg-blue-600"],
+#root :is(button, a, [role="button"], [role="tab"]) [class~="bg-sky-500"],
+#root :is(button, a, [role="button"], [role="tab"]) [class~="bg-sky-600"] {
+  background-color: var(--color-system-action) !important;
+  border-color: var(--color-system-action) !important;
+  color: #fff !important;
+}
+
+#root :is(button, a, [role="button"], [role="tab"])[class*="bg-blue-"] svg,
+#root :is(button, a, [role="button"], [role="tab"])[class*="bg-sky-"] svg,
+#root :is(button, a, [role="button"], [role="tab"])[class*="bg-[#2f6bff]"] svg {
+  color: inherit !important;
+}
+
+#root :is(button, a, [role="button"], [role="tab"]) [class*="text-blue-"],
+#root :is(button, a, [role="button"], [role="tab"]) [class*="text-sky-"],
+#root :is(button, a, [role="button"], [role="tab"])[class*="text-blue-"] svg,
+#root :is(button, a, [role="button"], [role="tab"])[class*="text-sky-"] svg,
+#root :is(button, a, [role="button"], [role="tab"])[class*="hover:text-blue-"]:hover svg,
+#root :is(button, a, [role="button"], [role="tab"])[class*="hover:text-sky-"]:hover svg {
+  color: inherit !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-blue-600"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-blue-700"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-blue-800"]:hover:not(:disabled) {
+  background-color: var(--color-system-action-hover) !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-sky-600"]:hover:not(:disabled),
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class~="hover:bg-sky-700"]:hover:not(:disabled) {
+  background-color: var(--color-system-action-hover) !important;
+}
+
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus:ring-blue-"]:focus,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus:ring-sky-"]:focus,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus-visible:ring-blue-"]:focus-visible,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus-visible:ring-sky-"]:focus-visible,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus:border-blue-"]:focus,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus:border-sky-"]:focus,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus-visible:border-blue-"]:focus-visible,
+#root :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"], input, select, textarea)[class*="focus-visible:border-sky-"]:focus-visible {
+  --tw-ring-color: var(--color-system-action-focus) !important;
+  border-color: var(--color-system-action-border) !important;
+}
+
+#root .app-theme-dark :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="dark:bg-blue-"],
+#root .app-theme-dark :is(button, a, input[type="button"], input[type="submit"], [role="button"], [role="tab"])[class*="dark:bg-sky-"] {
+  background-color: var(--color-system-action) !important;
+}
+
+@keyframes perfil-aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.perfil-identidad {
+  animation: perfil-aparecer 480ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.perfil-panel-entrada {
+  animation: perfil-aparecer 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.perfil-pagina [role="tab"] {
+  transition: color 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+.perfil-pagina [role="tab"]:active {
+  transform: translateY(1px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .perfil-identidad,
+  .perfil-panel-entrada {
+    animation: none !important;
+  }
+
+  .perfil-pagina [role="tab"] {
+    transition: none;
   }
 }

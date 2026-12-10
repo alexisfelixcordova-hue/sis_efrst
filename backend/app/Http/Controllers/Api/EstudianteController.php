@@ -4,13 +4,17 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Estudiante;
+use App\Models\User;
+use App\Support\NotificadorEfsrt;
 use App\Support\ReglasPersona;
+use App\Support\SupabaseStorage;
 use App\Support\TextoUnicode;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class EstudianteController extends Controller
@@ -19,6 +23,50 @@ class EstudianteController extends Controller
     private const CACHE_TODOS = 'estudiantes_todos';
     private const CACHE_SEGUNDOS = 30;
     private const MAX_POR_PAGINA = 1000;
+
+    private function nombreCompletoNormalizado(?string $nombres, ?string $apellidos): string
+    {
+        $nombre = trim(($nombres ?? '') . ' ' . ($apellidos ?? ''));
+        $nombre = \Normalizer::normalize($nombre, \Normalizer::FORM_D) ?: $nombre;
+        $nombre = preg_replace('/\p{Mn}+/u', '', $nombre) ?? $nombre;
+        $nombre = preg_replace('/\s+/u', ' ', $nombre) ?? $nombre;
+
+        return mb_strtolower(trim($nombre), 'UTF-8');
+    }
+
+    private function existeNombreCompleto(string $nombres, string $apellidos, ?int $idExcluir = null): bool
+    {
+        $nombreNuevo = $this->nombreCompletoNormalizado($nombres, $apellidos);
+
+        $consulta = Estudiante::query()->select(['id_estudiante', 'nombres', 'apellidos']);
+        if ($idExcluir !== null) {
+            $consulta->where('id_estudiante', '!=', $idExcluir);
+        }
+
+        return $consulta->get()->contains(function (Estudiante $estudiante) use ($nombreNuevo) {
+            return $this->nombreCompletoNormalizado(
+                $estudiante->nombres,
+                $estudiante->apellidos
+            ) === $nombreNuevo;
+        });
+    }
+
+    private function normalizarEstadoEstudiante(Request $request): void
+    {
+        $estado = mb_strtolower(trim((string) $request->input('estado', '')), 'UTF-8');
+        $estado = \Normalizer::normalize($estado, \Normalizer::FORM_D) ?: $estado;
+        $estado = preg_replace('/\p{Mn}+/u', '', $estado) ?? $estado;
+
+        if (str_contains($estado, 'egres') || str_contains($estado, 'complet') || str_contains($estado, 'titul')) {
+            $estado = 'Egresado';
+        } elseif (str_contains($estado, 'pend') || str_contains($estado, 'observ') || str_contains($estado, 'revision')) {
+            $estado = 'Pendiente';
+        } else {
+            $estado = 'En progreso';
+        }
+
+        $request->merge(['estado' => $estado]);
+    }
 
     private function agregarEstadoPracticasActivas(array $estudiantes): array
     {
@@ -144,19 +192,26 @@ class EstudianteController extends Controller
             'estado',
             'direccion',
         ]);
+        $this->normalizarEstadoEstudiante($request);
 
         $validated = $request->validate([
             'dni' => ['bail', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:estudiantes,dni'],
             'nombres' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'apellidos' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
-            'correo' => 'nullable|email|max:100|unique:estudiantes,correo',
-            'telefono' => ['nullable', 'string', 'regex:/^[0-9]{9}$/'],
-            'programa_estudios' => 'nullable|string|in:Diseño y Programación Web|max:100',
+            'correo' => 'required|email|max:100|unique:estudiantes,correo',
+            'telefono' => ['bail', 'required', 'string', 'regex:/^[0-9]{9}$/'],
+            'programa_estudios' => 'required|string|in:Diseño y Programación Web|max:100',
             'semestre' => 'required|string|max:20',
-            'direccion' => 'nullable|string|max:150',
-            'estado' => 'nullable|string|max:50',
+            'direccion' => 'required|string|max:150',
+            'estado' => 'required|string|in:En progreso,Pendiente,Egresado',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
         ], ReglasPersona::mensajes());
+
+        if ($this->existeNombreCompleto($validated['nombres'], $validated['apellidos'])) {
+            throw ValidationException::withMessages([
+                'nombres' => 'Ya existe un estudiante con el mismo nombre y apellidos.',
+            ]);
+        }
 
         $validated['programa_estudios'] = self::PROGRAMA_ESTUDIOS;
         if (empty($validated['estado'])) {
@@ -165,11 +220,11 @@ class EstudianteController extends Controller
 
         $rutaFoto = null;
         if ($request->hasFile('foto')) {
-            $rutaFoto = $request->file('foto')->store('estudiantes', 'public');
-            if (!$rutaFoto) {
-                throw new \RuntimeException('No se pudo guardar la foto del estudiante.');
-            }
-            $validated['foto_url'] = '/storage/' . $rutaFoto;
+            $rutaFoto = app(SupabaseStorage::class)->upload(
+                $request->file('foto'),
+                'estudiantes'
+            );
+            $validated['foto_url'] = $rutaFoto;
         }
 
         unset($validated['foto']);
@@ -177,11 +232,20 @@ class EstudianteController extends Controller
             $estudiante = Estudiante::create($validated);
         } catch (Throwable $error) {
             if ($rutaFoto) {
-                Storage::disk('public')->delete($rutaFoto);
+                app(SupabaseStorage::class)->delete($rutaFoto);
             }
             throw $error;
         }
         Cache::forget(self::CACHE_TODOS);
+        $nombreEstudiante = trim($estudiante->nombres . ' ' . $estudiante->apellidos);
+        NotificadorEfsrt::enviarAUsuarios(
+            User::query()->where('id_rol', 1)->get(),
+            (int) $request->user()->getAuthIdentifier(),
+            'estudiantes',
+            'Nuevo estudiante registrado',
+            sprintf('%s fue agregado al registro estudiantil.', $nombreEstudiante),
+            'Estudiantes'
+        );
 
         return response()->json([
             'success' => true,
@@ -226,20 +290,31 @@ class EstudianteController extends Controller
             'estado',
             'direccion',
         ]);
+        $this->normalizarEstadoEstudiante($request);
 
         $validated = $request->validate([
-            'dni' => ['sometimes', 'bail', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:estudiantes,dni,' . $id . ',id_estudiante'],
-            'nombres' => ['sometimes', 'bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
-            'apellidos' => ['sometimes', 'bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
-            'correo' => 'nullable|email|max:100|unique:estudiantes,correo,' . $id . ',id_estudiante',
-            'telefono' => ['sometimes', 'nullable', 'string', 'regex:/^[0-9]{9}$/'],
-            'programa_estudios' => 'sometimes|nullable|string|in:Diseño y Programación Web|max:100',
-            'semestre' => 'sometimes|string|max:20',
-            'direccion' => 'sometimes|nullable|string|max:150',
-            'estado' => 'sometimes|string|max:50',
+            'dni' => ['bail', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:estudiantes,dni,' . $id . ',id_estudiante'],
+            'nombres' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'apellidos' => ['bail', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
+            'correo' => 'required|email|max:100|unique:estudiantes,correo,' . $id . ',id_estudiante',
+            'telefono' => ['bail', 'required', 'string', 'regex:/^[0-9]{9}$/'],
+            'programa_estudios' => 'required|string|in:Diseño y Programación Web|max:100',
+            'semestre' => 'required|string|max:20',
+            'direccion' => 'required|string|max:150',
+            'estado' => 'required|string|in:En progreso,Pendiente,Egresado',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
             'eliminar_foto' => 'nullable',
         ], ReglasPersona::mensajes());
+
+        if ($this->existeNombreCompleto(
+            $validated['nombres'],
+            $validated['apellidos'],
+            (int) $estudiante->id_estudiante
+        )) {
+            throw ValidationException::withMessages([
+                'nombres' => 'Ya existe un estudiante con el mismo nombre y apellidos.',
+            ]);
+        }
         if (array_key_exists('programa_estudios', $validated)) {
             $validated['programa_estudios'] = self::PROGRAMA_ESTUDIOS;
         }
@@ -247,13 +322,26 @@ class EstudianteController extends Controller
         $eliminarFoto = filter_var($request->input('eliminar_foto', false), FILTER_VALIDATE_BOOLEAN);
         $fotoAnterior = $estudiante->foto_url;
         $rutaFotoNueva = null;
+        $datosEstudianteCambiaron = collect([
+            'dni',
+            'nombres',
+            'apellidos',
+            'correo',
+            'telefono',
+            'direccion',
+            'programa_estudios',
+            'semestre',
+            'estado',
+        ])
+            ->contains(fn ($campo) => array_key_exists($campo, $validated)
+                && (string) $validated[$campo] !== (string) $estudiante->{$campo});
 
         if ($request->hasFile('foto')) {
-            $rutaFotoNueva = $request->file('foto')->store('estudiantes', 'public');
-            if (!$rutaFotoNueva) {
-                throw new \RuntimeException('No se pudo guardar la foto del estudiante.');
-            }
-            $validated['foto_url'] = '/storage/' . $rutaFotoNueva;
+            $rutaFotoNueva = app(SupabaseStorage::class)->upload(
+                $request->file('foto'),
+                'estudiantes'
+            );
+            $validated['foto_url'] = $rutaFotoNueva;
         } elseif ($eliminarFoto) {
             $validated['foto_url'] = null;
         }
@@ -264,19 +352,27 @@ class EstudianteController extends Controller
             $estudiante->update($validated);
         } catch (Throwable $error) {
             if ($rutaFotoNueva) {
-                Storage::disk('public')->delete($rutaFotoNueva);
+                app(SupabaseStorage::class)->delete($rutaFotoNueva);
             }
             throw $error;
         }
 
         if ($fotoAnterior && ($eliminarFoto || $rutaFotoNueva)) {
-            $rutaAnterior = $this->rutaAlmacenada($fotoAnterior);
-            if ($rutaAnterior && Storage::disk('public')->exists($rutaAnterior)) {
-                Storage::disk('public')->delete($rutaAnterior);
-            }
+            $this->eliminarFotoAnterior($fotoAnterior);
         }
 
         Cache::forget(self::CACHE_TODOS);
+        if ($datosEstudianteCambiaron) {
+            $nombreEstudiante = trim($estudiante->nombres . ' ' . $estudiante->apellidos);
+            NotificadorEfsrt::enviarAUsuarios(
+                User::query()->where('id_rol', 1)->get(),
+                (int) $request->user()->getAuthIdentifier(),
+                'estudiantes',
+                'Ficha de estudiante actualizada',
+                sprintf('Se actualizaron los datos de %s.', $nombreEstudiante),
+                'Estudiantes'
+            );
+        }
 
         return response()->json([
             'success' => true,
@@ -285,7 +381,7 @@ class EstudianteController extends Controller
         ], 200);
     }
 
-    public function destroy($id)
+    public function destroy(Request $request, $id)
     {
         $estudiante = Estudiante::find($id);
 
@@ -299,12 +395,17 @@ class EstudianteController extends Controller
         $fotoAnterior = $estudiante->foto_url;
         $estudiante->delete();
 
-        $rutaAnterior = $this->rutaAlmacenada($fotoAnterior);
-        if ($rutaAnterior && Storage::disk('public')->exists($rutaAnterior)) {
-            Storage::disk('public')->delete($rutaAnterior);
-        }
+        $this->eliminarFotoAnterior($fotoAnterior);
 
         Cache::forget(self::CACHE_TODOS);
+        NotificadorEfsrt::enviarAUsuarios(
+            User::query()->where('id_rol', 1)->get(),
+            (int) $request->user()->getAuthIdentifier(),
+            'estudiantes',
+            'Estudiante eliminado',
+            sprintf('%s fue retirado del registro estudiantil.', trim($estudiante->nombres . ' ' . $estudiante->apellidos)),
+            'Estudiantes'
+        );
 
         return response()->json([
             'success' => true,
@@ -379,5 +480,17 @@ class EstudianteController extends Controller
         }
 
         return substr($ruta, strlen('/storage/'));
+    }
+
+    private function eliminarFotoAnterior(?string $fotoUrl): void
+    {
+        if (!$fotoUrl || app(SupabaseStorage::class)->delete($fotoUrl)) {
+            return;
+        }
+
+        $ruta = $this->rutaAlmacenada($fotoUrl);
+        if ($ruta && Storage::disk('public')->exists($ruta)) {
+            Storage::disk('public')->delete($ruta);
+        }
     }
 }

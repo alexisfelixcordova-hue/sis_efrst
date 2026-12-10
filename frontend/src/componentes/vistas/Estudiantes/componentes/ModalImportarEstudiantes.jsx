@@ -55,7 +55,17 @@ const ETIQUETAS = {
   estado: "Estado",
 };
 
-const REQUERIDOS = ["dni", "nombres", "apellidos", "semestre"];
+const REQUERIDOS = [
+  "dni",
+  "nombres",
+  "apellidos",
+  "programa_estudios",
+  "semestre",
+  "correo",
+  "telefono",
+  "direccion",
+  "estado",
+];
 const PROGRAMA_ESTUDIOS = "Diseño y Programación Web";
 
 const normalizarClave = (texto) =>
@@ -103,6 +113,7 @@ export default function ModalImportarEstudiantes({
   onClose,
   onImportadoExitoso,
   dnisExistentes = [],
+  estudiantesExistentes = [],
   darkMode = false,
 }) {
   const inputRef = useRef(null);
@@ -138,6 +149,17 @@ export default function ModalImportarEstudiantes({
   const filasValidadas = useMemo(() => {
     const dnisSistema = new Set(dnisExistentes.map((d) => String(d).trim()));
     const dnisArchivo = new Set();
+    const nombresSistema = new Set(
+      estudiantesExistentes.map((estudiante) =>
+        `${estudiante.nombres ?? estudiante.nombre ?? ""} ${estudiante.apellidos ?? ""}`
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase()
+      )
+    );
+    const nombresArchivo = new Set();
 
     return filas.map((fila, i) => {
       const errores = [];
@@ -172,11 +194,32 @@ export default function ModalImportarEstudiantes({
       if (fila.programa_estudios && fila.programa_estudios !== PROGRAMA_ESTUDIOS) {
         errores.push(`El único programa permitido es ${PROGRAMA_ESTUDIOS}`);
       }
+      if (
+        fila.estado &&
+        !["En progreso", "Pendiente", "Egresado"].includes(fila.estado)
+      ) {
+        errores.push("Estado debe ser En progreso, Pendiente o Egresado");
+      }
 
       if (fila.dni) {
         if (dnisSistema.has(fila.dni)) errores.push("DNI ya registrado");
         else if (dnisArchivo.has(fila.dni)) errores.push("DNI repetido en el archivo");
         dnisArchivo.add(fila.dni);
+      }
+
+      if (fila.nombres && fila.apellidos) {
+        const nombreCompleto = `${fila.nombres} ${fila.apellidos}`
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .toLowerCase();
+        if (nombresSistema.has(nombreCompleto)) {
+          errores.push("Ya existe un estudiante con el mismo nombre y apellidos");
+        } else if (nombresArchivo.has(nombreCompleto)) {
+          errores.push("Nombre y apellidos repetidos en el archivo");
+        }
+        nombresArchivo.add(nombreCompleto);
       }
 
       return {
@@ -185,7 +228,7 @@ export default function ModalImportarEstudiantes({
         errores,
       };
     });
-  }, [filas, dnisExistentes]);
+  }, [filas, dnisExistentes, estudiantesExistentes]);
 
   const validas = filasValidadas.filter((f) => f.errores.length === 0);
   const invalidas = filasValidadas.length - validas.length;
@@ -256,7 +299,7 @@ export default function ModalImportarEstudiantes({
       "juan@correo.com",
       "987654321",
       "Av. Principal 123",
-      "Al día",
+      "En progreso",
     ];
     const hoja = XLSX.utils.aoa_to_sheet([encabezados, ejemplo]);
     const libro = XLSX.utils.book_new();

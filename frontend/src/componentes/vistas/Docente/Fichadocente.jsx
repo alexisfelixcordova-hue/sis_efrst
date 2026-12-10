@@ -12,17 +12,19 @@ const MODULOS = [1, 2, 3];
 const ROMANO = { 0: "Sin módulo", 1: "Módulo I", 2: "Módulo II", 3: "Módulo III" };
 
 const estados = {
-  "Al día": { texto: "text-emerald-600", punto: "bg-emerald-500", hex: "#10b981" },
-  "Revisión pendiente": { texto: "text-blue-600", punto: "bg-blue-500", hex: "#3b82f6" },
+  "Al día": { texto: "text-emerald-700", punto: "bg-emerald-500", hex: "#10b981" },
+  "En progreso": { texto: "text-emerald-700", punto: "bg-emerald-500", hex: "#10b981" },
+  "Sin iniciar": { texto: "text-slate-600", punto: "bg-slate-400", hex: "#64748b" },
+  "Revisión pendiente": { texto: "text-amber-700", punto: "bg-amber-500", hex: "#f59e0b" },
   Observado: { texto: "text-red-600", punto: "bg-red-500", hex: "#ef4444" },
-  Completado: { texto: "text-blue-600", punto: "bg-blue-600", hex: "#2563eb" },
+  Completado: { texto: "text-emerald-700", punto: "bg-emerald-600", hex: "#059669" },
 };
 const estadoDe = (e) => estados[e] ?? { texto: "text-slate-500", punto: "bg-slate-400", hex: "#94a3b8" };
 
 const filtros = [
   { id: "todos", label: "Todos" },
-  { id: "progreso", label: "En progreso", lista: ["Al día", "Observado"] },
-  { id: "pendientes", label: "Pendientes", lista: ["Revisión pendiente"] },
+  { id: "progreso", label: "En prácticas", lista: ["Al día", "En progreso", "Observado"] },
+  { id: "pendientes", label: "Pendientes", lista: ["Revisión pendiente", "Sin iniciar"] },
   { id: "completados", label: "Completados", lista: ["Completado"] },
 ];
 const pestanas = [
@@ -68,6 +70,22 @@ const obtenerFotoDocente = (doc = {}, previo = {}) => {
   return "";
 };
 
+const normalizarEstadoPractica = (alumno) => {
+  const estado = String(alumno?.estado_efsrt ?? alumno?.estado ?? "").trim();
+  const clave = estado
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (/aprob|complet|verific|cerrad|culmin|finaliz|egres/.test(clave)) return "Completado";
+  if (clave.includes("observ")) return "Observado";
+  if (/revision|pendient/.test(clave)) return "Revisión pendiente";
+  if (/no efectuo|sin iniciar|no iniciado|asignad/.test(clave)) return "Sin iniciar";
+  if (/progreso|proceso|curso|activo|ejecucion|iniciad/.test(clave)) return "En progreso";
+  if (clave.includes("al dia")) return "Al día";
+  return estado || "Estado no registrado";
+};
+
 const extraerNumeroDesdeValor = (val) => {
   if (val == null) return 0;
   if (Array.isArray(val)) {
@@ -86,9 +104,10 @@ const extraerNumeroDesdeValor = (val) => {
   return r ? { I: 1, II: 2, III: 3 }[r[1]] : 0;
 };
 
-/* Un alumno pertenece a un solo módulo (0 = sin dato). */
 const numModulo = (a) => {
-  const directo = extraerNumeroDesdeValor(a?.numero_modulo ?? a?.modulo ?? a?.id_modulo);
+  const directo = extraerNumeroDesdeValor(
+    a?.numero_modulo ?? a?.modulo_nombre ?? a?.modulo ?? a?.id_modulo
+  );
   if (directo > 0) return directo;
   if (Array.isArray(a?.modulos) && a.modulos.length) {
     return extraerNumeroDesdeValor(a.modulos);
@@ -109,13 +128,18 @@ const deduplicarAlumnos = (lista = []) => {
   const mapa = new Map();
   lista.forEach((raw, idx) => {
     const mod = numModulo(raw);
-    const alumno = { ...raw, mod };
-    const clave = claveUnicaAlumno(alumno, idx);
+    const alumno = { ...raw, mod, estado: normalizarEstadoPractica(raw) };
+    const identidad = claveUnicaAlumno(alumno, idx);
+    const modulo = alumno.id_modulo ?? alumno.numero_modulo ?? alumno.modulo_nombre ?? mod;
+    const clave = `${identidad}|mod:${String(modulo ?? 0)}`;
     const existente = mapa.get(clave);
     if (!existente) {
       mapa.set(clave, alumno);
-    } else if (alumno.mod > existente.mod) {
-      mapa.set(clave, { ...existente, ...alumno, mod: alumno.mod });
+    } else {
+      const estadoPreferido = existente.estado === "Completado" || alumno.estado === "Completado"
+        ? "Completado"
+        : alumno.estado;
+      mapa.set(clave, { ...existente, ...alumno, estado: estadoPreferido, mod });
     }
   });
   return Array.from(mapa.values());
@@ -127,11 +151,11 @@ const tokens = (d) => ({
   tarjeta: d ? "rounded-2xl border border-gray-800 bg-slate-900" : "rounded-2xl border border-slate-200 bg-white",
   borde: d ? "border-gray-800" : "border-slate-200",
   divisor: d ? "divide-gray-800" : "divide-slate-100",
-  fila: d ? "hover:bg-slate-800/50" : "hover:bg-blue-50/40",
+  fila: d ? "hover:bg-slate-800/50" : "hover:bg-slate-100/70",
   pista: d ? "bg-slate-800" : "bg-slate-100",
-  entrada: d ? "border-gray-700 bg-slate-800 text-white placeholder:text-slate-500 focus:border-blue-500" : "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-blue-600",
+  entrada: d ? "border-gray-700 bg-slate-800 text-white placeholder:text-slate-500 focus:border-[var(--color-system-action)]" : "border-slate-300 bg-white text-slate-900 placeholder:text-slate-400 focus:border-[var(--color-system-action)]",
   boton: d ? "border-gray-700 text-gray-300 hover:bg-slate-800" : "border-slate-300 text-slate-700 hover:bg-slate-50",
-  chipOn: d ? "border-blue-500 bg-blue-500/10 text-blue-300" : "border-blue-600 bg-blue-50 text-blue-700",
+  chipOn: "border-transparent fd-brand-soft fd-brand-text",
   avatar: d ? "bg-slate-700 text-slate-200" : "bg-slate-100 text-slate-600",
 });
 
@@ -150,6 +174,11 @@ const ESTILOS = `
 .fd-line { transform-origin: top; animation: fd-line .9s ease both; }
 .fd-lift { transition: transform .25s ease, box-shadow .25s ease, border-color .25s ease; }
 .fd-lift:hover { transform: translateY(-3px); box-shadow: 0 12px 24px -12px rgba(15,23,42,.25); }
+.fd-brand-bg { background-color:var(--color-system-action)!important; }
+.fd-brand-bg:hover { background-color:var(--color-system-action-hover)!important; }
+.fd-brand-soft { background-color:var(--color-system-action-soft)!important; }
+.fd-brand-text { color:var(--color-system-action-text)!important; }
+.fd-brand-hover:hover { color:var(--color-system-action-text)!important; }
 @media (prefers-reduced-motion: reduce) { .fd-up,.fd-fade,.fd-pop,.fd-ping,.fd-sk,.fd-line { animation:none !important; } .fd-lift:hover { transform:none; } }
 `;
 
@@ -227,7 +256,7 @@ function Dato({ etiqueta, valor, t }) {
 
 const Titulo = ({ children, detalle, t }) => (
   <div className="flex items-center gap-2.5">
-    <span className="h-4 w-1 rounded-full bg-blue-600" />
+    <span className="fd-brand-bg h-2.5 w-2.5 rounded-full" />
     <h2 className="text-sm font-bold">{children}</h2>
     {detalle && <span className={`text-[11px] ${t.suave}`}>{detalle}</span>}
   </div>
@@ -242,7 +271,14 @@ const Etiqueta = ({ estado }) => {
   );
 };
 
-export default function FichaDocente({ docente, onVolver, setVista, setEstudiante, darkMode }) {
+export default function FichaDocente({
+  docente,
+  onVolver,
+  setVista,
+  setEstudiante,
+  onAsignarEstudiantes,
+  darkMode,
+}) {
   const d = !!darkMode;
   const t = tokens(d);
 
@@ -263,8 +299,19 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
   };
 
   const abrirExpedienteAlumno = (a) => {
-    if (typeof setEstudiante === "function") setEstudiante(a);
+    if (typeof setEstudiante === "function") {
+      setEstudiante(a);
+      return;
+    }
     if (typeof setVista === "function") setVista("Expediente Alumno");
+  };
+
+  const abrirAsignacion = () => {
+    if (typeof onAsignarEstudiantes === "function") {
+      onAsignarEstudiantes(docente);
+      return;
+    }
+    irASeccion("Asignar estudiantes");
   };
 
   const cargarFicha = async () => {
@@ -275,7 +322,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
       const { data } = await api.get(`/docentes/${idDocente}`);
       setFicha(data);
     } catch (e) {
-      setError(e.message);
+      setError(e.response?.data?.message || e.message || "No se pudo cargar la ficha del docente.");
     }
     setCargando(false);
   };
@@ -300,9 +347,22 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
   }, [fotoUrl]);
 
   const alumnos = deduplicarAlumnos(ficha?.alumnos ?? ficha?.data?.alumnos ?? []);
+  const alumnosUnicos = [
+    ...new Map(alumnos.map((alumno, idx) => [claveUnicaAlumno(alumno, idx), alumno])).values(),
+  ];
   const otrosDocentes = ficha?.otrosDocentes ?? ficha?.data?.otrosDocentes ?? [];
   const actividad = ficha?.actividad ?? ficha?.data?.actividad ?? [];
   const entidades = [...new Set(alumnos.map((a) => a.entidad).filter(Boolean))];
+  const especialidadesDocente = Array.isArray(doc.especialidades)
+    ? doc.especialidades
+    : String(doc.especialidad ?? "")
+        .split(",")
+        .map((especialidad) => especialidad.trim())
+        .filter(Boolean);
+  const capacidadDocente = Number(doc.capacidad ?? docente?.capacidad ?? CAPACIDAD);
+  const capacidad = Number.isFinite(capacidadDocente) && capacidadDocente >= 0
+    ? capacidadDocente
+    : CAPACIDAD;
 
   const actual = filtros.find((f) => f.id === filtro);
   const visibles = alumnos.filter((a) =>
@@ -314,11 +374,13 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
 
   const observados = alumnos.filter((a) => a.estado === "Observado");
   const completados = alumnos.filter((a) => a.estado === "Completado").length;
-  const pendientes = alumnos.filter((a) => a.estado === "Revisión pendiente").length;
+  const pendientes = alumnos.filter((a) =>
+    ["Revisión pendiente", "Sin iniciar"].includes(a.estado)
+  ).length;
   const segmentos = [...new Set(alumnos.map((a) => a.estado))].map((e) => ({ label: e, color: estadoDe(e).hex, valor: alumnos.filter((a) => a.estado === e).length }));
   const hayModulos = alumnos.some((a) => a.mod > 0);
 
-  const cupos = Math.max(0, CAPACIDAD - alumnos.length);
+  const cupos = Math.max(0, capacidad - alumnosUnicos.length);
   const idxSeccion = Math.max(0, pestanas.findIndex((p) => p.id === seccion));
 
   if (cargando) {
@@ -339,7 +401,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
       <div className="space-y-3 p-6 text-xs">
         <p className="text-red-600">{error}</p>
         <div className="flex gap-2">
-          {idDocente && <button type="button" onClick={cargarFicha} className="cursor-pointer rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white">Reintentar</button>}
+          {idDocente && <button type="button" onClick={cargarFicha} className="fd-brand-bg cursor-pointer rounded-lg px-3 py-1.5 font-semibold text-white">Reintentar</button>}
           <button type="button" onClick={() => irASeccion("Asesores")} className={`cursor-pointer rounded-lg border px-3 py-1.5 ${t.boton}`}>Volver</button>
         </div>
       </div>
@@ -347,9 +409,9 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
   }
 
   const stats = [
-    { l: "Alumnos a cargo", v: alumnos.length, ic: Users, color: "#2563eb", nota: `de ${CAPACIDAD} cupos` },
-    { l: "Cupos libres", v: cupos, ic: Armchair, color: "#0891b2", nota: cupos === 0 ? "Capacidad completa" : "Disponibles" },
-    { l: "Completados", v: completados, ic: CheckCircle2, color: "#10b981", nota: "EFSRT terminado" },
+    { l: "Alumnos a cargo", v: alumnosUnicos.length, ic: Users, color: "#7f1d1d", nota: `de ${capacidad} cupos` },
+    { l: "Cupos libres", v: cupos, ic: Armchair, color: "#334155", nota: cupos === 0 ? "Capacidad completa" : "Disponibles" },
+    { l: "Módulos completados", v: completados, ic: CheckCircle2, color: "#10b981", nota: "EFSRT terminado" },
     { l: "Observados", v: observados.length, ic: AlertCircle, color: observados.length ? "#ef4444" : "#10b981", nota: observados.length ? "Requieren atención" : "Todo en orden" },
   ];
 
@@ -378,7 +440,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
         <p className={`text-[11px] ${t.suave}`}>{a.entidad}</p>
         <div className={`mt-3 flex items-center justify-between border-t pt-3 ${t.borde}`}>
           <Etiqueta estado={a.estado} />
-          <button type="button" onClick={() => abrirExpedienteAlumno(a)} className={`flex cursor-pointer items-center gap-1 text-[11px] font-semibold hover:text-blue-600 ${t.suave}`}><FolderOpen size={13} /> Expediente</button>
+          <button type="button" onClick={(event) => { event.stopPropagation(); abrirExpedienteAlumno(a); }} className={`fd-brand-hover flex cursor-pointer items-center gap-1 text-[11px] font-semibold ${t.suave}`}><FolderOpen size={13} /> Expediente</button>
         </div>
       </article>
     );
@@ -388,42 +450,116 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
     <div className={`space-y-5 font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-xs ${t.texto}`}>
       <style>{ESTILOS}</style>
 
-      <button type="button" onClick={() => irASeccion("Asesores")} className={`group flex cursor-pointer items-center gap-1.5 hover:text-blue-600 ${t.suave}`}>
+      <button type="button" onClick={() => irASeccion("Asesores")} className={`fd-brand-hover group flex cursor-pointer items-center gap-1.5 ${t.suave}`}>
         <ArrowLeft size={13} className="transition-transform group-hover:-translate-x-0.5" /> Plantel docente
       </button>
 
-      <section className={`fd-up ${t.tarjeta} p-5 md:p-6`}>
-        <div className="flex flex-wrap items-center gap-5">
-          <div className="relative">
-            <span className="fd-ping absolute inset-0 rounded-2xl bg-blue-600/30" />
-            <div className="fd-pop relative grid h-20 w-20 place-items-center overflow-hidden rounded-2xl bg-blue-600 text-2xl font-extrabold text-white">
-              {fotoUrl && !errorFoto ? (
-                <img
-                  src={fotoUrl}
-                  alt={nombreDocente}
-                  className="h-full w-full object-cover"
-                  onError={() => setErrorFoto(true)}
-                />
-              ) : (
-                iniciales(nombreDocente)
-              )}
+      <section className={`fd-up relative overflow-hidden ${t.tarjeta} p-5 md:p-7`}>
+        <span
+          aria-hidden="true"
+          className="fd-brand-soft pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full opacity-60 blur-3xl"
+        />
+        <div className="relative grid items-center gap-6 xl:grid-cols-[minmax(0,1fr)_auto]">
+          <div className="flex min-w-0 items-start gap-4 md:gap-6">
+            <div className="relative mt-1 shrink-0">
+              <span className="fd-ping absolute inset-0 rounded-3xl" style={{ background: "var(--color-system-action-soft)" }} />
+              <div className="fd-pop relative grid h-20 w-20 place-items-center overflow-hidden rounded-3xl text-2xl font-extrabold text-white shadow-lg md:h-24 md:w-24" style={{ background: "var(--color-system-action)" }}>
+                {fotoUrl && !errorFoto ? (
+                  <img
+                    src={fotoUrl}
+                    alt={nombreDocente}
+                    className="h-full w-full object-cover"
+                    onError={() => setErrorFoto(true)}
+                  />
+                ) : (
+                  iniciales(nombreDocente)
+                )}
+              </div>
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <p className="fd-brand-text text-[10px] font-extrabold uppercase tracking-[0.18em]">
+                Perfil del asesor EFSRT
+              </p>
+              <h1 className="mt-1 text-2xl font-extrabold leading-tight md:text-3xl">
+                {nombreDocente}
+              </h1>
+              <p className={`mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs ${t.suave}`}>
+                <span className={`font-semibold ${t.texto}`}>{doc.cargo || "Docente asesor"}</span>
+                <span className="inline-flex items-center gap-1.5">
+                  <GraduationCap size={13} />
+                  IESTP "Andrés Avelino Cáceres Dorregaray"
+                </span>
+              </p>
+
+              <div className="mt-4 flex flex-wrap gap-2">
+                {doc.departamento && (
+                  <span className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-semibold ${t.suave} ${d ? "bg-slate-800" : "bg-slate-50"}`}>
+                    <Building2 size={13} className="fd-brand-text" /> {doc.departamento}
+                  </span>
+                )}
+                {especialidadesDocente.map((especialidad) => (
+                  <span key={especialidad} className="fd-brand-soft fd-brand-text inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-semibold">
+                    <Layers size={13} /> {especialidad}
+                  </span>
+                ))}
+                {doc.correo && (
+                  <a
+                    href={`mailto:${doc.correo}`}
+                    className={`fd-lift inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-semibold ${t.suave} ${d ? "bg-slate-800" : "bg-slate-50"}`}
+                  >
+                    <Mail size={13} className="fd-brand-text" /> {doc.correo}
+                  </a>
+                )}
+                {doc.telefono && (
+                  <a
+                    href={`tel:${doc.telefono}`}
+                    className={`fd-lift inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-[11px] font-semibold ${t.suave} ${d ? "bg-slate-800" : "bg-slate-50"}`}
+                  >
+                    <Phone size={13} className="fd-brand-text" /> {doc.telefono}
+                  </a>
+                )}
+              </div>
+
+              <div className={`mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] ${t.suave}`}>
+                {doc.sede && <span className="inline-flex items-center gap-1.5"><MapPin size={12} /> {doc.sede}</span>}
+                {doc.grado && <span className="inline-flex items-center gap-1.5"><GraduationCap size={12} /> {doc.grado}</span>}
+                {doc.codigo && <span>Código docente: <b className={t.texto}>{doc.codigo}</b></span>}
+                {doc.condicion && <span>Condición: <b className={t.texto}>{doc.condicion}</b></span>}
+              </div>
             </div>
           </div>
-          <div className="min-w-0 flex-1">
-            <h1 className="mt-2 text-2xl font-extrabold leading-tight">{nombreDocente}</h1>
-            <p className={`mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 ${t.suave}`}>
-              {doc.cargo && <span className={`font-medium ${t.texto}`}>{doc.cargo}</span>}
-              <span className="flex items-center gap-1.5"><GraduationCap size={13} /> IESTP "Andrés Avelino Cáceres Dorregaray"</span>
-            </p>
-          </div>
-          <div className={`flex gap-5 border-l pl-5 ${t.borde}`}>
-            {MODULOS.map((m) => (
-              <div key={m} className="text-center">
-                <p className="text-xl font-extrabold tabular-nums"><Num valor={alumnos.filter((a) => a.mod === m).length} /></p>
-                <p className={`text-[11px] ${t.suave}`}>{ROMANO[m]}</p>
+
+          <aside className={`fd-up rounded-2xl p-4 xl:min-w-[280px] ${d ? "bg-slate-800/70" : "bg-slate-50"}`} style={{ animationDelay: "120ms" }}>
+            <div className="flex items-center justify-between gap-5">
+              <div>
+                <p className={`text-[10px] font-extrabold uppercase tracking-[0.14em] ${t.suave}`}>
+                  Estudiantes por módulo
+                </p>
+                <div className="mt-3 grid grid-cols-3 gap-2">
+                  {MODULOS.map((m, i) => (
+                    <div
+                      key={m}
+                      className={`fd-up rounded-xl px-3 py-2 text-center ${t.card}`}
+                      style={{ animationDelay: `${180 + i * 70}ms` }}
+                    >
+                      <p className="text-lg font-extrabold tabular-nums">
+                        <Num valor={alumnos.filter((a) => a.mod === m).length} />
+                      </p>
+                      <p className={`text-[9px] font-semibold ${t.suave}`}>{ROMANO[m]}</p>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
-          </div>
+            </div>
+            <button
+              type="button"
+              onClick={abrirAsignacion}
+              className="fd-brand-bg mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold text-white transition hover:-translate-y-0.5"
+            >
+              <UserPlus size={15} /> Asignar estudiantes
+            </button>
+          </aside>
         </div>
       </section>
 
@@ -441,21 +577,11 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
         ))}
       </div>
 
-      <div className={`fd-up ${t.tarjeta} flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5`} style={{ animationDelay: ".3s" }}>
-        <span className="font-semibold">Capacidad de asesoría</span>
-        <div className="flex flex-1 gap-1.5" style={{ minWidth: 200 }} aria-label={`${alumnos.length} de ${CAPACIDAD} cupos ocupados`}>
-          {Array.from({ length: CAPACIDAD }).map((_, i) => (
-            <span key={i} className={`h-3 flex-1 rounded ${i < alumnos.length ? "bg-blue-600" : t.pista}`} style={{ animation: `fd-pop .4s ease ${0.35 + i * 0.04}s both` }} />
-          ))}
-        </div>
-        <span className={t.suave}><b className={t.texto}>{alumnos.length}</b> / {CAPACIDAD}</span>
-      </div>
-
       <nav className={`relative grid max-w-xl grid-cols-2 rounded-xl border p-1 sm:grid-cols-4 ${t.borde} ${d ? "bg-slate-900" : "bg-white"}`} aria-label="Secciones">
-        <span className="absolute inset-y-1 left-1 w-[calc(25%-2px)] rounded-lg bg-blue-600 transition-transform duration-300 ease-out" style={{ transform: `translateX(${idxSeccion * 100}%)` }} />
+        <span className="absolute inset-y-1 left-1 w-[calc(25%-2px)] rounded-lg transition-transform duration-300 ease-out" style={{ background: "var(--color-system-action)", transform: `translateX(${idxSeccion * 100}%)` }} />
         {pestanas.map((p) => (
           <button type="button" key={p.id} onClick={() => setSeccion(p.id)} aria-current={seccion === p.id ? "page" : undefined}
-            className={`relative z-10 cursor-pointer rounded-lg px-3 py-2 text-[12px] font-semibold transition-colors ${seccion === p.id ? "text-white" : `${t.suave} hover:text-blue-600`}`}>
+            className={`relative z-10 cursor-pointer rounded-lg px-3 py-2 text-[12px] font-semibold transition-colors ${seccion === p.id ? "text-white" : `${t.suave} fd-brand-hover`}`}>
             {p.label}
           </button>
         ))}
@@ -467,7 +593,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
             <aside className={t.tarjeta}>
               <div className={`border-b px-5 py-4 ${t.borde}`}><Titulo t={t}>Datos del docente</Titulo></div>
               <dl className={`divide-y px-5 ${t.divisor}`}>
-                {[["Cargo", doc.cargo], ["Departamento", doc.departamento], ["Grado académico", doc.grado], ["Especialidad", doc.especialidad], ["DNI", doc.dni], ["Código docente", doc.codigo]].map(([k, v]) => (
+                {[["Cargo", doc.cargo], ["Departamento", doc.departamento], ["Grado académico", doc.grado], ["Condición", doc.condicion], ["DNI", doc.dni], ["Código docente", doc.codigo]].map(([k, v]) => (
                   <div key={k} className="py-3"><Dato etiqueta={k} valor={v} t={t} /></div>
                 ))}
               </dl>
@@ -477,24 +603,24 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
               <div className="p-5">
                 <div className="mb-4"><Titulo t={t}>Contacto</Titulo></div>
                 <dl className="grid gap-5 sm:grid-cols-2">
-                  <Dato etiqueta="Correo electrónico" valor={doc.correo && <span className="flex items-center gap-2"><Mail size={13} className="text-blue-600" /> {doc.correo}</span>} t={t} />
-                  <Dato etiqueta="Teléfono" valor={doc.telefono && <span className="flex items-center gap-2"><Phone size={13} className="text-blue-600" /> {doc.telefono}</span>} t={t} />
-                  {doc.sede && <Dato etiqueta="Sede" valor={<span className="flex items-center gap-2"><MapPin size={13} className="text-blue-600" /> {doc.sede}</span>} t={t} />}
+                  <Dato etiqueta="Correo electrónico" valor={doc.correo && <span className="flex items-center gap-2"><Mail size={13} className="fd-brand-text" /> {doc.correo}</span>} t={t} />
+                  <Dato etiqueta="Teléfono" valor={doc.telefono && <span className="flex items-center gap-2"><Phone size={13} className="fd-brand-text" /> {doc.telefono}</span>} t={t} />
+                  {doc.sede && <Dato etiqueta="Sede" valor={<span className="flex items-center gap-2"><MapPin size={13} className="fd-brand-text" /> {doc.sede}</span>} t={t} />}
                 </dl>
               </div>
 
               {doc.biografia && (
                 <div className="p-5">
                   <div className="mb-3"><Titulo t={t}>Presentación</Titulo></div>
-                  <p className={`border-l-2 border-blue-600 pl-4 text-[13px] leading-relaxed ${d ? "text-slate-300" : "text-slate-600"}`}>{doc.biografia}</p>
+                  <p className={`rounded-xl p-4 text-[13px] leading-relaxed ${d ? "bg-slate-800 text-slate-300" : "bg-slate-50 text-slate-600"}`}>{doc.biografia}</p>
                 </div>
               )}
 
-              {(doc.especialidades ?? []).length > 0 && (
+              {especialidadesDocente.length > 0 && (
                 <div className="p-5">
                   <div className="mb-3"><Titulo t={t}>Áreas de especialización</Titulo></div>
                   <div className="flex flex-wrap gap-2">
-                    {doc.especialidades.map((e) => <span key={e} className={`rounded-full px-3 py-1 text-[11px] font-semibold ${d ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-700"}`}>{e}</span>)}
+                    {especialidadesDocente.map((e) => <span key={e} className="fd-brand-soft fd-brand-text rounded-full px-3 py-1 text-[11px] font-semibold">{e}</span>)}
                   </div>
                 </div>
               )}
@@ -505,7 +631,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                   <ul className="space-y-2">
                     {ficha.horario.map(([dia, hora]) => (
                       <li key={dia} className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 ${d ? "bg-slate-800/60" : "bg-slate-50"}`}>
-                        <span className="flex items-center gap-2"><Clock size={12} className="text-blue-600" /> {dia}</span>
+                        <span className="flex items-center gap-2"><Clock size={12} className="fd-brand-text" /> {dia}</span>
                         <span className="font-semibold">{hora}</span>
                       </li>
                     ))}
@@ -517,7 +643,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                 <div className="mb-3"><Titulo t={t}>Entidades con las que trabaja</Titulo></div>
                 {entidades.length ? (
                   <div className="flex flex-wrap gap-2">
-                    {entidades.map((e) => <span key={e} className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-medium ${t.borde}`}><Building2 size={12} className="text-blue-600" /> {e}</span>)}
+                    {entidades.map((e) => <span key={e} className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-medium ${t.borde}`}><Building2 size={12} className="fd-brand-text" /> {e}</span>)}
                   </div>
                 ) : <p className={t.suave}>Aún no tiene alumnos asignados en ninguna entidad.</p>}
               </div>
@@ -546,9 +672,6 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                 <Titulo t={t}>Alumnos en prácticas</Titulo>
                 <p className={`mt-1 flex items-center gap-1.5 pl-3.5 text-[11px] ${t.suave}`}><Info size={11} /> Las horas de cada módulo se validan con el portafolio del alumno.</p>
               </div>
-              <button type="button" onClick={() => irASeccion("Estudiantes")} className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 font-semibold text-white transition hover:bg-blue-700 active:scale-95">
-                <UserPlus size={13} /> Asignar alumno
-              </button>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 px-5 pt-4 md:grid-cols-4">
@@ -575,19 +698,19 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                   return (
                     <button type="button" key={f.id} onClick={() => setFiltro(f.id)} aria-pressed={filtro === f.id} className={`flex cursor-pointer items-center gap-1.5 rounded-lg border px-3 py-1.5 text-[11px] font-medium transition-colors ${filtro === f.id ? t.chipOn : t.boton}`}>
                       {f.label}
-                      <span className={`rounded-full px-1.5 text-[10px] font-bold ${filtro === f.id ? "bg-blue-600 text-white" : d ? "bg-slate-700" : "bg-slate-100"}`}>{n}</span>
+                      <span className={`rounded-full px-1.5 text-[10px] font-bold ${filtro === f.id ? "fd-brand-bg text-white" : d ? "bg-slate-700" : "bg-slate-100"}`}>{n}</span>
                     </button>
                   );
                 })}
               </div>
               <div className="flex items-center gap-2">
-                <div className={`flex w-48 items-center gap-2 rounded-lg border px-3 py-1.5 focus-within:ring-2 focus-within:ring-blue-600/15 ${t.entrada}`}>
+                <div className={`flex w-48 items-center gap-2 rounded-lg border px-3 py-1.5 focus-within:ring-2 focus-within:ring-[var(--color-system-action-focus)] ${t.entrada}`}>
                   <Search size={13} className={t.suave} />
                   <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar alumno" aria-label="Buscar alumno" className="w-full bg-transparent text-xs outline-none" />
                 </div>
                 <div className={`flex rounded-lg border p-0.5 ${t.borde}`}>
                   {[["tabla", Table2, "Tabla"], ["tarjetas", LayoutGrid, "Tarjetas"]].map(([id, Icon, nombre]) => (
-                    <button type="button" key={id} onClick={() => setVistaAlumnos(id)} title={nombre} aria-label={nombre} aria-pressed={vistaAlumnos === id} className={`cursor-pointer rounded-md p-1.5 transition-colors ${vistaAlumnos === id ? "bg-blue-600 text-white" : `${t.suave} hover:text-blue-600`}`}><Icon size={14} /></button>
+                    <button type="button" key={id} onClick={() => setVistaAlumnos(id)} title={nombre} aria-label={nombre} aria-pressed={vistaAlumnos === id} className={`cursor-pointer rounded-md p-1.5 transition-colors ${vistaAlumnos === id ? "fd-brand-bg text-white" : `${t.suave} fd-brand-hover`}`}><Icon size={14} /></button>
                   ))}
                 </div>
               </div>
@@ -608,9 +731,9 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                   </thead>
                   {grupos.map((g) => (
                     <tbody key={g.m}>
-                      <tr className={d ? "bg-slate-800/30" : "bg-blue-50/50"}>
+                      <tr className={d ? "bg-slate-800/30" : "bg-slate-50"}>
                         <td colSpan={4} className="px-5 py-2">
-                          <span className="flex items-center gap-2 text-[12px] font-bold"><Layers size={13} className="text-blue-600" /> {ROMANO[g.m]} <span className={`font-medium ${t.suave}`}>· {g.lista.length} {g.lista.length === 1 ? "alumno" : "alumnos"}</span></span>
+                          <span className="flex items-center gap-2 text-[12px] font-bold"><Layers size={13} className="fd-brand-text" /> {ROMANO[g.m]} {g.lista[0]?.modulo_nombre && <span className={`max-w-[35rem] truncate font-medium ${t.suave}`}>· {g.lista[0].modulo_nombre}</span>} <span className={`font-medium ${t.suave}`}>· {g.lista.length} {g.lista.length === 1 ? "alumno" : "alumnos"}</span></span>
                         </td>
                       </tr>
                       {g.lista.map((a, i) => {
@@ -623,15 +746,15 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                             className={`fd-fade group cursor-pointer border-b transition-colors ${t.borde} ${t.fila}`}
                           >
                             <td className="relative px-5 py-3">
-                              <span className="absolute inset-y-2 left-0 w-1 origin-center scale-y-0 rounded-r bg-blue-600 transition-transform group-hover:scale-y-100" />
+                              <span className="absolute inset-y-2 left-0 w-1 origin-center scale-y-0 rounded-r transition-transform group-hover:scale-y-100" style={{ background: "var(--color-system-action)" }} />
                               <span className="flex items-center gap-3">
                                 <AvatarEstudiante estudiante={a} className="h-9 w-9 rounded-xl text-[11px] font-bold" fallbackStyle={{ background: `${e.hex}1f`, color: e.hex }} />
                                 <span className="leading-tight"><span className="block font-semibold">{a.nombre}</span><span className={`text-[11px] ${t.suave}`}>DNI {a.dni}</span></span>
                               </span>
                             </td>
-                            <td className="py-3 leading-tight"><span className="block font-medium">{a.proyecto || "—"}</span><span className={`text-[11px] ${t.suave}`}>{a.entidad}</span></td>
+                            <td className="py-3 leading-tight"><span className="block font-medium">{a.proyecto || "—"}</span><span className={`text-[11px] ${t.suave}`}>{a.entidad || "Sin empresa asignada"}</span></td>
                             <td className="py-3"><Etiqueta estado={a.estado} /></td>
-                            <td className="px-5 py-3 text-right"><button type="button" onClick={() => abrirExpedienteAlumno(a)} title="Ver expediente" aria-label="Ver expediente" className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition hover:border-blue-600 hover:bg-blue-600 hover:text-white ${t.borde} ${t.suave}`}><FolderOpen size={13} /> Expediente</button></td>
+                            <td className="px-5 py-3 text-right"><button type="button" onClick={(event) => { event.stopPropagation(); abrirExpedienteAlumno(a); }} title="Ver expediente" aria-label="Ver expediente" className="fd-brand-bg inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] font-semibold text-white transition"><FolderOpen size={13} /> Expediente</button></td>
                           </tr>
                         );
                       })}
@@ -643,7 +766,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
               <div className="space-y-6 px-5 pb-5">
                 {grupos.map((g) => (
                   <div key={g.m}>
-                    <p className="mb-3 flex items-center gap-2 text-[12px] font-bold"><Layers size={13} className="text-blue-600" /> {ROMANO[g.m]} <span className={`font-medium ${t.suave}`}>· {g.lista.length}</span><span className={`h-px flex-1 ${d ? "bg-slate-800" : "bg-slate-200"}`} /></p>
+                    <p className="mb-3 flex items-center gap-2 text-[12px] font-bold"><Layers size={13} className="fd-brand-text" /> {ROMANO[g.m]} {g.lista[0]?.modulo_nombre && <span className={`max-w-[30rem] truncate font-medium ${t.suave}`}>· {g.lista[0].modulo_nombre}</span>} <span className={`font-medium ${t.suave}`}>· {g.lista.length}</span><span className={`h-px flex-1 ${d ? "bg-slate-800" : "bg-slate-200"}`} /></p>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{g.lista.map((a, i) => <Tarjeta key={`${g.m}-${a.dni || a.nombre || i}`} a={a} i={i} />)}</div>
                   </div>
                 ))}
@@ -655,9 +778,9 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
         {seccion === "analitica" && (
           <div className="space-y-4">
             <section className={`grid gap-px overflow-hidden rounded-2xl border sm:grid-cols-4 ${t.borde} ${d ? "bg-gray-800" : "bg-slate-200"}`}>
-              {[[alumnos.length, "Alumnos a cargo", Users], [completados, "Completados", CheckCircle2], [pendientes, "Revisión pendiente", Clock], [observados.length, "Observados", AlertCircle]].map(([v, l, Ic]) => (
+              {[[alumnosUnicos.length, "Alumnos a cargo", Users], [completados, "Módulos completados", CheckCircle2], [pendientes, "Pendientes", Clock], [observados.length, "Observados", AlertCircle]].map(([v, l, Ic]) => (
                 <div key={l} className={`flex items-center gap-3 px-5 py-4 ${d ? "bg-slate-900" : "bg-white"}`}>
-                  <span className={`grid h-10 w-10 place-items-center rounded-xl ${d ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-600"}`}><Ic size={18} /></span>
+                  <span className={`grid h-10 w-10 place-items-center rounded-xl ${d ? "bg-slate-800 text-slate-200" : "bg-slate-100 text-slate-700"}`}><Ic size={18} /></span>
                   <div><p className="text-2xl font-extrabold leading-none tabular-nums"><Num valor={v} /></p><p className={`mt-1 text-[11px] ${t.suave}`}>{l}</p></div>
                 </div>
               ))}
@@ -669,7 +792,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
               <>
                 <div className="grid gap-4 md:grid-cols-2">
                   <section className={`${t.tarjeta} p-5`}>
-                    <Titulo t={t}>Alumnos por estado</Titulo>
+                    <Titulo t={t}>Prácticas por estado</Titulo>
                     <div className="mt-5 flex flex-wrap items-center gap-6">
                       <Dona segmentos={segmentos} pista={d ? "text-slate-800" : "text-slate-100"} total={alumnos.length} />
                       <ul className="flex-1 space-y-2.5" style={{ minWidth: 150 }}>
@@ -708,7 +831,7 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
                   ) : (
                     <ul className="mt-4 grid gap-2.5 md:grid-cols-2">
                       {observados.map((a, i) => (
-                        <li key={a.dni || a.nombre || i} style={{ animationDelay: `${i * 70}ms` }} className={`fd-up flex items-center justify-between gap-3 rounded-xl border-l-4 border-red-500 px-3 py-2.5 ${d ? "bg-red-500/10" : "bg-red-50"}`}>
+                        <li key={`${a.id_estudiante ?? a.dni ?? a.nombre}-${a.id_modulo ?? a.mod}-${i}`} style={{ animationDelay: `${i * 70}ms` }} className={`fd-up flex items-center justify-between gap-3 rounded-xl border-l-4 border-red-500 px-3 py-2.5 ${d ? "bg-red-500/10" : "bg-red-50"}`}>
                           <span className="min-w-0 leading-tight"><span className="block truncate font-semibold">{a.nombre}</span><span className={`text-[11px] ${t.suave}`}>{a.entidad || "Sin entidad"}</span></span>
                           <span className={`shrink-0 text-[11px] font-semibold ${t.suave}`}>{ROMANO[a.mod]}</span>
                         </li>
@@ -725,13 +848,24 @@ export default function FichaDocente({ docente, onVolver, setVista, setEstudiant
           <section className={t.tarjeta}>
             <div className={`border-b px-5 py-4 ${t.borde}`}><Titulo t={t}>Actividad reciente</Titulo></div>
             {actividad.length === 0 ? (
-              <p className={`px-5 py-12 text-center ${t.suave}`}>Aún no hay actividad registrada.</p>
+              <div className="px-5 py-12 text-center">
+                <p className={t.suave}>No hay registros de actividad disponibles para este docente.</p>
+                {alumnos.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSeccion("alumnos")}
+                    className="fd-brand-hover mt-3 font-semibold"
+                  >
+                    Revisar seguimiento de sus alumnos
+                  </button>
+                )}
+              </div>
             ) : (
               <ul className="relative px-5 py-4">
                 <span className={`fd-line absolute bottom-6 left-[27px] top-6 w-px ${d ? "bg-slate-700" : "bg-slate-200"}`} />
                 {actividad.map((e, i) => (
                   <li key={`${e.texto}-${i}`} style={{ animationDelay: `${i * 70}ms` }} className="fd-up relative flex items-start justify-between gap-4 py-3 pl-8">
-                    <span className={`absolute left-0 top-[15px] grid h-4 w-4 place-items-center rounded-full border-2 border-blue-600 ${d ? "bg-slate-900" : "bg-white"}`}><span className="h-1.5 w-1.5 rounded-full bg-blue-600" /></span>
+                    <span className={`absolute left-0 top-[15px] grid h-4 w-4 place-items-center rounded-full border-2 ${d ? "bg-slate-900" : "bg-white"}`} style={{ borderColor: "var(--color-system-action)" }}><span className="h-1.5 w-1.5 rounded-full" style={{ background: "var(--color-system-action)" }} /></span>
                     <span className="leading-snug">{e.texto}</span>
                     <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] ${t.pista} ${t.suave}`}>{e.cuando}</span>
                   </li>

@@ -4,13 +4,13 @@ import {
   ArrowRight,
   BookOpenCheck,
   Building2,
-  CalendarDays,
   CheckCircle2,
   ClipboardList,
   FileCheck2,
   FolderKanban,
   GraduationCap,
   RefreshCw,
+  Sparkles,
 } from "lucide-react";
 import {
   Bar,
@@ -36,10 +36,13 @@ import {
 
 const tarjeta = (oscuro) =>
   `rounded-2xl border p-4 shadow-sm sm:p-5 ${
-    oscuro ? "border-slate-700/80 bg-[#172337]" : "border-slate-200 bg-white"
+    oscuro ? "border-gray-800 bg-slate-900" : "border-slate-200 bg-white"
   }`;
 
 const textoSuave = (oscuro) => (oscuro ? "text-slate-400" : "text-slate-500");
+const acento = "text-[var(--color-system-action)]";
+const acentoSuave =
+  "bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]";
 
 const formatearNombre = (usuario) =>
   [usuario?.nombres, usuario?.apellidos].filter(Boolean).join(" ") ||
@@ -52,13 +55,13 @@ function Indicador({ icono: Icono, etiqueta, valor, detalle, tono, oscuro, retra
   return (
     <article
       style={{ animationDelay: `${retraso}ms` }}
-      className={`dashboard-enter group relative overflow-hidden ${tarjeta(oscuro)} transition duration-200 hover:-translate-y-1 hover:shadow-lg`}
+      className={`dashboard-enter group relative overflow-hidden ${tarjeta(oscuro)} transition duration-300 hover:-translate-y-1 hover:border-[var(--color-system-action-border)] hover:shadow-lg`}
     >
-      <span className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-gradient-to-r from-blue-500 via-cyan-400 to-emerald-400 transition-transform duration-500 group-hover:scale-x-100" />
+      <span className="absolute inset-x-0 top-0 h-1 origin-left scale-x-0 bg-gradient-to-r from-[var(--color-system-action)] via-rose-500 to-amber-400 transition-transform duration-500 group-hover:scale-x-100" />
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className={`text-xs font-medium ${textoSuave(oscuro)}`}>{etiqueta}</p>
-          <p className="mt-2 text-3xl font-extrabold tabular-nums transition-colors group-hover:text-blue-500">{valor}</p>
+          <p className="mt-2 text-3xl font-extrabold tabular-nums transition-colors group-hover:text-[var(--color-system-action)]">{valor}</p>
           <p className={`mt-1 text-xs ${textoSuave(oscuro)}`}>{detalle}</p>
         </div>
         <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition duration-300 group-hover:rotate-6 group-hover:scale-110 ${tono}`}>
@@ -77,11 +80,11 @@ function AccesoRapido({ titulo, detalle, icono: Icono, onClick, oscuro, retraso 
       style={{ animationDelay: `${retraso}ms` }}
       className={`dashboard-enter group flex w-full cursor-pointer items-center gap-3 rounded-xl border p-3 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-sm ${
         oscuro
-          ? "border-slate-700 bg-slate-800/60 hover:border-blue-500/60"
-          : "border-slate-200 bg-white hover:border-blue-300"
+          ? "border-gray-700 bg-slate-800/60 hover:border-[var(--color-system-action-border)]"
+          : "border-slate-200 bg-white hover:border-[var(--color-system-action-border)]"
       }`}
     >
-      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-blue-500 transition duration-300 group-hover:rotate-6 group-hover:scale-110">
+      <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition duration-300 group-hover:rotate-6 group-hover:scale-110 ${acentoSuave}`}>
         <Icono size={19} />
       </span>
       <span className="min-w-0 flex-1">
@@ -93,6 +96,92 @@ function AccesoRapido({ titulo, detalle, icono: Icono, onClick, oscuro, retraso 
         className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-1"
       />
     </button>
+  );
+}
+
+function RutaTrabajoDocente({ oscuro, setVista }) {
+  const pasos = [
+    {
+      titulo: "Elegir alumno",
+      detalle: "Ubica al estudiante y su módulo.",
+      icono: GraduationCap,
+      vista: "Mis Alumnos",
+    },
+    {
+      titulo: "Revisar evidencias",
+      detalle: "Consulta archivos y observaciones.",
+      icono: FileCheck2,
+      vista: "Evaluación de Evidencias",
+    },
+    {
+      titulo: "Registrar evaluación",
+      detalle: "Completa la rúbrica y guarda la nota.",
+      icono: ClipboardList,
+      vista: "Calificar Estudiante",
+    },
+    {
+      titulo: "Dar seguimiento",
+      detalle: "Verifica el estado del expediente.",
+      icono: FolderKanban,
+      vista: "Revisión de Expedientes",
+    },
+  ];
+
+  return (
+    <section
+      aria-label="Ruta de trabajo docente"
+      className={`rounded-2xl border p-4 shadow-sm sm:p-5 ${
+        oscuro ? "border-gray-800 bg-slate-900" : "border-slate-200 bg-white"
+      }`}
+    >
+      <div>
+        <h2 className="text-sm font-bold">Tu ruta de trabajo</h2>
+        <p className={`mt-1 text-xs ${textoSuave(oscuro)}`}>
+          Sigue estos pasos para revisar y dar seguimiento a cada práctica.
+        </p>
+      </div>
+      <ol className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+        {pasos.map((paso, index) => {
+          const Icono = paso.icono;
+          return (
+            <li
+              key={paso.vista}
+              className="docente-flow-step h-full"
+              style={{ animationDelay: `${index * 70}ms` }}
+            >
+              <button
+                type="button"
+                onClick={() => setVista(paso.vista)}
+                className={`group flex h-full w-full cursor-pointer items-start gap-3 rounded-xl border p-3 text-left transition duration-200 hover:-translate-y-0.5 hover:border-[var(--color-system-action-border)] hover:shadow-sm ${
+                  oscuro
+                    ? "border-gray-700 bg-slate-800/50 hover:bg-slate-800"
+                    : "border-slate-200 bg-slate-50/70 hover:bg-white"
+                }`}
+              >
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)] transition-transform duration-200 group-hover:scale-105">
+                  <Icono size={17} />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center gap-2">
+                    <span className="text-[10px] font-bold text-[var(--color-system-action-text)]">
+                      PASO {index + 1}
+                    </span>
+                    <ArrowRight
+                      size={13}
+                      className="ml-auto shrink-0 text-slate-400 transition-transform group-hover:translate-x-1"
+                    />
+                  </span>
+                  <span className="mt-1 block text-xs font-bold">{paso.titulo}</span>
+                  <span className={`mt-0.5 block text-[11px] leading-4 ${textoSuave(oscuro)}`}>
+                    {paso.detalle}
+                  </span>
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
   );
 }
 
@@ -191,9 +280,9 @@ export default function DashboardDocente({
 
   const datosEstado = useMemo(
     () => [
-      { nombre: "Conforme", total: resumen.completos, color: oscuro ? "#9fa6ad" : "#10b981" },
-      { nombre: "Observado", total: resumen.observados, color: oscuro ? "#7b838b" : "#f43f5e" },
-      { nombre: "Pendiente", total: resumen.pendientes, color: oscuro ? "#b8bec5" : "#3b82f6" },
+      { nombre: "Conforme", total: resumen.completos, color: oscuro ? "#34d399" : "#059669" },
+      { nombre: "Observado", total: resumen.observados, color: oscuro ? "#fb7185" : "#e11d48" },
+      { nombre: "Pendiente", total: resumen.pendientes, color: oscuro ? "#fbbf24" : "#d97706" },
     ],
     [resumen.completos, resumen.observados, resumen.pendientes, oscuro]
   );
@@ -230,37 +319,71 @@ export default function DashboardDocente({
 
   return (
     <div className={`min-h-full space-y-5 p-3 sm:p-5 ${oscuro ? "text-slate-100" : "text-slate-800"}`}>
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="mt-1 text-2xl font-extrabold sm:text-3xl">
-            Hola, {formatearNombre(usuario)}
+    <header
+      className={`dashboard-enter relative isolate overflow-hidden rounded-3xl border p-5 shadow-sm sm:p-7 ${
+        oscuro ? "border-gray-800 bg-slate-900" : "border-slate-200 bg-white"
+      }`}
+    >
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[var(--color-system-action-soft)] blur-3xl"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute -bottom-28 right-1/3 h-48 w-48 rounded-full bg-blue-500/10 blur-3xl"
+      />
+      <div className="relative flex flex-wrap items-center justify-between gap-5">
+        <div className="min-w-0 flex-1">
+          <span className={`inline-flex items-center gap-1.5 rounded-full border border-[var(--color-system-action-border)] px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] ${acentoSuave}`}>
+            <Sparkles size={13} />
+            Espacio docente · EFSRT
+          </span>
+          <h1 className="mt-3 text-2xl font-extrabold tracking-tight sm:text-3xl">
+            ¡Hola, {formatearNombre(usuario)}!
           </h1>
-          <p className={`mt-1 text-sm ${textoSuave(oscuro)}`}>
-            Seguimiento de tus alumnos, expedientes y proyectos asignados.
+          <p className={`mt-1.5 max-w-2xl text-sm ${textoSuave(oscuro)}`}>
+            Organiza el seguimiento de tus estudiantes, revisa sus avances y continúa cada práctica desde un solo lugar.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={actualizar}
-          disabled={actualizando}
-          className={`inline-flex cursor-pointer items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-wait disabled:opacity-60 ${
-            oscuro
-              ? "border-slate-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
-              : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-          }`}
-        >
-          <RefreshCw size={15} className={actualizando ? "animate-spin" : ""} />
-          Actualizar datos
-        </button>
-      </header>
+
+        <div className="flex w-full items-center gap-3 sm:w-auto">
+          <div className={`hidden max-w-[230px] items-center gap-3 rounded-2xl border p-3.5 sm:flex ${
+            oscuro ? "border-gray-700 bg-slate-800/70" : "border-slate-200 bg-slate-50"
+          }`}>
+            <span className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl ${acentoSuave}`}>
+              <BookOpenCheck size={21} />
+            </span>
+            <span>
+              <span className="block text-xs font-bold">Seguimiento EFSRT</span>
+              <span className={`mt-0.5 block text-[11px] leading-4 ${textoSuave(oscuro)}`}>
+                Alumnos, evidencias y proyectos conectados.
+              </span>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={actualizar}
+            disabled={actualizando}
+            className={`inline-flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition hover:border-[var(--color-system-action-border)] disabled:cursor-wait disabled:opacity-60 sm:w-auto ${
+              oscuro
+                ? "border-gray-700 bg-slate-800 text-slate-200 hover:bg-slate-700"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <RefreshCw size={15} className={actualizando ? "animate-spin" : ""} />
+            Actualizar datos
+          </button>
+        </div>
+      </div>
+    </header>
 
       {error && (
         <div
           role="status"
           className={`flex items-start gap-2 rounded-xl border px-4 py-3 text-xs ${
             oscuro
-              ? "border-blue-400/30 bg-blue-400/10 text-blue-200"
-              : "border-blue-200 bg-blue-50 text-blue-800"
+            ? "border-rose-900/60 bg-rose-950/30 text-rose-200"
+            : "border-rose-200 bg-rose-50 text-rose-800"
           }`}
         >
           <AlertCircle size={15} className="mt-0.5 shrink-0" />
@@ -268,10 +391,12 @@ export default function DashboardDocente({
         </div>
       )}
 
+      <RutaTrabajoDocente oscuro={oscuro} setVista={setVista} />
+
       {cargando && !asignaciones && !proyectos ? (
         <div className={`${tarjeta(oscuro)} grid min-h-56 place-items-center text-center`}>
           <div>
-            <RefreshCw className="mx-auto mb-3 animate-spin text-blue-500" size={24} />
+            <RefreshCw className={`mx-auto mb-3 animate-spin ${acento}`} size={24} />
             <p className="text-sm font-semibold">Cargando tu información docente…</p>
             <p className={`mt-1 text-xs ${textoSuave(oscuro)}`}>
               Consultando únicamente tus asignaciones y proyectos.
@@ -295,7 +420,7 @@ export default function DashboardDocente({
               etiqueta="Por revisar"
               valor={resumen.pendientes + resumen.observados}
               detalle={`${resumen.observados} con observaciones`}
-              tono="bg-blue-500/10 text-blue-500"
+              tono={acentoSuave}
               oscuro={oscuro}
               retraso={65}
             />
@@ -328,7 +453,7 @@ export default function DashboardDocente({
                     Conteos basados en las asignaciones de tu cuenta.
                   </p>
                 </div>
-                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${oscuro ? "bg-blue-500/10 text-blue-300" : "bg-blue-50 text-blue-700"}`}>
+                <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${acentoSuave}`}>
                   {resumen.filas.length} asignaciones
                 </span>
               </div>
@@ -347,7 +472,7 @@ export default function DashboardDocente({
                           color: oscuro ? "var(--tema-texto)" : "#1e293b",
                         }}
                       />
-                      <Bar dataKey="total" name="Alumnos" fill={oscuro ? "#b5bbc2" : "#3b82f6"} radius={[0, 7, 7, 0]} barSize={18} animationDuration={850} activeBar={{ fill: oscuro ? "#8b939b" : "#2563eb" }} />
+                      <Bar dataKey="total" name="Alumnos" fill="var(--color-system-action)" radius={[0, 7, 7, 0]} barSize={18} animationDuration={850} activeBar={{ fill: "var(--color-system-action-hover)" }} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -420,7 +545,7 @@ export default function DashboardDocente({
                 <button
                   type="button"
                   onClick={() => setVista("Mis Alumnos")}
-                  className="inline-flex cursor-pointer items-center gap-1 text-xs font-bold text-blue-500 hover:text-blue-400"
+                  className={`inline-flex cursor-pointer items-center gap-1 text-xs font-bold ${acento} hover:opacity-80`}
                 >
                   Ver todos <ArrowRight size={14} />
                 </button>
@@ -440,7 +565,7 @@ export default function DashboardDocente({
                           oscuro ? "hover:bg-slate-800/60" : "hover:bg-slate-50"
                         }`}
                       >
-                        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-blue-500/10 text-xs font-bold text-blue-500 transition duration-300 group-hover:rotate-3 group-hover:scale-110">
+                        <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl text-xs font-bold transition duration-300 group-hover:rotate-3 group-hover:scale-110 ${acentoSuave}`}>
                           {alumno.nombre
                             .split(/\s+/)
                             .slice(0, 2)
@@ -455,7 +580,7 @@ export default function DashboardDocente({
                             {alumno.modulos.join(", ")}
                           </span>
                         </span>
-                        <span className="flex shrink-0 items-center gap-1 text-[9px] font-semibold text-blue-500 opacity-70 transition group-hover:opacity-100">
+                        <span className={`flex shrink-0 items-center gap-1 text-[9px] font-semibold opacity-70 transition group-hover:opacity-100 ${acento}`}>
                           Abrir <ArrowRight size={14} className="transition-transform group-hover:translate-x-1" />
                         </span>
                       </button>
@@ -472,7 +597,7 @@ export default function DashboardDocente({
             <div className="space-y-4">
               <article className={tarjeta(oscuro)}>
                 <div className="mb-4 flex items-center gap-2">
-                  <BookOpenCheck size={18} className="text-blue-500" />
+                  <BookOpenCheck size={18} className={acento} />
                   <div>
                     <h2 className="text-sm font-bold">Accesos rápidos</h2>
                     <p className={`text-[10px] ${textoSuave(oscuro)}`}>Continúa con tus tareas docentes.</p>
@@ -494,14 +619,6 @@ export default function DashboardDocente({
                     onClick={() => setVista("Empresas Asignadas")}
                     oscuro={oscuro}
                     retraso={55}
-                  />
-                  <AccesoRapido
-                    titulo="Reportes de mi cuenta"
-                    detalle="Métricas de tus alumnos y proyectos"
-                    icono={CalendarDays}
-                    onClick={() => setVista("Reportes")}
-                    oscuro={oscuro}
-                    retraso={110}
                   />
                 </div>
               </article>

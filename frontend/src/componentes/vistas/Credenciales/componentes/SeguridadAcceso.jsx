@@ -1,19 +1,20 @@
 import { useState } from "react";
 import api from "../../../../api/axios.js";
 import {
-  ShieldCheck, KeyRound, Lock, Eye, EyeOff, CheckCircle2, ShieldHalf, RefreshCcw, Check, Info,
+  ShieldCheck, KeyRound, Lock, Eye, EyeOff, CheckCircle2, RefreshCcw, Check, Info,
 } from "lucide-react";
 
 const caja = "flex h-10 items-center gap-3 rounded-xl border border-gray-200 bg-white px-3.5 focus-within:border-blue-500";
 const input = "w-full bg-transparent text-[13px] outline-none placeholder:text-gray-400";
 
-export default function SeguridadAcceso() {
+export default function SeguridadAcceso({ darkMode = false }) {
   const [actual, setActual] = useState("");
   const [nueva, setNueva] = useState("");
   const [confirmar, setConfirmar] = useState("");
   const [ver, setVer] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [esError, setEsError] = useState(false);
+  const [guardando, setGuardando] = useState(false);
 
   // Requisitos de la contraseña
   const tieneLongitud = nueva.length >= 8;
@@ -37,6 +38,7 @@ export default function SeguridadAcceso() {
   const actualizar = async (e) => {
     e.preventDefault();
     setMensaje("");
+    setGuardando(true);
 
     try {
       const { data } = await api.put("/perfil/password", {
@@ -50,14 +52,23 @@ export default function SeguridadAcceso() {
       limpiar();
     } catch (error) {
       setEsError(true);
-      setMensaje(error?.response?.data?.message || "No se pudo conectar con el servidor");
+      setMensaje(
+        Object.values(error?.response?.data?.errors || {}).flat()[0] ||
+          error?.response?.data?.message ||
+          "No se pudo conectar con el servidor"
+      );
+    } finally {
+      setGuardando(false);
     }
   };
+  const superficie = darkMode
+    ? "border-slate-800 bg-slate-900 text-slate-100"
+    : "border-gray-200 bg-white";
 
   return (
     <div className="flex min-w-0 flex-col items-stretch gap-5 md:flex-row md:items-start">
       {/* Panel izquierdo */}
-      <aside className="w-full space-y-5 rounded-3xl border border-gray-200 bg-white p-5 text-xs md:w-[305px] md:shrink-0">
+      <aside className={`w-full space-y-5 rounded-3xl border p-5 text-xs md:w-[305px] md:shrink-0 ${superficie}`}>
         <div className="flex items-start justify-between">
           <div className="flex items-start gap-3">
             <ShieldCheck size={17} strokeWidth={1.8} className="mt-0.5" />
@@ -74,42 +85,32 @@ export default function SeguridadAcceso() {
         <div className="flex items-start justify-between">
           <div className="leading-snug">
             <p className="font-semibold">Estado de la Cuenta</p>
-            <p className="max-w-[150px] text-gray-500">Identidad institucional verificada</p>
+            <p className="max-w-[150px] text-gray-500">Sesión autenticada en la plataforma</p>
           </div>
           <span className="mt-2 flex items-center gap-1 font-semibold text-emerald-600">
-            <CheckCircle2 size={13} /> Verificada
+            <CheckCircle2 size={13} /> Activa
           </span>
         </div>
 
         <div className="flex items-start justify-between">
           <div className="leading-snug">
-            <p className="font-semibold">Doble Factor (2FA)</p>
-            <p className="text-gray-500">Autenticación en dos pasos</p>
+            <p className="font-semibold">Verificación en dos pasos</p>
+            <p className="text-gray-500">La plataforma aún no ofrece gestión de segundo factor</p>
           </div>
-          <span className="mt-1 rounded-full bg-emerald-100 px-3 py-1 font-semibold text-emerald-700">Activado</span>
-        </div>
-
-        <div className="flex items-center justify-between pl-2">
-          <div className="flex items-center gap-3 text-gray-700">
-            <ShieldHalf size={16} strokeWidth={1.8} />
-            <p className="leading-snug">App de<br />autenticación</p>
-          </div>
-          <button className="rounded-lg border border-gray-200 bg-gray-50 px-5 py-1.5 font-semibold leading-snug hover:bg-gray-100">
-            Gestionar<br />2FA
-          </button>
+          <span className="mt-1 rounded-full bg-gray-100 px-3 py-1 font-semibold text-gray-600">No disponible</span>
         </div>
 
         <div className="flex items-start justify-between">
           <div className="leading-snug">
-            <p className="font-semibold">Último Cambio de Clave</p>
-            <p className="text-gray-500">Revisión periódica de acceso</p>
+            <p className="font-semibold">Último cambio de contraseña</p>
+            <p className="text-gray-500">La fecha no se registra actualmente</p>
           </div>
-          <span className="mt-5 shrink-0 text-gray-500">Hace 45 días</span>
+          <span className="mt-5 shrink-0 text-gray-500">Sin dato</span>
         </div>
       </aside>
 
       {/* Formulario */}
-      <section className="flex-1 rounded-3xl border border-gray-200 bg-white px-6 py-6">
+      <section className={`flex-1 rounded-3xl border px-6 py-6 ${superficie}`}>
         <div className="flex items-start justify-between">
           <div className="flex items-center gap-4">
             <RefreshCcw size={20} strokeWidth={1.6} />
@@ -182,7 +183,7 @@ export default function SeguridadAcceso() {
           </div>
 
           {mensaje && (
-            <p className={`mt-4 rounded-lg px-3 py-2 text-xs ${esError ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
+            <p role={esError ? "alert" : "status"} className={`mt-4 rounded-lg px-3 py-2 text-xs ${esError ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-700"}`}>
               {mensaje}
             </p>
           )}
@@ -193,10 +194,10 @@ export default function SeguridadAcceso() {
             </button>
             <button
               type="submit"
-              disabled={!puedeEnviar}
+                disabled={!puedeEnviar || guardando}
               className="flex items-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-xs font-medium shadow-sm hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              <Check size={14} /> Actualizar Contraseña
+                <Check size={14} /> {guardando ? "Actualizando..." : "Actualizar Contraseña"}
             </button>
           </div>
         </form>

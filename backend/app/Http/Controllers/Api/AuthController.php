@@ -6,8 +6,11 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use App\Models\User;
 use App\Support\ReglasPersona;
+use App\Support\SupabaseStorage;
+use App\Support\NotificadorEfsrt;
 use App\Support\TextoUnicode;
 use Throwable;
 
@@ -31,6 +34,13 @@ class AuthController extends Controller
         }
 
         $token = $user->createToken('efsrt_auth_token')->plainTextToken;
+        NotificadorEfsrt::enviar(
+            $user,
+            'login',
+            'Nuevo inicio de sesión',
+            'Se inició sesión en tu cuenta EFSRT.',
+            'Perfil'
+        );
 
         return response()->json([
             'success'      => true,
@@ -66,6 +76,9 @@ class AuthController extends Controller
     {
         // Buscamos al usuario autenticado actual y cargamos su relación 'rol' desde la BD
         $usuario = User::with('rol')->find($request->user()->getKey());
+        $sede = (int) $usuario->id_rol === 2
+            ? $usuario->docenteProfile?->sede
+            : null;
 
         return response()->json([
             'success' => true,
@@ -75,7 +88,9 @@ class AuthController extends Controller
                 'nombres'     => $usuario->nombres,
                 'apellidos'   => $usuario->apellidos,
                 'correo'      => $usuario->correo,
+                'correo_personal' => $usuario->correo_personal,
                 'telefono'    => $usuario->telefono,
+                'sede'        => $sede,
                 'foto_perfil' => $usuario->foto_perfil,
                 'id_rol'      => $usuario->id_rol,
                 'rol_nombre'  => $usuario->rol ? $usuario->rol->nombre_rol : ($usuario->id_rol == 1 ? 'Administrador' : 'Docente')
@@ -108,12 +123,8 @@ class AuthController extends Controller
         try {
             if ($request->hasFile('foto')) {
                 $archivo = $request->file('foto');
-                $nombreArchivo = 'usuario_' . time() . '_' . uniqid() . '.' . $archivo->getClientOriginalExtension();
-                $rutaGuardada = $archivo->storeAs('perfiles', $nombreArchivo, 'public');
-                if (!$rutaGuardada) {
-                    throw new \RuntimeException('No se pudo guardar la foto del usuario.');
-                }
-                $fotoPerfil = '/storage/' . $rutaGuardada;
+                $rutaGuardada = app(SupabaseStorage::class)->upload($archivo, 'perfiles');
+                $fotoPerfil = $rutaGuardada;
             }
 
             $user = User::create([
@@ -129,7 +140,7 @@ class AuthController extends Controller
             ]);
         } catch (Throwable $error) {
             if ($rutaGuardada) {
-                Storage::disk('public')->delete($rutaGuardada);
+                app(SupabaseStorage::class)->delete($rutaGuardada);
             }
             throw $error;
         }
@@ -179,13 +190,15 @@ class AuthController extends Controller
         $primaryKey = $usuario->getKey();
         $keyName = $usuario->getKeyName();
 
-        $request->validate([
+        $datosValidados = $request->validate([
             'name'      => ['sometimes', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'nombres'   => ['sometimes', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'apellidos' => ['sometimes', 'required', 'string', 'max:100', 'regex:' . ReglasPersona::REGEX_NOMBRE],
             'dni'       => ['sometimes', 'required', 'string', 'digits:8', 'regex:/^[0-9]{8}$/', 'unique:usuarios,dni,' . $primaryKey . ',' . $keyName],
             'correo'    => 'sometimes|required|email|max:150|unique:usuarios,correo,' . $primaryKey . ',' . $keyName,
+            'correo_personal' => 'sometimes|nullable|email|max:150',
             'telefono'  => ['sometimes', 'nullable', 'string', 'regex:/^[0-9]{9}$/'],
+            'sede'      => 'sometimes|nullable|string|max:150',
             'rol_id'    => 'sometimes|integer|exists:roles,id_rol',
             'id_rol'    => 'sometimes|integer|exists:roles,id_rol',
             'foto'      => 'sometimes|nullable|image|mimes:jpg,jpeg,png,webp|max:2048',
@@ -197,10 +210,34 @@ class AuthController extends Controller
             'apellidos' => $request->apellidos ?? $usuario->apellidos,
             'dni'       => $request->dni ?? $usuario->dni,
             'correo'    => $request->correo ?? $usuario->correo,
-            'telefono'  => $request->telefono ?? $usuario->telefono,
+            'telefono'  => array_key_exists('telefono', $datosValidados)
+                ? $datosValidados['telefono']
+                : $usuario->telefono,
             'id_rol'    => $request->rol_id ?? $request->id_rol ?? $usuario->id_rol,
         ];
-        if ($request->filled('password')) {
+        if (array_key_exists('correo_personal', $datosValidados)) {
+            $datosActualizacion['correo_personal'] = $datosValidados['correo_personal'];
+        }
+
+        $perfilDocente = null;
+        if (array_key_exists('sede', $datosValidados)) {
+            if ((int) $usuario->id_rol !== 2) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'La sede solo se puede modificar desde una cuenta docente.',
+                ], 422);
+            }
+
+            $perfilDocente = $usuario->docenteProfile;
+            if (!$perfilDocente) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'No existe una ficha docente vinculada para guardar la sede.',
+                ], 422);
+            }
+        }
+        $cambioPassword = $request->filled('password');
+        if ($cambioPassword) {
             $datosActualizacion['contrasena_hash'] = Hash::make($request->password);
         }
         $fotoAnterior = $usuario->foto_perfil;
@@ -208,25 +245,29 @@ class AuthController extends Controller
 
         if ($request->hasFile('foto')) {
             $archivo = $request->file('foto');
-            $nombreArchivo = 'usuario_' . $usuario->getKey() . '_' . time() . '_' . uniqid() . '.' . $archivo->getClientOriginalExtension();
-            $rutaFotoNueva = $archivo->storeAs('perfiles', $nombreArchivo, 'public');
-            if (!$rutaFotoNueva) {
-                throw new \RuntimeException('No se pudo guardar la foto del usuario.');
-            }
-            $datosActualizacion['foto_perfil'] = '/storage/' . $rutaFotoNueva;
+            $rutaFotoNueva = app(SupabaseStorage::class)->upload($archivo, 'perfiles');
+            $datosActualizacion['foto_perfil'] = $rutaFotoNueva;
         }
 
         try {
-            $usuario->update($datosActualizacion);
+            DB::transaction(function () use ($usuario, $datosActualizacion, $perfilDocente, $datosValidados) {
+                $usuario->update($datosActualizacion);
+                if ($perfilDocente) {
+                    $perfilDocente->update(['sede' => $datosValidados['sede']]);
+                }
+            });
         } catch (\Throwable $error) {
             if ($rutaFotoNueva) {
-                Storage::disk('public')->delete($rutaFotoNueva);
+                app(SupabaseStorage::class)->delete($rutaFotoNueva);
             }
             throw $error;
         }
 
         if ($rutaFotoNueva) {
             $this->eliminarFotoAnterior($fotoAnterior);
+        }
+        if ($cambioPassword) {
+            $this->notificarCambioPassword($usuario);
         }
 
         return response()->json([
@@ -248,17 +289,13 @@ class AuthController extends Controller
 
         $archivo = $request->file('foto');
         $fotoAnterior = $usuario->foto_perfil;
-        $nombreArchivo = 'usuario_' . $usuario->getKey() . '_' . time() . '_' . uniqid() . '.' . $archivo->getClientOriginalExtension();
-        $rutaGuardada = $archivo->storeAs('perfiles', $nombreArchivo, 'public');
-        if (!$rutaGuardada) {
-            throw new \RuntimeException('No se pudo guardar la foto del usuario.');
-        }
-        $urlPublica = '/storage/' . $rutaGuardada;
+        $rutaGuardada = app(SupabaseStorage::class)->upload($archivo, 'perfiles');
+        $urlPublica = $rutaGuardada;
 
         try {
             $usuario->update(['foto_perfil' => $urlPublica]);
         } catch (\Throwable $error) {
-            Storage::disk('public')->delete($rutaGuardada);
+            app(SupabaseStorage::class)->delete($rutaGuardada);
             throw $error;
         }
         $this->eliminarFotoAnterior($fotoAnterior);
@@ -267,7 +304,7 @@ class AuthController extends Controller
             'success'     => true,
             'message'     => 'Foto de perfil actualizada correctamente',
             'foto_perfil' => $urlPublica,
-            'foto_url'    => url($urlPublica),
+            'foto_url'    => $urlPublica,
             'data'        => $usuario
         ], 200);
     }
@@ -305,6 +342,10 @@ class AuthController extends Controller
             return;
         }
 
+        if (app(SupabaseStorage::class)->delete($foto)) {
+            return;
+        }
+
         $ruta = parse_url($foto, PHP_URL_PATH) ?: $foto;
         if (!preg_match('#^/?storage/(.+)$#', $ruta, $coincidencias)) {
             return;
@@ -333,10 +374,22 @@ class AuthController extends Controller
         }
 
         $user->update(['contrasena_hash' => Hash::make($request->password_nueva)]);
+        $this->notificarCambioPassword($user);
 
         return response()->json([
             'success' => true,
             'message' => 'Contraseña actualizada correctamente'
         ], 200);
+    }
+
+    private function notificarCambioPassword(User $usuario): void
+    {
+        NotificadorEfsrt::enviar(
+            $usuario,
+            'clave',
+            'Contraseña actualizada',
+            'La contraseña de tu cuenta EFSRT fue cambiada correctamente.',
+            'Perfil'
+        );
     }
 }

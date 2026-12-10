@@ -12,6 +12,20 @@ use Illuminate\Validation\ValidationException;
 
 class DocenteController extends Controller
 {
+    private const ESTADOS_MODULO_COMPLETADO = [
+        'aprobado',
+        'completado',
+        'verificado',
+        'cerrado',
+    ];
+
+    private function periodoAcademicoActual(): string
+    {
+        $fecha = now();
+
+        return $fecha->year . '-' . ($fecha->month <= 6 ? 'I' : 'II');
+    }
+
     private array $tablasExistentes = [];
     private array $columnasPorTabla = [];
 
@@ -57,9 +71,21 @@ class DocenteController extends Controller
         $query = DB::table('asignacion_asesores as asign')
             ->whereIn('asign.id_estudiante', $idsEstudiantes);
 
-        if (
-            $this->existeColumna('expediente_efsrt', 'id_estudiante')
-        ) {
+        $tieneEstadoFinal = $this->existeColumna('expediente_efsrt', 'id_estudiante')
+            && $this->existeColumna('expediente_efsrt', 'id_modulo')
+            && $this->existeColumna('expediente_efsrt', 'estado_efsrt');
+        if ($tieneEstadoFinal) {
+            $query->whereNotExists(function ($expediente) {
+                $expediente->selectRaw('1')
+                    ->from('expediente_efsrt as exp')
+                    ->whereColumn('exp.id_estudiante', 'asign.id_estudiante')
+                    ->whereColumn('exp.id_modulo', 'asign.id_modulo')
+                    ->whereRaw(
+                        'LOWER(TRIM(exp.estado_efsrt)) IN (?, ?, ?, ?)',
+                        self::ESTADOS_MODULO_COMPLETADO
+                    );
+            });
+        } elseif ($this->existeColumna('expediente_efsrt', 'id_estudiante')) {
             $columnaNota = collect(['nota', 'calificacion'])
                 ->first(fn ($columna) => $this->existeColumna('expediente_efsrt', $columna));
 
@@ -88,6 +114,46 @@ class DocenteController extends Controller
         return $query->select($columnas)->get()->all();
     }
 
+    private function validarModulosNoCompletados(array $asignaciones): void
+    {
+        if (
+            !$this->existeColumna('expediente_efsrt', 'id_estudiante')
+            || !$this->existeColumna('expediente_efsrt', 'id_modulo')
+            || !$this->existeColumna('expediente_efsrt', 'estado_efsrt')
+        ) {
+            return;
+        }
+
+        $idsEstudiantes = array_values(array_unique(array_map(
+            fn ($asignacion) => (int) $asignacion['id_estudiante'],
+            $asignaciones
+        )));
+        $idsModulos = array_values(array_unique(array_map(
+            fn ($asignacion) => (int) $asignacion['id_modulo'],
+            $asignaciones
+        )));
+        $completados = DB::table('expediente_efsrt')
+            ->whereIn('id_estudiante', $idsEstudiantes)
+            ->whereIn('id_modulo', $idsModulos)
+            ->whereRaw(
+                'LOWER(TRIM(estado_efsrt)) IN (?, ?, ?, ?)',
+                self::ESTADOS_MODULO_COMPLETADO
+            )
+            ->get(['id_estudiante', 'id_modulo'])
+            ->mapWithKeys(fn ($fila) => [
+                "{$fila->id_estudiante}|{$fila->id_modulo}" => true,
+            ]);
+
+        foreach ($asignaciones as $asignacion) {
+            $clave = (int) $asignacion['id_estudiante'] . '|' . (int) $asignacion['id_modulo'];
+            if ($completados->has($clave)) {
+                throw ValidationException::withMessages([
+                    'estudiantes' => "El estudiante {$asignacion['id_estudiante']} ya completó este módulo y no puede volver a asignarse.",
+                ]);
+            }
+        }
+    }
+
     public function index()
     {
         $tieneFoto = $this->existeColumna('usuarios', 'foto_perfil');
@@ -107,10 +173,14 @@ class DocenteController extends Controller
             ->orderBy('u.nombres')
             ->get();
 
-        $alumnosPorDocente = DB::table('asignacion_asesores')
-            ->select('id_docente', DB::raw('COUNT(*) as total'))
+        $idsEstudiantesAsignados = DB::table('asignacion_asesores')
+            ->distinct()
+            ->pluck('id_estudiante')
+            ->map(fn ($idEstudiante) => (int) $idEstudiante)
+            ->all();
+        $alumnosPorDocente = collect($this->asignacionesActivas($idsEstudiantesAsignados))
             ->groupBy('id_docente')
-            ->pluck('total', 'id_docente');
+            ->map(fn ($asignaciones) => $asignaciones->pluck('id_estudiante')->unique()->count());
 
         $modulosPorDocente = $this->modulosPorDocente();
 
@@ -159,24 +229,114 @@ class DocenteController extends Controller
             return response()->json(['message' => 'Docente no encontrado'], 404);
         }
 
-        $alumnos = DB::table('asignacion_asesores as a')
+        $consultaAlumnos = DB::table('asignacion_asesores as a')
             ->join('estudiantes as e', 'e.id_estudiante', '=', 'a.id_estudiante')
-            ->where('a.id_docente', $id)
-            ->select('e.*')
+            ->where('a.id_docente', $id);
+        $columnasAlumnos = ['e.*'];
+        $tieneModuloAsignacion = $this->existeColumna('asignacion_asesores', 'id_modulo');
+
+        foreach (['id_asignacion', 'id_modulo', 'periodo_academico'] as $columna) {
+            if ($this->existeColumna('asignacion_asesores', $columna)) {
+                $columnasAlumnos[] = "a.$columna";
+            }
+        }
+
+        $tieneExpediente = $this->existeColumna('expediente_efsrt', 'id_estudiante')
+            && $this->existeColumna('expediente_efsrt', 'id_modulo')
+            && $tieneModuloAsignacion;
+        if ($tieneExpediente) {
+            $consultaAlumnos->leftJoin('expediente_efsrt as exp', function ($join) {
+                $join->on('exp.id_estudiante', '=', 'a.id_estudiante')
+                    ->on('exp.id_modulo', '=', 'a.id_modulo');
+            });
+
+            foreach (['estado_efsrt', 'horas_acumuladas', 'fecha_inicio'] as $columna) {
+                if ($this->existeColumna('expediente_efsrt', $columna)) {
+                    $columnasAlumnos[] = "exp.$columna";
+                }
+            }
+        }
+
+        $columnaEmpresaAsignacion = $this->existeColumna('asignacion_asesores', 'id_empresa');
+        $columnaEmpresaExpediente = $tieneExpediente
+            && $this->existeColumna('expediente_efsrt', 'id_empresa');
+        if ($columnaEmpresaAsignacion || $columnaEmpresaExpediente) {
+            $empresaId = $columnaEmpresaAsignacion && $columnaEmpresaExpediente
+                ? 'COALESCE(exp.id_empresa, a.id_empresa)'
+                : ($columnaEmpresaExpediente ? 'exp.id_empresa' : 'a.id_empresa');
+            $columnasAlumnos[] = DB::raw("$empresaId as id_empresa");
+
+            if (
+                $this->existeTabla('empresas_convenio')
+                && $this->existeColumna('empresas_convenio', 'id_empresa')
+                && $this->existeColumna('empresas_convenio', 'razon_social')
+            ) {
+                $consultaAlumnos->leftJoin('empresas_convenio as emp', function ($join) use ($empresaId) {
+                    $join->on('emp.id_empresa', '=', DB::raw($empresaId));
+                });
+                $columnasAlumnos[] = 'emp.razon_social as empresa_razon_social';
+            }
+        }
+
+        $columnaIdModulo = collect(['id_modulo', 'id'])
+            ->first(fn ($columna) => $this->existeColumna('modulos_profesionales', $columna));
+        if ($tieneModuloAsignacion && $columnaIdModulo) {
+            $columnaNombreModulo = collect(['nombre_modulo', 'nombre', 'titulo', 'descripcion'])
+                ->first(fn ($columna) => $this->existeColumna('modulos_profesionales', $columna));
+            $columnaNumeroModulo = $this->existeColumna('modulos_profesionales', 'numero_modulo')
+                ? 'numero_modulo'
+                : null;
+
+            $consultaAlumnos->leftJoin(
+                'modulos_profesionales as mp',
+                "mp.$columnaIdModulo",
+                '=',
+                'a.id_modulo'
+            );
+            if ($columnaNombreModulo) {
+                $columnasAlumnos[] = "mp.$columnaNombreModulo as modulo_nombre";
+            }
+            if ($columnaNumeroModulo) {
+                $columnasAlumnos[] = "mp.$columnaNumeroModulo as numero_modulo";
+            }
+        }
+
+        if ($this->existeColumna('asignacion_asesores', 'id_asignacion')) {
+            $consultaAlumnos->orderByDesc('a.id_asignacion');
+        }
+        $columnaIdExpediente = collect(['id_expediente', 'id'])
+            ->first(fn ($columna) => $this->existeColumna('expediente_efsrt', $columna));
+        if ($tieneExpediente && $columnaIdExpediente) {
+            $consultaAlumnos->orderByDesc("exp.$columnaIdExpediente");
+        }
+
+        $alumnos = $consultaAlumnos
+            ->select($columnasAlumnos)
             ->get()
+            ->unique(fn ($e) => implode('|', [
+                (string) ($e->id_estudiante ?? $e->id ?? ''),
+                (string) ($e->id_modulo ?? ''),
+            ]))
+            ->values()
             ->map(fn ($e) => [
                 'id_estudiante'     => $e->id_estudiante ?? $e->id ?? null,
+                'id_modulo'         => $e->id_modulo ?? null,
+                'numero_modulo'     => $e->numero_modulo ?? $e->id_modulo ?? null,
+                'modulo_nombre'     => $e->modulo_nombre ?? null,
+                'modulo'            => $e->modulo_nombre ?? null,
                 'nombres'           => $e->nombres ?? '',
                 'apellidos'         => $e->apellidos ?? '',
-                'foto_url'          => $e->foto_url ?? null,
+                'foto_url'          => $e->foto_url ?? $e->foto ?? $e->foto_perfil ?? null,
                 'nombre'            => trim(($e->nombres ?? '') . ' ' . ($e->apellidos ?? '')),
                 'dni'               => $e->dni ?? null,
                 'carrera'           => $e->programa_estudios ?? 'Diseño y Programación Web',
                 'ciclo'             => $e->semestre ?? 'VI Semestre',
-                'proyecto'          => $e->proyecto_titulo ?? $e->proyecto ?? 'Sistema Web EFSRT',
-                'entidad'           => $e->entidad_nombre ?? $e->entidad ?? 'Empresa Local',
-                'hrs'               => $e->horas_acumuladas ?? $e->hrs ?? 160,
-                'estado'            => $e->estado ?? 'Al día',
+                'proyecto'          => $e->proyecto_titulo ?? $e->proyecto ?? '—',
+                'id_empresa'        => $e->id_empresa ?? null,
+                'entidad'           => $e->empresa_razon_social ?? $e->entidad_nombre ?? $e->entidad ?? 'Sin empresa asignada',
+                'hrs'               => $e->horas_acumuladas ?? $e->hrs ?? 0,
+                'estado'            => $e->estado_efsrt ?? $e->estado ?? null,
+                'estado_efsrt'      => $e->estado_efsrt ?? null,
                 'correo'            => $e->correo ?? $e->email ?? 'No registrado',
                 'telefono'          => $e->telefono ?? 'No registrado',
                 'direccion'         => $e->direccion ?? 'No registrada',
@@ -200,7 +360,7 @@ class DocenteController extends Controller
                 'especialidad' => $docente->especialidad,
                 'condicion'    => $docente->condicion,
                 'dni'          => $docente->dni,
-                'codigo'       => $docente->codigo ?? 'DOC-2026-' . str_pad($docente->id_usuario, 3, '0', STR_PAD_LEFT),
+                'codigo'       => $docente->codigo ?? 'DOC-' . now()->year . '-' . str_pad($docente->id_usuario, 3, '0', STR_PAD_LEFT),
                 'correo'       => $docente->correo,
                 'telefono'     => $docente->telefono,
                 'capacidad'    => $docente->capacidad ?? 12,
@@ -357,7 +517,14 @@ class DocenteController extends Controller
 
         $idsEstudiantes = array_values(array_unique(array_map('intval', $request->estudiantes)));
         $idModulo       = (int) $request->input('id_modulo');
-        $periodo        = trim((string) ($request->input('periodo_academico') ?: '2026-II'));
+        $periodo        = trim((string) ($request->input('periodo_academico') ?: $this->periodoAcademicoActual()));
+        $this->validarModulosNoCompletados(array_map(
+            fn ($idEstudiante) => [
+                'id_estudiante' => $idEstudiante,
+                'id_modulo' => $idModulo,
+            ],
+            $idsEstudiantes
+        ));
         $tienePeriodo   = $this->existeColumna('asignacion_asesores', 'periodo_academico');
         $tieneCreatedAt = $this->existeColumna('asignacion_asesores', 'created_at');
         $tieneUpdatedAt = $this->existeColumna('asignacion_asesores', 'updated_at');
@@ -380,6 +547,9 @@ class DocenteController extends Controller
         $tieneTablaExpediente = $this->existeTabla('expediente_efsrt');
         $tieneEmpresaExpediente = $tieneTablaExpediente
             && $this->existeColumna('expediente_efsrt', 'id_empresa')
+            && $this->existeColumna('expediente_efsrt', 'id_estudiante')
+            && $this->existeColumna('expediente_efsrt', 'id_modulo');
+        $tieneExpedienteAsignacion = $tieneTablaExpediente
             && $this->existeColumna('expediente_efsrt', 'id_estudiante')
             && $this->existeColumna('expediente_efsrt', 'id_modulo');
         $tieneRepresentanteExpediente = $tieneTablaExpediente
@@ -438,34 +608,26 @@ class DocenteController extends Controller
             ->map(fn ($idEstudiante) => (int) $idEstudiante)
             ->all();
 
-        $idsParaValidar = array_values(array_unique(array_merge($idsEstudiantes, $idsPrevios)));
-        $idsPreviosSet = array_fill_keys(array_map('strval', $idsPrevios), true);
+        $idsParaValidar = $idsEstudiantes;
         $idsSolicitadosSet = array_fill_keys(array_map('strval', $idsEstudiantes), true);
         foreach ($this->asignacionesActivas($idsParaValidar) as $asignacionActiva) {
             $idEstudianteActivo = (int) $asignacionActiva->id_estudiante;
+            if (
+                (int) $asignacionActiva->id_modulo !== $idModulo
+                || !isset($idsSolicitadosSet[(string) $idEstudianteActivo])
+            ) {
+                continue;
+            }
+
             $mismaAsignacion = (int) $asignacionActiva->id_docente === (int) $id
-                && (int) $asignacionActiva->id_modulo === $idModulo
                 && (
                     !$tienePeriodo
                     || (string) $asignacionActiva->periodo_academico === $periodo
                 );
 
-            if (
-                !$mismaAsignacion
-                && isset($idsSolicitadosSet[(string) $idEstudianteActivo])
-            ) {
+            if (!$mismaAsignacion) {
                 throw ValidationException::withMessages([
-                    'estudiantes' => 'El estudiante ya tiene una práctica activa. Solo podrá asignarse nuevamente cuando el docente registre su calificación final.',
-                ]);
-            }
-
-            if (
-                $mismaAsignacion
-                && isset($idsPreviosSet[(string) $idEstudianteActivo])
-                && !isset($idsSolicitadosSet[(string) $idEstudianteActivo])
-            ) {
-                throw ValidationException::withMessages([
-                    'estudiantes' => 'No se puede retirar a un estudiante cuya práctica sigue activa; primero debe registrar su calificación final.',
+                    'estudiantes' => 'El estudiante ya tiene una práctica activa en este módulo. Solo podrá asignarse nuevamente cuando complete la práctica.',
                 ]);
             }
         }
@@ -480,6 +642,7 @@ class DocenteController extends Controller
             $tieneUpdatedAt,
             $tieneEmpresaAsignacion,
             $tieneEmpresaExpediente,
+            $tieneExpedienteAsignacion,
             $tieneRepresentanteExpediente,
             $tieneTablaExpediente,
             $empresasPorEstudiante,
@@ -489,25 +652,7 @@ class DocenteController extends Controller
         ) {
             $ahora = now();
 
-            $borrarDocente = DB::table('asignacion_asesores')
-                ->where('id_docente', $id)
-                ->where('id_modulo', $idModulo);
-
-            if ($tienePeriodo) {
-                $borrarDocente->where('periodo_academico', $periodo);
-            }
-            $borrarDocente->delete();
-
             if (!empty($idsEstudiantes)) {
-                $borrarConflictos = DB::table('asignacion_asesores')
-                    ->whereIn('id_estudiante', $idsEstudiantes)
-                    ->where('id_modulo', $idModulo);
-
-                if ($tienePeriodo) {
-                    $borrarConflictos->where('periodo_academico', $periodo);
-                }
-                $borrarConflictos->delete();
-
                 $filas = array_map(function ($idEstudiante) use (
                     $id,
                     $idModulo,
@@ -546,10 +691,42 @@ class DocenteController extends Controller
                     return $fila;
                 }, $idsEstudiantes);
 
-                DB::table('asignacion_asesores')->insert($filas);
+                foreach ($filas as $fila) {
+                    $criterios = [
+                        'id_estudiante' => $fila['id_estudiante'],
+                        'id_modulo' => $fila['id_modulo'],
+                    ];
+                    if ($tienePeriodo) {
+                        $criterios['periodo_academico'] = $periodo;
+                    }
+
+                    $existe = DB::table('asignacion_asesores')->where($criterios)->exists();
+                    if (!$existe) {
+                        DB::table('asignacion_asesores')->insert($fila);
+                        continue;
+                    }
+
+                    $actualizacion = $fila;
+                    unset(
+                        $actualizacion['id_estudiante'],
+                        $actualizacion['id_modulo'],
+                        $actualizacion['periodo_academico'],
+                        $actualizacion['created_at']
+                    );
+                    if (($actualizacion['id_empresa'] ?? null) === null) {
+                        unset($actualizacion['id_empresa']);
+                    }
+                    if (!$tieneUpdatedAt) {
+                        unset($actualizacion['updated_at']);
+                    }
+
+                    DB::table('asignacion_asesores')
+                        ->where($criterios)
+                        ->update($actualizacion);
+                }
             }
 
-            if ($tieneEmpresaExpediente && $tieneTablaExpediente) {
+            if ($tieneExpedienteAsignacion) {
                 $tienePeriodoExp = $this->existeColumna('expediente_efsrt', 'periodo_academico');
                 $tieneIdExp = $this->existeColumna('expediente_efsrt', 'id_expediente');
                 $tieneIdGeneric = $this->existeColumna('expediente_efsrt', 'id');
@@ -574,12 +751,14 @@ class DocenteController extends Controller
                         ->orderByDesc($tieneIdExp ? 'id_expediente' : 'id_modulo')
                         ->first();
 
-                    if (!$expediente && $empresaId === null && $representanteId === null) {
-                        continue;
+                    $datosExpediente = [];
+                    if (
+                        $empresaId !== null
+                        && $this->existeColumna('expediente_efsrt', 'id_empresa')
+                    ) {
+                        $datosExpediente['id_empresa'] = $empresaId;
                     }
-
-                    $datosExpediente = ['id_empresa' => $empresaId];
-                    if ($tieneRepresentanteExpediente) {
+                    if ($representanteId !== null && $tieneRepresentanteExpediente) {
                         $datosExpediente['id_representante_empresa'] = $representanteId;
                     }
 

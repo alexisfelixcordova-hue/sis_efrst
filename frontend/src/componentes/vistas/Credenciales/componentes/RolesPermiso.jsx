@@ -106,7 +106,7 @@ function Permiso({ activo }) {
   );
 }
 
-export default function RolesPermiso({ usuario = {}, permisosApi = null }) {
+export default function RolesPermiso({ usuario = {}, permisosApi = null, darkMode = false }) {
   const usuarioStorage = useMemo(() => {
     try {
       return JSON.parse(localStorage.getItem("user") || "{}") || {};
@@ -134,13 +134,16 @@ export default function RolesPermiso({ usuario = {}, permisosApi = null }) {
     configRol.nombreRol;
 
   const nivelEtiqueta = usuario?.nivel ?? configRol.nivel;
+  const superficie = darkMode
+    ? "border-slate-800 bg-slate-900 text-slate-100"
+    : "border-gray-200 bg-white";
   const modulosConAcceso = permisos.filter((modulo) =>
     Boolean(modulo.ver)
   ).length;
 
   return (
     <div className="flex flex-col items-start gap-5 md:flex-row">
-      <aside className="w-full shrink-0 rounded-3xl border border-gray-200 bg-white p-5 text-xs md:w-[305px]">
+      <aside className={`w-full shrink-0 rounded-3xl border p-5 text-xs md:w-[305px] ${superficie}`}>
         <div className="flex items-center gap-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-blue-50 text-blue-600">
             <ShieldCheck size={18} strokeWidth={1.8} />
@@ -171,7 +174,7 @@ export default function RolesPermiso({ usuario = {}, permisosApi = null }) {
         </div>
       </aside>
 
-      <section className="w-full flex-1 rounded-3xl border border-gray-200 bg-white px-6 py-6">
+      <section className={`w-full flex-1 rounded-3xl border px-6 py-6 ${superficie}`}>
         <p className="text-xs font-semibold text-gray-900">
           Permisos por módulo
         </p>

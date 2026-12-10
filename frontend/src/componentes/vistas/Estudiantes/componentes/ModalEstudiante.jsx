@@ -26,11 +26,35 @@ const formularioVacio = {
   estado: "En progreso",
 };
 
+const normalizarEstadoEstudiante = (valor) => {
+  const estado = String(valor ?? "").trim().toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (estado.includes("egres") || estado.includes("complet") || estado.includes("titul")) {
+    return "Egresado";
+  }
+  if (estado.includes("pend") || estado.includes("observ") || estado.includes("revision")) {
+    return "Pendiente";
+  }
+  return "En progreso";
+};
+
+const normalizarSemestreEstudiante = (valor) => {
+  const texto = String(valor ?? "").trim().toUpperCase();
+  const semestre = ["VI", "V", "IV", "III", "II", "I"]
+    .find((numero) => texto === `${numero} SEMESTRE`
+      || texto === numero
+      || texto === String(["I", "II", "III", "IV", "V", "VI"].indexOf(numero) + 1));
+  return semestre ? `${semestre} Semestre` : "VI Semestre";
+};
+
 export default function ModalEstudiante({
   isOpen,
   onClose,
   estudianteActual = null,
   onGuardadoExitoso,
+  estudiantesExistentes = [],
   darkMode = false,
 }) {
   const [formData, setFormData] = useState(formularioVacio);
@@ -54,11 +78,11 @@ export default function ModalEstudiante({
         nombres: estudianteActual.nombres || "",
         apellidos: estudianteActual.apellidos || "",
         programa_estudios: "Diseño y Programación Web",
-        semestre: estudianteActual.semestre || "VI Semestre",
+        semestre: normalizarSemestreEstudiante(estudianteActual.semestre),
         correo: estudianteActual.correo || "",
         telefono: estudianteActual.telefono || "",
         direccion: estudianteActual.direccion || "",
-        estado: estudianteActual.estado || "En progreso",
+        estado: normalizarEstadoEstudiante(estudianteActual.estado),
       });
       const fotoUrl = estudianteActual.foto_url || "";
       setFotoPreview(
@@ -84,6 +108,13 @@ export default function ModalEstudiante({
   if (!isOpen) return null;
 
   const dniCompleto = /^\d{8}$/.test(formData.dni);
+  const nombreCompletoNormalizado = (nombres, apellidos) =>
+    `${nombres ?? ""} ${apellidos ?? ""}`
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .toLowerCase();
 
   // Consulta RENIEC (vía tu backend) y completa nombres y apellidos
   const buscarDniReniec = async () => {
@@ -164,12 +195,45 @@ export default function ModalEstudiante({
       setErrorMsg(errorValidacion);
       return;
     }
+    if (!String(formData.correo ?? "").trim()) {
+      setErrorMsg("El correo electrónico es obligatorio.");
+      return;
+    }
     if (formData.correo && !/^\S+@\S+\.\S+$/.test(formData.correo)) {
       setErrorMsg("Ingresa un correo electrónico válido.");
       return;
     }
+    if (!String(formData.telefono ?? "").trim()) {
+      setErrorMsg("El teléfono es obligatorio.");
+      return;
+    }
+    if (!String(formData.direccion ?? "").trim()) {
+      setErrorMsg("La dirección es obligatoria.");
+      return;
+    }
     if (!String(formData.semestre ?? "").trim()) {
       setErrorMsg("El semestre es obligatorio.");
+      return;
+    }
+    if (!String(formData.estado ?? "").trim()) {
+      setErrorMsg("El estado es obligatorio.");
+      return;
+    }
+
+    const nombreNuevo = nombreCompletoNormalizado(formData.nombres, formData.apellidos);
+    const idActual = estudianteActual?.id_estudiante ?? estudianteActual?.id ?? null;
+    const nombreDuplicado = estudiantesExistentes.some((estudiante) => {
+      const idEstudiante = estudiante.id_estudiante ?? estudiante.id ?? null;
+      if (idActual !== null && idEstudiante !== null && String(idEstudiante) === String(idActual)) {
+        return false;
+      }
+      return nombreCompletoNormalizado(
+        estudiante.nombres ?? estudiante.nombre,
+        estudiante.apellidos
+      ) === nombreNuevo;
+    });
+    if (nombreDuplicado) {
+      setErrorMsg("Ya existe un estudiante con el mismo nombre y apellidos.");
       return;
     }
 
@@ -355,9 +419,16 @@ export default function ModalEstudiante({
                       <input
                         type="text"
                         inputMode="numeric"
+                        pattern="[0-9]{8}"
+                        maxLength={8}
                         required
                         value={formData.dni}
-                        onChange={(e) => setFormData({ ...formData, dni: e.target.value.trim() })}
+                        onChange={(e) =>
+                          setFormData({
+                            ...formData,
+                            dni: e.target.value.replace(/\D/g, "").slice(0, 8),
+                          })
+                        }
                         onKeyDown={(e) => {
                           // Enter busca en RENIEC en vez de enviar el formulario
                           if (e.key === "Enter") {
@@ -492,12 +563,13 @@ export default function ModalEstudiante({
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
                   <label className={`sm:col-span-4 text-xs font-semibold sm:text-right pr-2 ${tema.label}`}>
-                    Correo Electrónico
+                    Correo Electrónico <span className="text-rose-500">*</span>
                   </label>
                   <div className="sm:col-span-8">
                     <input
                       type="email"
                       maxLength="100"
+                      required
                       value={formData.correo}
                       onChange={(e) => setFormData({ ...formData, correo: e.target.value })}
                       placeholder="estudiante@iestpaacd.edu.pe"
@@ -508,14 +580,22 @@ export default function ModalEstudiante({
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
                   <label className={`sm:col-span-4 text-xs font-semibold sm:text-right pr-2 ${tema.label}`}>
-                    Teléfono / Celular
+                    Teléfono / Celular <span className="text-rose-500">*</span>
                   </label>
                   <div className="sm:col-span-8 flex items-center gap-3">
                     <input
                       type="tel"
                       inputMode="numeric"
+                      pattern="[0-9]{9}"
+                      maxLength={9}
+                      required
                       value={formData.telefono}
-                      onChange={(e) => setFormData({ ...formData, telefono: e.target.value })}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          telefono: e.target.value.replace(/\D/g, "").slice(0, 9),
+                        })
+                      }
                       placeholder="987654321"
                       className={`w-full rounded-lg border px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-blue-500/20 ${tema.input}`}
                     />
@@ -527,12 +607,13 @@ export default function ModalEstudiante({
 
                 <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-2">
                   <label className={`sm:col-span-4 text-xs font-semibold sm:text-right pr-2 ${tema.label}`}>
-                    Dirección
+                    Dirección <span className="text-rose-500">*</span>
                   </label>
                   <div className="sm:col-span-8">
                     <input
                       type="text"
                       maxLength="150"
+                      required
                       value={formData.direccion}
                       onChange={(e) => setFormData({ ...formData, direccion: e.target.value })}
                       placeholder="Dirección del estudiante"

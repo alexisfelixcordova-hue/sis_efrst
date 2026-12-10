@@ -41,6 +41,20 @@ import FileManager from "./componentes/Apps/FileManager/FileManager.jsx";
 import Contacts from "./componentes/Apps/Contacts/Contacts.jsx";
 import api, { clearApiCache, precargarDatosBase } from "./api/axios.js";
 
+const esVistaApp = (vista) =>
+  ["Notas", "Calendario", "Projects", "Proyectos", "File Manager", "Archivos", "Contacts", "Contactos"].includes(vista);
+
+const esUsuarioDocente = (usuario) => {
+  const rolId = Number(usuario?.id_rol ?? usuario?.rol_id);
+  const rolNombre = String(
+    usuario?.rol_nombre ?? usuario?.rol ?? usuario?.role ?? ""
+  );
+  return rolId === 2 || (rolId !== 1 && /docente|asesor/i.test(rolNombre));
+};
+
+const esUsuarioAdministrador = (usuario) =>
+  Number(usuario?.id_rol ?? usuario?.rol_id) === 1;
+
 const obtenerToken = () =>
   localStorage.getItem("token") ||
   localStorage.getItem("access_token") ||
@@ -77,6 +91,7 @@ const obtenerModoOscuroInicial = () => {
 
 function App() {
   const [vista, setVista] = useState("Dashboard");
+  const [appsVisitadas, setAppsVisitadas] = useState(() => new Set());
   const [estudianteSeleccionado, setEstudianteSeleccionado] = useState(null);
   const [origenExpediente, setOrigenExpediente] = useState("Estudiantes");
   const [docenteSeleccionado, setDocenteSeleccionado] = useState(null);
@@ -103,6 +118,16 @@ function App() {
     raiz.classList.toggle("dark", darkMode);
     raiz.style.colorScheme = darkMode ? "dark" : "light";
   }, [darkMode]);
+
+  useEffect(() => {
+    if (!esVistaApp(vista)) return;
+    setAppsVisitadas((actual) => {
+      if (actual.has(vista)) return actual;
+      const siguiente = new Set(actual);
+      siguiente.add(vista);
+      return siguiente;
+    });
+  }, [vista]);
 
   useEffect(() => {
     if (!menuMovilAbierto) return undefined;
@@ -213,7 +238,18 @@ function App() {
 
   const cambiarVista = useCallback((nuevaVista) => {
     if (!nuevaVista) return;
-    navegarARuta({ vista: nuevaVista });
+    if (esVistaApp(nuevaVista)) {
+      setAppsVisitadas((actual) => {
+        if (actual.has(nuevaVista)) return actual;
+        const siguiente = new Set(actual);
+        siguiente.add(nuevaVista);
+        return siguiente;
+      });
+    }
+    navegarARuta({
+      vista: nuevaVista,
+      ...(nuevaVista === "Asignar estudiantes" ? { docenteSeleccionado: null } : {}),
+    });
   }, [navegarARuta]);
 
   const abrirFichaDocente = useCallback((docente) => {
@@ -333,14 +369,7 @@ function App() {
   const renderizarVista = () => {
     switch (vista) {
       case "Dashboard": {
-        const rolId = Number(usuarioBD?.id_rol ?? usuarioBD?.rol_id);
-        const rolNombre = String(
-          usuarioBD?.rol_nombre ?? usuarioBD?.rol ?? usuarioBD?.role ?? ""
-        );
-        const esDocente =
-          rolId === 2 || (rolId !== 1 && /docente|asesor/i.test(rolNombre));
-
-        if (esDocente) {
+        if (esUsuarioDocente(usuarioBD)) {
           return (
             <DashboardDocente
               usuario={usuarioBD}
@@ -391,7 +420,9 @@ function App() {
         );
 
       case "Reportes":
-        return <Reportes darkMode={darkMode} usuario={usuarioBD} setVista={cambiarVista} />;
+        return esUsuarioAdministrador(usuarioBD)
+          ? <Reportes darkMode={darkMode} usuario={usuarioBD} setVista={cambiarVista} />
+          : <Notfound />;
 
       case "Estudiantes":
       case "Nuevo estudiante":
@@ -432,6 +463,9 @@ function App() {
             estudianteInicial={estudianteSeleccionado}
             usuario={usuarioBD}
             darkMode={darkMode}
+            onAbrirExpediente={(estudiante) =>
+              abrirFichaEstudiante(estudiante, "Calificar Estudiante")
+            }
           />
         );
 
@@ -454,6 +488,9 @@ function App() {
         return (
           <PlantelDocente
             onVerFicha={abrirFichaDocente}
+            docenteInicialAsignacion={
+              vista === "Asignar estudiantes" ? docenteSeleccionado : null
+            }
             onVolverAsignar={() => cambiarVista("Asesores")}
             accionInicial={vista === "Asignar estudiantes" ? "asignar" : null}
             setVista={cambiarVista}
@@ -468,6 +505,12 @@ function App() {
             key={docenteSeleccionado?._refresco || docenteSeleccionado?.id_docente || docenteSeleccionado?.id || "doc"}
             docente={docenteSeleccionado}
             setVista={cambiarVista}
+            onAsignarEstudiantes={(docente) =>
+              navegarARuta(
+                { vista: "Asignar estudiantes", docenteSeleccionado: docente },
+                { forzar: true }
+              )
+            }
             setEstudiante={(est) => abrirFichaEstudiante(est, "Ficha Docente")}
             onVolver={() => cambiarVista("Asesores")}
             darkMode={darkMode}
@@ -646,7 +689,40 @@ function App() {
         />
 
         <main className="app-main-content min-w-0 flex-1 overflow-x-hidden overflow-y-auto p-3 sm:p-5">
-          {renderizarVista()}
+          {!esVistaApp(vista) &&
+            (esUsuarioDocente(usuarioBD) ? (
+              <div key={vista} className="docente-view-enter min-w-0">
+                {renderizarVista()}
+              </div>
+            ) : (
+              renderizarVista()
+            ))}
+
+          {appsVisitadas.has("Notas") && (
+            <div className={vista === "Notas" ? "h-full" : "hidden"} aria-hidden={vista !== "Notas"}>
+              <Notas darkMode={darkMode} usuario={usuarioBD} />
+            </div>
+          )}
+          {appsVisitadas.has("Calendario") && (
+            <div className={vista === "Calendario" ? "h-full" : "hidden"} aria-hidden={vista !== "Calendario"}>
+              <Calendario darkMode={darkMode} usuario={usuarioBD} />
+            </div>
+          )}
+          {(appsVisitadas.has("Projects") || appsVisitadas.has("Proyectos")) && (
+            <div className={vista === "Projects" || vista === "Proyectos" ? "h-full" : "hidden"} aria-hidden={vista !== "Projects" && vista !== "Proyectos"}>
+              <Projects darkMode={darkMode} usuario={usuarioBD} />
+            </div>
+          )}
+          {(appsVisitadas.has("File Manager") || appsVisitadas.has("Archivos")) && (
+            <div className={vista === "File Manager" || vista === "Archivos" ? "h-full" : "hidden"} aria-hidden={vista !== "File Manager" && vista !== "Archivos"}>
+              <FileManager darkMode={darkMode} usuario={usuarioBD} />
+            </div>
+          )}
+          {(appsVisitadas.has("Contacts") || appsVisitadas.has("Contactos")) && (
+            <div className={vista === "Contacts" || vista === "Contactos" ? "h-full" : "hidden"} aria-hidden={vista !== "Contacts" && vista !== "Contactos"}>
+              <Contacts darkMode={darkMode} usuario={usuarioBD} />
+            </div>
+          )}
         </main>
       </div>
 

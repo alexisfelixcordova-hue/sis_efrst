@@ -15,6 +15,11 @@ import {
   publicarModuloSistema,
 } from '../../utils/moduloSistema.js';
 import { resolverUrlFotoUsuario as resolverFotoUsuario } from '../../utils/fotoUsuario.js';
+import {
+  compararPeriodosAcademicos,
+  obtenerPeriodoAcademicoActual,
+  obtenerPeriodosAcademicos,
+} from '../../utils/periodoAcademico.js';
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, '');
 
@@ -29,6 +34,9 @@ const ICONO_CATEGORIA = {
   sistema: Info,
   login: LogIn,
   clave: KeyRound,
+  estudiantes: GraduationCap,
+  evidencias: ClipboardCheck,
+  proyectos: BookOpen,
 };
 
 const PREFS_DEFECTO = {
@@ -38,28 +46,39 @@ const PREFS_DEFECTO = {
   revisiones: true,
   sistema: false,
   asignaciones: true,
+  estudiantes: true,
+  evidencias: true,
+  proyectos: true,
 };
 const PREFS_INFO = [
-  { id: 'login', t: 'Inicios de sesión', d: 'Aviso cuando se detecte un acceso nuevo a tu cuenta.' },
-  { id: 'clave', t: 'Cambios de contraseña', d: 'Confirmación cada vez que se modifique tu contraseña.' },
-  { id: 'constancias', t: 'Constancias y prácticas', d: 'Nuevas prácticas registradas y constancias emitidas.' },
-  { id: 'revisiones', t: 'Revisiones pendientes', d: 'Informes y expedientes que esperan tu revisión.' },
+  { id: 'login', t: 'Inicios de sesión', d: 'Aviso cada vez que se inicie sesión en tu cuenta.' },
+  { id: 'clave', t: 'Cambios de contraseña', d: 'Confirmación en la plataforma cuando cambie tu contraseña.' },
+  { id: 'constancias', t: 'Constancias EFSRT', d: 'Avisos cuando se emita una constancia.' },
+  { id: 'revisiones', t: 'Evaluaciones EFSRT', d: 'Avisos cuando se registre una calificación final.' },
   { id: 'sistema', t: 'Avisos del sistema', d: 'Validaciones, mantenimientos y novedades de la plataforma.' },
   { id: 'asignaciones', t: 'Nuevas asignaciones', d: 'Avisos cuando te asignen alumnos.' },
+  { id: 'estudiantes', t: 'Estudiantes', d: 'Altas y cambios importantes en el registro estudiantil.' },
+  { id: 'evidencias', t: 'Evidencias EFSRT', d: 'Nuevas evidencias enviadas para revisión.' },
+  { id: 'proyectos', t: 'Proyectos', d: 'Cambios de etapa y avance de proyectos.' },
 ];
 
 const PROGRAMA = 'Diseño y Programación Web';
 
 // Datos del sistema que la persona puede ajustar (se guardan en este equipo)
-const SISTEMA_DEFECTO = { periodo: '2026-I', porPagina: 6, vista: 'tarjetas', moduloId: '' };
-const PERIODOS = ['2025-II', '2026-I', '2026-II'];
+const SISTEMA_DEFECTO = { periodo: obtenerPeriodoAcademicoActual(), porPagina: 6, vista: 'tarjetas', moduloId: '' };
+const PERIODOS = obtenerPeriodosAcademicos();
 const cargarSistema = () => {
   try {
     const guardado = JSON.parse(localStorage.getItem('config_sistema') || '{}');
     const moduloActivo = leerModuloSistema();
+    const periodoActual = obtenerPeriodoAcademicoActual();
+    const periodoGuardado = guardado.periodo;
     return {
       ...SISTEMA_DEFECTO,
       ...guardado,
+      periodo: compararPeriodosAcademicos(periodoGuardado, periodoActual) >= 0
+        ? periodoGuardado
+        : periodoActual,
       moduloId: moduloActivo?.id_modulo ?? '',
     };
   } catch {

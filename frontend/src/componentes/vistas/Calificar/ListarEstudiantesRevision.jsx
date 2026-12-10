@@ -10,6 +10,7 @@ import {
   BookOpen,
   UserCheck,
   Building2,
+  FileText,
 } from "lucide-react";
 
 import api, { getCachedData } from "../../../api/axios";
@@ -198,11 +199,38 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
       m?.adjuntado_expediente ||
         m?.calificado ||
         m?.finalizado ||
-        expLocal?.adjuntar_expediente ||
-        ["CALIFICADO", "APROBADO", "CERRADO", "COMPLETADO", "VALIDADO", "VERIFICADO"].includes(
-          estadoMod
-        )
+        expLocal?.adjuntar_expediente
     );
+    const empresaAnidada =
+      m?.empresa && typeof m.empresa === "object"
+        ? m.empresa
+        : m?.empresa_info && typeof m.empresa_info === "object"
+          ? m.empresa_info
+          : {};
+    const empresaInfo = {
+      id_empresa: m?.id_empresa ?? empresaAnidada.id_empresa ?? null,
+      razon_social:
+        empresaAnidada.razon_social ||
+        m?.empresa_razon_social ||
+        m?.empresa_nombre ||
+        "",
+      ruc: m?.empresa_ruc || m?.ruc || empresaAnidada.ruc || "",
+      telefono: m?.empresa_telefono || empresaAnidada.telefono || "",
+      correo_electronico:
+        m?.empresa_correo_electronico ||
+        empresaAnidada.correo_electronico ||
+        "",
+      direccion: m?.empresa_direccion || empresaAnidada.direccion || "",
+      estado_convenio:
+        m?.empresa_estado_convenio ||
+        m?.estado_convenio ||
+        empresaAnidada.estado_convenio ||
+        "",
+      departamento:
+        m?.empresa_departamento || empresaAnidada.departamento || "",
+      provincia: m?.empresa_provincia || empresaAnidada.provincia || "",
+      distrito: m?.empresa_distrito || empresaAnidada.distrito || "",
+    };
 
     mapaPorNum.set(num, {
       id_modulo: idModulo,
@@ -218,7 +246,7 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
       docente_asignado: docenteAsignado,
       id_docente_asesor: idDocenteAsignado,
       empresa:
-        m?.empresa?.razon_social ||
+        empresaAnidada.razon_social ||
         m?.empresa_razon_social ||
         m?.empresa_nombre ||
         expLocal?.empresa_nombre ||
@@ -229,6 +257,12 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         estudiante?.empresa_razon_social ||
         estudiante?.empresa_nombre ||
         "Empresa no registrada",
+      id_empresa: empresaInfo.id_empresa,
+      empresa_info: empresaInfo,
+      empresa_ruc: empresaInfo.ruc,
+      empresa_telefono: empresaInfo.telefono,
+      empresa_correo_electronico: empresaInfo.correo_electronico,
+      empresa_direccion: empresaInfo.direccion,
       id_representante_empresa:
         m?.id_representante_empresa ??
         expLocal?.id_representante_empresa ??
@@ -237,12 +271,14 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
       representante_empresa_nombre:
         m?.representante_empresa_nombre ||
         m?.representante?.nombre ||
+        m?.supervisor_empresa_nombre ||
         expLocal?.representante_empresa_nombre ||
         item?.representante_empresa_nombre ||
         "",
       representante_empresa_cargo:
         m?.representante_empresa_cargo ||
         m?.representante?.cargo ||
+        m?.supervisor_empresa_cargo ||
         expLocal?.representante_empresa_cargo ||
         item?.representante_empresa_cargo ||
         "",
@@ -344,8 +380,19 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
           ? Number(expLocalPrin.nota)
           : null;
     const estadoItem = String(
-      item?.estado || estudiante?.estado || expLocalPrin?.estado_efsrt || ""
+      item?.estado_efsrt ||
+        item?.estado ||
+        estudiante?.estado_efsrt ||
+        estudiante?.estado ||
+        expLocalPrin?.estado_efsrt ||
+        ""
     ).toUpperCase();
+    const empresaAnidada =
+      item?.empresa && typeof item.empresa === "object"
+        ? item.empresa
+        : item?.empresa_info && typeof item.empresa_info === "object"
+          ? item.empresa_info
+          : {};
 
     mapaPorNum.set(numPrincipal, {
       id_modulo: idModPrin,
@@ -382,15 +429,54 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         docObj?.id ??
         null,
       empresa:
-        item?.empresa?.razon_social ||
+        empresaAnidada.razon_social ||
         item?.empresa_razon_social ||
         item?.empresa_nombre ||
+        (typeof item?.empresa === "string" ? item.empresa : "") ||
         expLocalPrin?.empresa_nombre ||
         expLocalPrin?.empresa_institucion ||
         estudiante?.empresa_razon_social ||
         estudiante?.empresa_nombre ||
         estudiante?.empresa ||
         "Empresa no registrada",
+      id_empresa: item?.id_empresa ?? empresaAnidada.id_empresa ?? null,
+      empresa_info: {
+        id_empresa: item?.id_empresa ?? empresaAnidada.id_empresa ?? null,
+        razon_social:
+          empresaAnidada.razon_social ||
+          item?.empresa_razon_social ||
+          item?.empresa_nombre ||
+          "",
+        ruc: item?.empresa_ruc || item?.ruc || empresaAnidada.ruc || "",
+        telefono:
+          item?.empresa_telefono || empresaAnidada.telefono || "",
+        correo_electronico:
+          item?.empresa_correo_electronico ||
+          empresaAnidada.correo_electronico ||
+          "",
+        direccion:
+          item?.empresa_direccion || empresaAnidada.direccion || "",
+        estado_convenio:
+          item?.empresa_estado_convenio ||
+          item?.estado_convenio ||
+          empresaAnidada.estado_convenio ||
+          "",
+        departamento:
+          item?.empresa_departamento || empresaAnidada.departamento || "",
+        provincia:
+          item?.empresa_provincia || empresaAnidada.provincia || "",
+        distrito: item?.empresa_distrito || empresaAnidada.distrito || "",
+      },
+      empresa_ruc:
+        item?.empresa_ruc || item?.ruc || empresaAnidada.ruc || "",
+      empresa_telefono:
+        item?.empresa_telefono || empresaAnidada.telefono || "",
+      empresa_correo_electronico:
+        item?.empresa_correo_electronico ||
+        empresaAnidada.correo_electronico ||
+        "",
+      empresa_direccion:
+        item?.empresa_direccion || empresaAnidada.direccion || "",
       id_representante_empresa:
         item?.id_representante_empresa ??
         expLocalPrin?.id_representante_empresa ??
@@ -398,11 +484,13 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
       representante_empresa_nombre:
         item?.representante_empresa_nombre ||
         item?.representante?.nombre ||
+        item?.supervisor_empresa_nombre ||
         expLocalPrin?.representante_empresa_nombre ||
         "",
       representante_empresa_cargo:
         item?.representante_empresa_cargo ||
         item?.representante?.cargo ||
+        item?.supervisor_empresa_cargo ||
         expLocalPrin?.representante_empresa_cargo ||
         "",
       representante_empresa_telefono:
@@ -457,10 +545,7 @@ const construirModulosEstudiante = (item, estudiante, idEstudiante) => {
         item?.adjuntado_expediente ||
           item?.calificado ||
           item?.finalizado ||
-          expLocalPrin?.adjuntar_expediente ||
-          ["CALIFICADO", "APROBADO", "CERRADO", "COMPLETADO", "VERIFICADO"].includes(
-            estadoItem
-          )
+          expLocalPrin?.adjuntar_expediente
       ),
     });
   }
@@ -657,7 +742,7 @@ export function AvatarRevision({ estudiante, grande = false }) {
 
   return (
     <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-blue-100 font-bold text-blue-700 ${dimensiones}`}
+      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[var(--color-system-action-soft)] font-bold text-[var(--color-system-action-text)] ${dimensiones}`}
     >
       {foto && !errorImagen ? (
         <img
@@ -675,8 +760,10 @@ export function AvatarRevision({ estudiante, grande = false }) {
 
 export function EstadoEtiquetaRevision({ estado }) {
   const estilos = {
-    Pendiente: "bg-blue-50 text-blue-700 border-blue-200",
-    "En revisión": "bg-blue-50 text-blue-700 border-blue-200",
+    Pendiente:
+      "bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)] border-[var(--color-system-action-border)]",
+    "En revisión":
+      "bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)] border-[var(--color-system-action-border)]",
     Aprobado: "bg-emerald-50 text-emerald-700 border-emerald-200",
     Observado: "bg-rose-50 text-rose-700 border-rose-200",
     Completado: "bg-emerald-50 text-emerald-700 border-emerald-200",
@@ -694,18 +781,32 @@ export function EstadoEtiquetaRevision({ estado }) {
 }
 
 export const inputRevisionClass =
-  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
+  "w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-700 outline-none transition placeholder:text-slate-400 focus:border-[var(--color-system-action-border)] focus:ring-4 focus:ring-[var(--color-system-action-focus)]";
 
 export default function ListaEstudiantesRevision({
   estudiantes,
   setEstudiantes,
   onSeleccionarEstudiante,
+  onAbrirExpediente,
   setVista,
   darkMode = false,
   avisoExterno = null,
 }) {
   const claveSesion = useMemo(() => obtenerClaveSesionRevision(), []);
   const moduloSistema = useModuloSistema();
+  const listaBaseEstudiantes = Array.isArray(estudiantes) ? estudiantes : [];
+  const moduloActivoTieneAsignaciones = Boolean(
+    moduloSistema?.id_modulo &&
+      listaBaseEstudiantes.some((estudiante) =>
+        estudiante.modulos?.some(
+          (modulo) =>
+            String(modulo.id_modulo) === String(moduloSistema.id_modulo)
+        )
+      )
+  );
+  const mostrarTodosLosModulos = Boolean(
+    moduloSistema?.id_modulo && !moduloActivoTieneAsignaciones
+  );
 
   const [cargando, setCargando] = useState(
     () => !Array.isArray(estudiantes) || estudiantes.length === 0
@@ -715,9 +816,11 @@ export default function ListaEstudiantesRevision({
   const [avisoLocal, setAvisoLocal] = useState(null);
 
   const surface = darkMode
-    ? "border-slate-700 bg-slate-900 text-slate-100"
+    ? "border-[var(--tema-borde)] bg-[var(--tema-superficie)] text-[var(--tema-texto)]"
     : "border-slate-200 bg-white text-slate-800";
-  const muted = darkMode ? "text-slate-400" : "text-slate-500";
+  const muted = darkMode
+    ? "text-[var(--tema-texto-secundario)]"
+    : "text-slate-500";
   const fondo = darkMode
     ? "bg-slate-950 text-slate-100"
     : "bg-[#f6f8fc] text-slate-800";
@@ -731,7 +834,7 @@ export default function ListaEstudiantesRevision({
 
   const estudiantesPorModulo = useMemo(() => {
     const base = Array.isArray(estudiantes) ? estudiantes : [];
-    if (!moduloSistema?.id_modulo) return base;
+    if (!moduloSistema?.id_modulo || mostrarTodosLosModulos) return base;
 
     return base.flatMap((estudiante) => {
       const modulo = estudiante.modulos.find(
@@ -758,7 +861,7 @@ export default function ListaEstudiantesRevision({
         },
       ];
     });
-  }, [estudiantes, moduloSistema]);
+  }, [estudiantes, moduloSistema, mostrarTodosLosModulos]);
 
   const cargarEstudiantes = useCallback(
     async ({ forzarSpinner = false } = {}) => {
@@ -861,6 +964,7 @@ export default function ListaEstudiantesRevision({
 
       const coincideModulo =
         !moduloSistema?.id_modulo ||
+        mostrarTodosLosModulos ||
         estudiante.modulos.some(
           (modulo) =>
             String(modulo.id_modulo) === String(moduloSistema.id_modulo)
@@ -868,7 +972,13 @@ export default function ListaEstudiantesRevision({
 
       return coincideTexto && coincideFiltro && coincideModulo;
     });
-  }, [estudiantesPorModulo, busqueda, filtro, moduloSistema]);
+  }, [
+    estudiantesPorModulo,
+    busqueda,
+    filtro,
+    moduloSistema,
+    mostrarTodosLosModulos,
+  ]);
 
   return (
     <div className={`min-h-full w-full ${fondo}`}>
@@ -883,8 +993,13 @@ export default function ListaEstudiantesRevision({
               Selecciona un estudiante para revisar sus módulos, centro de prácticas, horas, portafolio y calificarlo en su expediente.
             </p>
             {moduloSistema?.nombre_modulo && (
-              <p className="mt-1 text-xs font-semibold text-blue-600">
+              <p className="mt-1 text-xs font-semibold text-[var(--color-system-action-text)]">
                 Módulo activo: {moduloSistema.nombre_modulo}
+              </p>
+            )}
+            {mostrarTodosLosModulos && listaBaseEstudiantes.length > 0 && (
+              <p className={`mt-1 text-xs ${muted}`}>
+                No tienes estudiantes asignados a este módulo; se muestran tus asignaciones de todos los módulos.
               </p>
             )}
           </div>
@@ -970,10 +1085,8 @@ export default function ListaEstudiantesRevision({
                   <div
                     className={`rounded-2xl p-3 ${
                       item.color === "blue"
-                        ? "bg-blue-50 text-blue-600"
-                        : item.color === "blue"
-                          ? "bg-blue-50 text-blue-600"
-                          : "bg-emerald-50 text-emerald-600"
+                        ? "bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]"
+                        : "bg-emerald-50 text-emerald-600"
                     }`}
                   >
                     <Icono size={22} />
@@ -1025,7 +1138,7 @@ export default function ListaEstudiantesRevision({
 
           {cargando && estudiantes.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16">
-              <RefreshCw className="animate-spin text-blue-600" size={28} />
+              <RefreshCw className="animate-spin text-[var(--color-system-action-text)]" size={28} />
               <p className={`mt-3 text-sm ${muted}`}>
                 Cargando estudiantes...
               </p>
@@ -1050,72 +1163,86 @@ export default function ListaEstudiantesRevision({
                       String(moduloSistema?.id_modulo)
                   ) || estudiante.modulos[0];
                 return (
-                  <button
+                  <article
                     key={estudiante.id}
-                    type="button"
-                    onClick={() => onSeleccionarEstudiante(estudiante)}
-                    className="group rounded-2xl border border-slate-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-blue-300 hover:shadow-lg hover:shadow-blue-900/5"
+                    className="group rounded-2xl border border-slate-200 bg-white p-4 transition hover:-translate-y-0.5 hover:border-[var(--color-system-action-border)] hover:shadow-[0_12px_30px_var(--color-system-action-soft)]"
                   >
-                  <div className="flex items-start gap-3">
-                    <AvatarRevision estudiante={estudiante} />
+                    <button
+                      type="button"
+                      onClick={() => onSeleccionarEstudiante(estudiante)}
+                      className="w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-system-action-focus)]"
+                    >
+                    <div className="flex items-start gap-3">
+                      <AvatarRevision estudiante={estudiante} />
 
-                    <div className="min-w-0 flex-1">
-                      <h3 className="truncate text-sm font-bold text-slate-800">
-                        {estudiante.nombre}
-                      </h3>
-                      <p className="mt-1 text-xs text-slate-500">
-                        DNI: {estudiante.dni}
-                      </p>
-                      <p className="mt-1 flex items-center gap-1 truncate text-xs text-slate-500">
-                        <BookOpen size={12} className="shrink-0 text-blue-600" />
-                        {moduloVisible?.nombre_modulo || estudiante.modulo}
-                      </p>
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-500">
-                        <Building2 size={12} className="shrink-0 text-indigo-600" />
-                        {estudiante.empresa}
-                      </p>
-                      <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-400">
-                        <UserCheck size={12} className="shrink-0 text-emerald-600" />
-                        Docente: {moduloVisible?.docente_asignado || estudiante.docenteAsignado}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <h3 className="truncate text-sm font-bold text-slate-800">
+                          {estudiante.nombre}
+                        </h3>
+                        <p className="mt-1 text-xs text-slate-500">
+                          DNI: {estudiante.dni}
+                        </p>
+                        <p className="mt-1 flex items-center gap-1 truncate text-xs text-slate-500">
+                          <BookOpen size={12} className="shrink-0 text-[var(--color-system-action)]" />
+                          {moduloVisible?.nombre_modulo || estudiante.modulo}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-500">
+                          <Building2 size={12} className="shrink-0 text-[var(--color-system-action-text)]" />
+                          {estudiante.empresa}
+                        </p>
+                        <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-slate-400">
+                          <UserCheck size={12} className="shrink-0 text-emerald-600" />
+                          Docente: {moduloVisible?.docente_asignado || estudiante.docenteAsignado}
+                        </p>
+                      </div>
+
+                      <ChevronRight
+                        size={18}
+                        className="shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-[var(--color-system-action)]"
+                      />
                     </div>
 
-                    <ChevronRight
-                      size={18}
-                      className="shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-blue-600"
-                    />
-                  </div>
-
-                  <div className="mt-3 flex flex-wrap gap-1.5">
-                    {(estudiante.modulos || []).map((m) => (
-                      <span
-                        key={m.numero_modulo}
-                        className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
-                          m.adjuntado
-                            ? "bg-emerald-50 text-emerald-700"
-                            : "bg-slate-100 text-slate-600"
-                        }`}
-                        title={`${m.nombre_modulo} · Empresa: ${m.empresa} · Docente: ${m.docente_asignado}`}
-                      >
-                        <span className="inline-block max-w-[220px] truncate align-bottom">
-                          {m.nombre_modulo}
+                    <div className="mt-3 flex flex-wrap gap-1.5">
+                      {(estudiante.modulos || []).map((m) => (
+                        <span
+                          key={m.numero_modulo}
+                          className={`rounded-md px-2 py-0.5 text-[10px] font-semibold ${
+                            m.adjuntado
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                          title={`${m.nombre_modulo} · Empresa: ${m.empresa} · Docente: ${m.docente_asignado}`}
+                        >
+                          <span className="inline-block max-w-[220px] truncate align-bottom">
+                            {m.nombre_modulo}
+                          </span>
+                          : {m.adjuntado ? "Calificado" : "Pendiente"}
                         </span>
-                        : {m.adjuntado ? "Calificado" : "Pendiente"}
-                      </span>
-                    ))}
-                  </div>
+                      ))}
+                    </div>
 
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
-                    <span className="text-xs text-slate-500">
-                      {estudiante.expediente}
-                    </span>
-                    <EstadoEtiquetaRevision
-                      estado={
-                        moduloVisible?.adjuntado ? "Completado" : "Pendiente"
-                      }
-                    />
-                  </div>
-                  </button>
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3">
+                      <span className="text-xs text-slate-500">
+                        {estudiante.expediente}
+                      </span>
+                      <EstadoEtiquetaRevision
+                        estado={
+                          moduloVisible?.adjuntado ? "Completado" : "Pendiente"
+                        }
+                      />
+                    </div>
+                    </button>
+                    {estudiante.adjuntado && onAbrirExpediente && (
+                      <button
+                        type="button"
+                        onClick={() => onAbrirExpediente(estudiante)}
+                        className="mt-3 inline-flex items-center gap-2 rounded-xl bg-[var(--color-system-action)] px-3 py-2 text-xs font-semibold text-white transition hover:bg-[var(--color-system-action-hover)]"
+                      >
+                        <FileText size={14} />
+                        Ver expediente
+                      </button>
+                    )}
+                  </article>
                 );
               })}
             </div>

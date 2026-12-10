@@ -128,20 +128,20 @@ const claveCanonModulo = (texto = "") =>
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase();
 
-const ESTADOS = {
-  "En progreso": "#10b981",
-  Completado: "#2563eb",
-  Observado: "#ef4444",
-  "Revisión pendiente": "#3b82f6",
-};
-const colorEstado = (e) => ESTADOS[e] ?? "#64748b";
+const colorEstado = (e, oscuro = false) =>
+  ({
+    "En progreso": oscuro ? "#a8b8ad" : "#15803d",
+    Completado: oscuro ? "#fecdd3" : "#7f1d1d",
+    Observado: oscuro ? "#c99aa0" : "#b91c1c",
+    "Revisión pendiente": oscuro ? "#fecdd3" : "#7f1d1d",
+  })[e] ?? (oscuro ? "#8b939b" : "#64748b");
 const PALETA_MODULOS = [
-  "#2563eb",
-  "#7c3aed",
-  "#0891b2",
-  "#3b82f6",
-  "#10b981",
-  "#ef4444",
+  "#7f1d1d",
+  "#9f2637",
+  "#b4535b",
+  "#8b3a4b",
+  "#a14651",
+  "#8b5e5e",
 ];
 
 const nombreCompleto = (a) => {
@@ -480,18 +480,17 @@ export default function MisAlumnos({ darkMode = false }) {
 
   const tema = darkMode
     ? {
-        texto: "text-slate-100",
-        secundario: "text-slate-400",
-        tarjeta: "bg-[#0b1b3a] border-[#1e335c]",
-        campo:
-          "bg-[#0f172a] border-[#1e335c] text-slate-100 placeholder:text-slate-500",
-        encabezado: "border-[#1e335c] text-slate-400 bg-[#0f172a]/60",
-        fila: "border-[#1e335c] hover:bg-[#13264c]",
-        divisor: "divide-[#1e335c]",
-        borde: "border-[#1e335c]",
-        pista: "bg-[#13264c]",
-        chip: "bg-[#13264c] text-slate-300 hover:text-white",
-        pie: "bg-[#0f172a]/60",
+        texto: "text-[var(--tema-texto)]",
+        secundario: "text-[var(--tema-texto-secundario)]",
+        tarjeta: "bg-[var(--tema-superficie)] border-[var(--tema-borde)]",
+        campo: "bg-[var(--tema-fondo)] border-[var(--tema-borde)] text-[var(--tema-texto)] placeholder:text-[var(--tema-texto-sutil)]",
+        encabezado: "border-[var(--tema-borde)] text-[var(--tema-texto-secundario)] bg-[var(--tema-fondo)]",
+        fila: "border-[var(--tema-borde)] hover:bg-[var(--tema-superficie-hover)]",
+        divisor: "divide-[var(--tema-borde)]",
+        borde: "border-[var(--tema-borde)]",
+        pista: "bg-[var(--tema-superficie-hover)]",
+        chip: "bg-[var(--tema-superficie-hover)] text-[var(--tema-texto-secundario)] hover:text-[var(--tema-texto)]",
+        pie: "bg-[var(--tema-fondo)]",
       }
     : {
         texto: "text-slate-800",
@@ -500,7 +499,7 @@ export default function MisAlumnos({ darkMode = false }) {
         campo:
           "bg-white border-slate-200 text-slate-800 placeholder:text-slate-400",
         encabezado: "border-slate-200 text-slate-500 bg-slate-50",
-        fila: "border-slate-100 hover:bg-blue-50/50",
+        fila: "border-slate-100 hover:bg-rose-50/50",
         divisor: "divide-slate-100",
         borde: "border-slate-200",
         pista: "bg-slate-100",
@@ -511,7 +510,7 @@ export default function MisAlumnos({ darkMode = false }) {
   const hayFiltros = busqueda.trim() || moduloSeleccionadoActivo !== "todos";
 
   const Estado = ({ valor }) => {
-    const c = colorEstado(valor);
+    const c = colorEstado(valor, darkMode);
     return (
       <span
         className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
@@ -531,21 +530,21 @@ export default function MisAlumnos({ darkMode = false }) {
       t: "Alumnos asignados",
       v: alumnosFiltrados.length,
       ic: Users,
-      color: "#2563eb",
+      color: "var(--color-system-action)",
       nota: hayFiltros ? "Con el filtro actual" : "A tu cargo",
     },
     {
       t: "En progreso",
       v: resumen.enProgreso,
       ic: CheckCircle2,
-      color: "#10b981",
+      color: darkMode ? "#a8b8ad" : "#15803d",
       nota: "Realizando sus prácticas",
     },
     {
       t: "Completados",
       v: resumen.completados,
       ic: GraduationCap,
-      color: "#7c3aed",
+      color: "var(--color-system-action)",
       nota: "Prácticas finalizadas",
     },
   ];
@@ -567,7 +566,7 @@ export default function MisAlumnos({ darkMode = false }) {
         <button
           type="button"
           onClick={() => sincronizarDatos({ forzarSpinner: true, forzarRed: true })}
-          className={`inline-flex items-center gap-2 self-start rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-sm transition active:scale-95 md:self-auto ${tema.tarjeta} ${tema.texto} hover:border-blue-600 hover:text-blue-600`}
+          className={`inline-flex items-center gap-2 self-start rounded-xl border px-4 py-2.5 text-sm font-semibold shadow-sm transition active:scale-95 md:self-auto ${tema.tarjeta} ${tema.texto} hover:border-[var(--color-system-action-border)] hover:text-[var(--color-system-action-text)]`}
         >
           <RefreshCcw size={15} className={cargando ? "animate-spin" : ""} />
           Actualizar
@@ -596,7 +595,12 @@ export default function MisAlumnos({ darkMode = false }) {
               </div>
               <span
                 className="grid h-10 w-10 place-items-center rounded-xl"
-                style={{ background: `${s.color}1a`, color: s.color }}
+                style={{
+                  background: s.color.startsWith("#")
+                    ? `${s.color}1a`
+                    : "var(--color-system-action-soft)",
+                  color: s.color,
+                }}
               >
                 <s.ic size={19} />
               </span>
@@ -613,7 +617,7 @@ export default function MisAlumnos({ darkMode = false }) {
             <p className={`text-xs font-semibold ${tema.secundario}`}>
               Por módulo
             </p>
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-600/10 text-blue-600">
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]">
               <Layers size={19} />
             </span>
           </div>
@@ -692,7 +696,7 @@ export default function MisAlumnos({ darkMode = false }) {
               type="button"
               onClick={() => setAlumnoSeleccionado(null)}
               aria-label="Cerrar resumen del alumno"
-              className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition hover:text-blue-600 ${tema.borde}`}
+              className={`grid h-9 w-9 shrink-0 place-items-center rounded-lg border transition hover:text-[var(--color-system-action-text)] ${tema.borde}`}
             >
               <X size={16} />
             </button>
@@ -755,7 +759,7 @@ export default function MisAlumnos({ darkMode = false }) {
                 placeholder="Buscar por DNI, nombres o apellidos..."
                 value={busqueda}
                 onChange={(e) => setBusqueda(e.target.value)}
-                className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-blue-600 focus:ring-4 focus:ring-blue-600/10 ${tema.campo}`}
+                className={`w-full rounded-xl border py-2.5 pl-10 pr-4 text-sm outline-none transition focus:border-[var(--color-system-action-border)] focus:ring-4 focus:ring-[var(--color-system-action-focus)] ${tema.campo}`}
               />
             </div>
 
@@ -778,8 +782,8 @@ export default function MisAlumnos({ darkMode = false }) {
                     aria-pressed={vista === id}
                     className={`rounded-lg p-2 transition-colors ${
                       vista === id
-                        ? "bg-blue-600 text-white"
-                        : `${tema.secundario} hover:text-blue-600`
+                        ? "bg-[var(--color-system-action)] text-white"
+                        : `${tema.secundario} hover:text-[var(--color-system-action-text)]`
                     }`}
                   >
                     <Icon size={15} />
@@ -808,7 +812,7 @@ export default function MisAlumnos({ darkMode = false }) {
                   aria-pressed={act}
                   className={`flex shrink-0 items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all duration-200 active:scale-95 ${
                     act
-                      ? "bg-blue-600 text-white shadow-sm shadow-blue-600/25"
+                      ? "bg-[var(--color-system-action)] text-white shadow-sm shadow-[var(--color-system-action-soft)]"
                       : tema.chip
                   }`}
                 >
@@ -850,7 +854,7 @@ export default function MisAlumnos({ darkMode = false }) {
             <button
               type="button"
               onClick={() => sincronizarDatos({ forzarSpinner: true, forzarRed: true })}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-700 active:scale-95"
+              className="mt-3 inline-flex items-center gap-2 rounded-lg bg-[var(--color-system-action)] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[var(--color-system-action-hover)] active:scale-95"
             >
               <RefreshCcw size={13} /> Reintentar
             </button>
@@ -883,7 +887,7 @@ export default function MisAlumnos({ darkMode = false }) {
                   setModuloSeleccionado("todos");
                   publicarModuloSistema(null);
                 }}
-                className="mt-3 rounded-lg border border-blue-600 px-4 py-2 text-xs font-semibold text-blue-600 transition hover:bg-blue-600 hover:text-white"
+                className="mt-3 rounded-lg border border-[var(--color-system-action-border)] px-4 py-2 text-xs font-semibold text-[var(--color-system-action-text)] transition hover:bg-[var(--color-system-action)] hover:text-white"
               >
                 Ver todos los módulos
               </button>
@@ -909,7 +913,7 @@ export default function MisAlumnos({ darkMode = false }) {
                     ? ` · ${alumno.periodo_academico}`
                     : "";
                   const estTexto = estadoDe(alumno);
-                  const c = colorEstado(estTexto);
+                  const c = colorEstado(estTexto, darkMode);
                   const correo = alumno.correo || alumno.email;
                   const extrasModulo = Array.isArray(alumno._modulosDistintos)
                     ? alumno._modulosDistintos.filter(
@@ -933,7 +937,7 @@ export default function MisAlumnos({ darkMode = false }) {
                     className={`ma-row group relative cursor-pointer transition-colors ${tema.fila}`}
                     >
                       <td className="relative px-6 py-3.5">
-                        <span className="absolute bottom-2.5 left-0 top-2.5 w-1 origin-center scale-y-0 rounded-r bg-blue-600 transition-transform group-hover:scale-y-100" />
+                        <span className="absolute bottom-2.5 left-0 top-2.5 w-1 origin-center scale-y-0 rounded-r bg-[var(--color-system-action)] transition-transform group-hover:scale-y-100" />
                         <div className="flex items-center gap-3.5">
                           <AvatarEstudiante
                             estudiante={alumno}
@@ -954,7 +958,7 @@ export default function MisAlumnos({ darkMode = false }) {
                       </td>
                       <td className="px-4 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600/10 px-2.5 py-1 text-xs font-semibold text-blue-600">
+                          <span className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--color-system-action-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--color-system-action-text)]">
                             <BookOpen size={12} />
                             {moduloDe(alumno)}
                             {periodo}
@@ -964,7 +968,7 @@ export default function MisAlumnos({ darkMode = false }) {
                               title={`También asignado en: ${extrasModulo.join(
                                 ", "
                               )}`}
-                              className="inline-flex items-center rounded-md bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600"
+                              className="inline-flex items-center rounded-md bg-[var(--color-system-action-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-system-action-text)]"
                             >
                               +{extrasModulo.length}{" "}
                               {extrasModulo.length === 1 ? "módulo" : "módulos"}
@@ -987,7 +991,7 @@ export default function MisAlumnos({ darkMode = false }) {
                           <a
                             href={`mailto:${correo}`}
                             onClick={(event) => event.stopPropagation()}
-                            className={`inline-flex max-w-[210px] items-center gap-1.5 truncate text-xs transition-colors hover:text-blue-600 ${tema.secundario}`}
+                            className={`inline-flex max-w-[210px] items-center gap-1.5 truncate text-xs transition-colors hover:text-[var(--color-system-action-text)] ${tema.secundario}`}
                           >
                             <Mail size={13} className="shrink-0" />{" "}
                             <span className="truncate">{correo}</span>
@@ -1011,7 +1015,7 @@ export default function MisAlumnos({ darkMode = false }) {
           <div className="grid gap-4 p-5 sm:grid-cols-2 md:p-6 xl:grid-cols-3 2xl:grid-cols-4">
             {visibles.map((alumno, i) => {
               const estTexto = estadoDe(alumno);
-              const c = colorEstado(estTexto);
+              const c = colorEstado(estTexto, darkMode);
               const correo = alumno.correo || alumno.email;
               const extrasModulo = Array.isArray(alumno._modulosDistintos)
                 ? alumno._modulosDistintos.filter(
@@ -1051,7 +1055,7 @@ export default function MisAlumnos({ darkMode = false }) {
                     </div>
                   </div>
                   <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-blue-600/10 px-2.5 py-1 text-xs font-semibold text-blue-600">
+                    <span className="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-[var(--color-system-action-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--color-system-action-text)]">
                       <BookOpen size={12} className="shrink-0" />{" "}
                       <span className="truncate">
                         {moduloDe(alumno)}
@@ -1065,7 +1069,7 @@ export default function MisAlumnos({ darkMode = false }) {
                         title={`También asignado en: ${extrasModulo.join(
                           ", "
                         )}`}
-                        className="inline-flex items-center rounded-md bg-violet-500/10 px-2 py-0.5 text-[10px] font-semibold text-violet-600"
+                        className="inline-flex items-center rounded-md bg-[var(--color-system-action-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-system-action-text)]"
                       >
                         +{extrasModulo.length}{" "}
                         {extrasModulo.length === 1 ? "módulo" : "módulos"}
@@ -1083,7 +1087,7 @@ export default function MisAlumnos({ darkMode = false }) {
                       <a
                         href={`mailto:${correo}`}
                         onClick={(event) => event.stopPropagation()}
-                        className={`flex min-w-0 items-center gap-1.5 text-[11px] hover:text-blue-600 ${tema.secundario}`}
+                        className={`flex min-w-0 items-center gap-1.5 text-[11px] hover:text-[var(--color-system-action-text)] ${tema.secundario}`}
                       >
                         <Mail size={12} className="shrink-0" />{" "}
                         <span className="truncate">{correo}</span>
@@ -1130,7 +1134,7 @@ export default function MisAlumnos({ darkMode = false }) {
                   onClick={() => setPagina(i + 1)}
                   className={`h-8 w-8 rounded-lg text-xs font-semibold transition-all ${
                     paginaActual === i + 1
-                      ? "scale-105 bg-blue-600 text-white shadow-sm shadow-blue-600/30"
+                      ? "scale-105 bg-[var(--color-system-action)] text-white shadow-sm shadow-[var(--color-system-action-soft)]"
                       : `border ${tema.borde} ${tema.tarjeta}`
                   }`}
                 >

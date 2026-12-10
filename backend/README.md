@@ -33,6 +33,12 @@ El asistente consulta Gemini. Configura `GEMINI_API_KEY` como variable de entorn
 
 Las listas se consultan localmente y se limitan al rol: administración institucional, docentes con sus estudiantes asignados y estudiantes con sus propios registros. Gemini recibe conteos dentro de ese alcance, no filas del sistema; los mensajes e historiales también filtran patrones comunes de identificadores, correos y nombres propios. El asistente todavía no crea ni modifica registros.
 
+## Almacenamiento de fotos y evidencias
+
+Las fotos de perfil y evidencias EFSRT nuevas se suben al bucket público `efsrt-archivos` de Supabase; la base de datos conserva la URL pública del objeto. Crea el bucket en Supabase Storage con acceso público y configura `SUPABASE_URL`, `SUPABASE_BUCKET` y `SUPABASE_SERVICE_ROLE_KEY` en el `.env` local y como secretos del servicio Laravel en Render. La clave de servicio solo debe existir en el backend; no la agregues al frontend ni al repositorio.
+
+Las cargas anteriores que apuntan a `/storage/...` siguen siendo rutas locales y no se migran automáticamente.
+
 ## Learning Laravel
 
 Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework.

@@ -208,9 +208,7 @@ const calcularNota = (evaluacion, criterios = CRITERIOS) =>
 
 const formatoNota = (nota) => Number(nota || 0).toFixed(2);
 
-/* ───────────────────────── Estilo "Classroom" ─────────────────────────
-   Verde de acento, grises suaves, tarjetas con borde fino y campos rellenos.
-   Para cambiar el acento, edita los valores #188038 / #137333 / #e6f4ea. */
+/* ───────────────────────── Estilo de revisión ───────────────────────── */
 const ESTILOS_RV = `
 @keyframes rvUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes rvPop { 0% { opacity: 0; transform: scale(.4) rotate(-14deg); } 60% { transform: scale(1.12) rotate(4deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
@@ -240,7 +238,7 @@ function useMontado(ms = 80) {
   return m;
 }
 
-function AnilloNota({ nota, aprobado, size = 140 }) {
+function AnilloNota({ nota, aprobado, size = 140, darkMode = false }) {
   const montado = useMontado();
   const r = 50;
   const C = 2 * Math.PI * r;
@@ -250,7 +248,15 @@ function AnilloNota({ nota, aprobado, size = 140 }) {
   const y1 = 60 + Math.sin(rad) * (r - 7);
   const x2 = 60 + Math.cos(rad) * (r + 7);
   const y2 = 60 + Math.sin(rad) * (r + 7);
-  const color = aprobado ? "#188038" : Number(nota) > 0 ? "#1a73e8" : "#dadce0";
+  const color = aprobado
+    ? darkMode
+      ? "var(--tema-exito)"
+      : "#15803d"
+    : Number(nota) > 0
+      ? "var(--color-system-action)"
+      : darkMode
+        ? "var(--tema-borde)"
+        : "#cbd5e1";
   return (
     <div className="relative shrink-0" style={{ width: size, height: size }}>
       <svg viewBox="0 0 120 120" className="h-full w-full">
@@ -262,7 +268,7 @@ function AnilloNota({ nota, aprobado, size = 140 }) {
           strokeDashoffset={montado ? C - pct * C : C}
           style={{ transition: "stroke-dashoffset 1.1s cubic-bezier(.22,1,.36,1), stroke .4s" }}
         />
-        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="#3b82f6" strokeWidth="2.5" strokeLinecap="round" />
+        <line x1={x1} y1={y1} x2={x2} y2={y2} stroke="var(--color-system-action)" strokeWidth="2.5" strokeLinecap="round" />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="text-3xl font-medium tabular-nums leading-none">{formatoNota(nota)}</span>
@@ -300,10 +306,10 @@ function RadarCriterios({ valores }) {
           transition: "transform 1s cubic-bezier(.22,1,.36,1), opacity .6s",
         }}
       >
-        <polygon points={datos} fill="rgba(24,128,56,.16)" stroke="#188038" strokeWidth="2" strokeLinejoin="round" />
+        <polygon points={datos} fill="var(--color-system-action-soft)" stroke="var(--color-system-action)" strokeWidth="2" strokeLinejoin="round" />
         {valores.map((v, i) => {
           const [x, y] = pt(i, v / 4);
-          return <circle key={i} cx={x} cy={y} r="3.5" fill="#188038" />;
+          return <circle key={i} cx={x} cy={y} r="3.5" fill="var(--color-system-action)" />;
         })}
       </g>
       {valores.map((_, i) => {
@@ -321,7 +327,7 @@ function RadarCriterios({ valores }) {
 /* Campo relleno con etiqueta flotante (como los de Classroom) */
 function CampoRelleno({ etiqueta, children, k }) {
   return (
-    <label className={`block rounded-t-md border-b-2 px-4 pb-2 pt-2 transition-colors focus-within:border-[#188038] ${k.relleno} ${k.lineaCampo}`}>
+    <label className={`block rounded-t-md border-b-2 px-4 pb-2 pt-2 transition-colors focus-within:border-[var(--color-system-action)] ${k.relleno} ${k.lineaCampo}`}>
       <span className={`block text-xs ${k.suave}`}>{etiqueta}</span>
       {children}
     </label>
@@ -368,10 +374,14 @@ function Kebab({ id, abierto, setAbierto, items, k, etiqueta = "Más opciones" }
 
 const colorEstadoEv = (estado, oscuro) => {
   const c = {
-    Aprobado: oscuro ? "text-[#81c995]" : "text-[#188038]",
-    Observado: oscuro ? "text-[#f28b82]" : "text-[#d93025]",
-    "En revisión": oscuro ? "text-[#8ab4f8]" : "text-[#1a73e8]",
-    Pendiente: oscuro ? "text-[#9aa0a6]" : "text-[#5f6368]",
+    Aprobado: oscuro ? "text-[var(--tema-exito)]" : "text-emerald-700",
+    Observado: oscuro ? "text-[var(--tema-error)]" : "text-red-700",
+    "En revisión": oscuro
+      ? "text-[var(--color-system-action-text)]"
+      : "text-[var(--color-system-action)]",
+    Pendiente: oscuro
+      ? "text-[var(--tema-texto-secundario)]"
+      : "text-slate-500",
   };
   return c[estado] || c.Pendiente;
 };
@@ -381,6 +391,7 @@ export default function DetalleRevisionEstudiante({
   setEstudiantes,
   onVolver,
   onGuardadoExitoso,
+  onAbrirExpediente,
   darkMode = false,
 }) {
   const claveSesion = useMemo(() => obtenerClaveSesionRevision(), []);
@@ -429,6 +440,7 @@ export default function DetalleRevisionEstudiante({
   );
   const [seccion, setSeccion] = useState("evaluacion");
   const [cargandoEvBD, setCargandoEvBD] = useState(false);
+  const [modulosAdjuntadosLocales, setModulosAdjuntadosLocales] = useState({});
 
   const moduloActivo = useMemo(
     () =>
@@ -815,7 +827,9 @@ export default function DetalleRevisionEstudiante({
       );
   }, [cargarEvidenciasDeModulo]);
 
-  const moduloYaCalificado = Boolean(moduloActivo?.adjuntado);
+  const moduloYaCalificado = Boolean(
+    moduloActivo?.adjuntado || modulosAdjuntadosLocales[claveModulo]
+  );
   const evaluacionActual = evaluaciones[claveModulo] || {};
   const notaCalculada = calcularNota(evaluacionActual, criteriosRubrica);
   const notaGuardada = moduloActivo?.nota ?? moduloActivo?.calificacion;
@@ -884,6 +898,40 @@ export default function DetalleRevisionEstudiante({
     moduloActivo?.representante_empresa_correo ||
     estudiante?.representante_empresa_correo ||
     "";
+  const empresaInfoActual =
+    moduloActivo?.empresa_info || estudiante?.empresa_info || {};
+  const datosEmpresaActual = [
+    ["RUC", empresaInfoActual.ruc || moduloActivo?.empresa_ruc || estudiante?.empresa_ruc],
+    [
+      "Teléfono",
+      empresaInfoActual.telefono ||
+        moduloActivo?.empresa_telefono ||
+        estudiante?.empresa_telefono,
+    ],
+    [
+      "Correo",
+      empresaInfoActual.correo_electronico ||
+        moduloActivo?.empresa_correo_electronico ||
+        estudiante?.empresa_correo_electronico,
+    ],
+    [
+      "Dirección",
+      empresaInfoActual.direccion ||
+        moduloActivo?.empresa_direccion ||
+        estudiante?.empresa_direccion,
+    ],
+    [
+      "Ubicación",
+      [
+        empresaInfoActual.departamento,
+        empresaInfoActual.provincia,
+        empresaInfoActual.distrito,
+      ]
+        .filter(Boolean)
+        .join(", "),
+    ],
+    ["Estado del convenio", empresaInfoActual.estado_convenio],
+  ].filter(([, valor]) => Boolean(valor));
   const horasAcumuladasActuales = Number(
     horasPorModulo[claveModulo] ?? moduloActivo?.horas_acumuladas ?? 0
   );
@@ -1100,9 +1148,21 @@ export default function DetalleRevisionEstudiante({
     const tituloCanonico = canonTexto(tituloEvidencia);
     const tipoCanonico = tituloCanonico.includes("informe parcial")
       ? "Informe parcial"
-      : tituloCanonico.includes("informe final")
-        ? "Informe final"
+      : tituloCanonico.includes("actividades con foto") ||
+          tituloCanonico.includes("informe final")
+        ? "Actividades con foto"
         : "Bitácora semanal";
+    if (
+      tipoCanonico === "Actividades con foto" &&
+      archivos.some(
+        (archivo) =>
+          !archivo.type.startsWith("image/") &&
+          !/\.(jpe?g|png|webp|gif)$/i.test(archivo.name)
+      )
+    ) {
+      mostrarAviso("error", "Esta evidencia debe contener únicamente fotos.");
+      return;
+    }
     datos.append("tipo_evidencia", tipoCanonico);
     datos.append("titulo_evidencia", tituloEvidencia);
     archivos.forEach((archivo) => datos.append("archivos[]", archivo, archivo.name));
@@ -1350,6 +1410,16 @@ export default function DetalleRevisionEstudiante({
           }
         }
       }
+      if (!guardadoEnServidor) {
+        throw new Error(
+          "No se encontró una ruta disponible para guardar la calificación en el servidor."
+        );
+      }
+
+      setModulosAdjuntadosLocales((actuales) => ({
+        ...actuales,
+        [claveModulo]: true,
+      }));
 
       const registroModulo = {
         ...payload,
@@ -1416,6 +1486,7 @@ export default function DetalleRevisionEstudiante({
       invalidateApiCache("/expedientes");
       invalidateApiCache("/efsrt");
       invalidateApiCache("/evidencias-efsrt");
+      invalidateApiCache("/mis-alumnos");
       window.dispatchEvent(new Event("expediente:actualizado"));
       window.dispatchEvent(new Event("revision:actualizada"));
 
@@ -1431,6 +1502,7 @@ export default function DetalleRevisionEstudiante({
       console.error("Error al guardar evaluación:", error);
       const mensaje =
         error?.response?.data?.message ||
+        error?.message ||
         "No se pudo guardar la evaluación en el servidor.";
       mostrarAviso("error", mensaje);
     } finally {
@@ -1630,32 +1702,34 @@ export default function DetalleRevisionEstudiante({
   /* ───────────────────────── Tokens de color ───────────────────────── */
   const k = darkMode
     ? {
-        pagina: "bg-[#202124] text-[#e8eaed]",
-        tarjeta: "bg-[#292a2d] border-[#3c4043]",
-        borde: "border-[#3c4043]",
-        suave: "text-[#9aa0a6]",
-        relleno: "bg-[#303134]",
-        hover: "hover:bg-[#35363a]",
-        lineaCampo: "border-[#5f6368]",
-        acento: "text-[#81c995]",
-        acentoBg: "bg-[#81c995] text-[#202124]",
-        barra: "bg-[#81c995]",
-        seleccion: "border-[#81c995] bg-[#1e3a29] ring-1 ring-[#81c995]",
-        inp: "text-[#e8eaed] placeholder:text-[#9aa0a6]",
+        pagina: "bg-[var(--tema-fondo)] text-[var(--tema-texto)]",
+        tarjeta: "bg-[var(--tema-superficie)] border-[var(--tema-borde)]",
+        borde: "border-[var(--tema-borde)]",
+        suave: "text-[var(--tema-texto-secundario)]",
+        relleno: "bg-[var(--tema-superficie-hover)]",
+        hover: "hover:bg-[var(--tema-superficie-hover)]",
+        lineaCampo: "border-[var(--tema-borde)]",
+        acento: "text-[var(--color-system-action-text)]",
+        acentoBg: "bg-[var(--color-system-action)] text-white",
+        barra: "bg-[var(--color-system-action)]",
+        seleccion:
+          "border-[var(--color-system-action-border)] bg-[var(--color-system-action-soft)] ring-1 ring-[var(--color-system-action-focus)]",
+        inp: "text-[var(--tema-texto)] placeholder:text-[var(--tema-texto-sutil)]",
       }
     : {
-        pagina: "bg-white text-[#202124]",
-        tarjeta: "bg-white border-[#dadce0]",
-        borde: "border-[#dadce0]",
-        suave: "text-[#5f6368]",
-        relleno: "bg-[#f1f3f4]",
-        hover: "hover:bg-[#f1f3f4]",
-        lineaCampo: "border-[#80868b]",
-        acento: "text-[#188038]",
-        acentoBg: "bg-[#188038] text-white",
-        barra: "bg-[#188038]",
-        seleccion: "border-[#188038] bg-[#e6f4ea] ring-1 ring-[#188038]",
-        inp: "text-[#202124] placeholder:text-[#80868b]",
+        pagina: "bg-slate-50 text-slate-900",
+        tarjeta: "bg-white border-slate-200",
+        borde: "border-slate-200",
+        suave: "text-slate-500",
+        relleno: "bg-slate-100",
+        hover: "hover:bg-slate-100",
+        lineaCampo: "border-slate-300",
+        acento: "text-[var(--color-system-action)]",
+        acentoBg: "bg-[var(--color-system-action)] text-white",
+        barra: "bg-[var(--color-system-action)]",
+        seleccion:
+          "border-[var(--color-system-action-border)] bg-[var(--color-system-action-soft)] ring-1 ring-[var(--color-system-action-focus)]",
+        inp: "text-slate-900 placeholder:text-slate-400",
       };
 
   const inpBase = `w-full bg-transparent text-sm outline-none disabled:cursor-not-allowed disabled:opacity-70 ${k.inp}`;
@@ -1694,12 +1768,12 @@ export default function DetalleRevisionEstudiante({
           className="rv-toast fixed bottom-5 left-5 z-[60] flex max-w-md items-center gap-3 rounded bg-[#323232] px-4 py-3 text-sm text-white shadow-xl"
         >
           {aviso.tipo === "ok" ? (
-            <CheckCircle2 size={18} className="shrink-0 text-[#81c995]" />
+            <CheckCircle2 size={18} className={`shrink-0 ${darkMode ? "text-[var(--tema-exito)]" : "text-emerald-700"}`} />
           ) : (
-            <CircleAlert size={18} className="shrink-0 text-[#f28b82]" />
+            <CircleAlert size={18} className={`shrink-0 ${darkMode ? "text-[var(--tema-error)]" : "text-red-700"}`} />
           )}
           <span className="leading-snug">{aviso.mensaje}</span>
-          <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className="ml-2 shrink-0 text-[#9aa0a6] hover:text-white">
+          <button type="button" aria-label="Cerrar aviso" onClick={() => setAviso(null)} className={`ml-2 shrink-0 ${k.suave} hover:text-white`}>
             <X size={16} />
           </button>
         </div>
@@ -1738,7 +1812,12 @@ export default function DetalleRevisionEstudiante({
                       key={i}
                       className="rv-burst"
                       style={{
-                        background: ["#188038", "#1a73e8", "#3b82f6", "#a142f4"][i % 4],
+                        background:
+                          i % 2 === 0
+                            ? "var(--color-system-action)"
+                            : darkMode
+                              ? "var(--tema-exito)"
+                              : "#15803d",
                         "--dx": `${Math.cos(ang) * 46}px`,
                         "--dy": `${Math.sin(ang) * 46}px`,
                       }}
@@ -1746,7 +1825,7 @@ export default function DetalleRevisionEstudiante({
                   );
                 })}
               {listoParaConstancia ? (
-                <span key="listo" className="rv-pop inline-flex items-center gap-1.5 rounded-full bg-[#e6f4ea] px-3 py-1.5 text-xs font-medium text-[#137333]">
+                <span key="listo" className="rv-pop inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-700 dark:bg-emerald-950/40 dark:text-[var(--tema-exito)]">
                   Listo para constancia
                 </span>
               ) : (
@@ -1769,13 +1848,23 @@ export default function DetalleRevisionEstudiante({
               }
               className={`inline-flex h-10 items-center gap-2 rounded-full px-5 text-sm font-medium transition ${
                 puedeGuardar
-                  ? "bg-[#188038] text-white hover:bg-[#137333] hover:shadow-md"
+                  ? "bg-[var(--color-system-action)] text-white hover:bg-[var(--color-system-action-hover)] hover:shadow-md"
                   : `${k.relleno} ${k.suave} cursor-not-allowed`
               }`}
             >
               {guardando && <RefreshCw className="animate-spin" size={16} />}
               {tituloBoton}
             </button>
+            {moduloYaCalificado && onAbrirExpediente && (
+              <button
+                type="button"
+                onClick={() => onAbrirExpediente(estudiante)}
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-[var(--color-system-action-border)] px-4 text-sm font-medium text-[var(--color-system-action-text)] transition hover:bg-[var(--color-system-action-soft)]"
+              >
+                <FileText size={16} />
+                Ver expediente
+              </button>
+            )}
           </div>
         </div>
 
@@ -1845,7 +1934,7 @@ export default function DetalleRevisionEstudiante({
               className="w-full cursor-pointer appearance-none bg-transparent px-4 pb-2 pt-6 text-base outline-none"
             >
               {modulosEstudiante.map((m) => (
-                <option key={m.numero_modulo} value={m.numero_modulo} className="text-[#202124]">
+                <option key={m.numero_modulo} value={m.numero_modulo}>
                   {m.nombre_modulo}
                   {m.adjuntado ? "  ✓" : ""}
                 </option>
@@ -1941,7 +2030,7 @@ export default function DetalleRevisionEstudiante({
                         const tieneFoto = (ev.archivos || []).some((a) => a.esFoto);
                         return (
                           <li key={ev.id} className={`flex items-center gap-3 rounded-md border p-2.5 transition ${k.borde} ${k.hover}`}>
-                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[#e8f0fe] text-[#1a73e8]">
+                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]">
                               {tieneFoto ? <ImageIcon size={18} /> : <FileText size={18} />}
                             </span>
                             <div className="min-w-0 flex-1">
@@ -2100,7 +2189,7 @@ export default function DetalleRevisionEstudiante({
                         type="button"
                         disabled={guardandoRubrica || moduloYaCalificado}
                         onClick={guardarRubrica}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-[#188038] px-3 py-2 text-xs font-medium text-white transition hover:bg-[#137333] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-[var(--color-system-action)] px-3 py-2 text-xs font-medium text-white transition hover:bg-[var(--color-system-action-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Save size={14} />
                         {guardandoRubrica ? "Guardando…" : "Guardar rúbrica"}
@@ -2207,6 +2296,16 @@ export default function DetalleRevisionEstudiante({
                     className={inpBase}
                   />
                 </div>
+                {datosEmpresaActual.length > 0 && (
+                  <dl className={`mt-2 grid grid-cols-1 gap-x-4 gap-y-2 rounded-xl border p-3 text-xs sm:grid-cols-2 ${k.borde}`}>
+                    {datosEmpresaActual.map(([etiqueta, valor]) => (
+                      <div key={etiqueta} className="min-w-0">
+                        <dt className={k.suave}>{etiqueta}</dt>
+                        <dd className="break-words font-medium">{valor}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                )}
               </div>
 
               <div>
@@ -2216,12 +2315,12 @@ export default function DetalleRevisionEstudiante({
                     disabled={moduloYaCalificado}
                     value={estadoPortafolioActual}
                     onChange={(e) => setsetterSafe(setPortafolioPorModulo, e.target.value)}
-                    className={`w-full cursor-pointer appearance-none rounded-md border bg-transparent px-3 py-2.5 pr-9 text-sm outline-none focus:border-[#188038] disabled:cursor-not-allowed disabled:opacity-70 ${k.borde}`}
+                    className={`w-full cursor-pointer appearance-none rounded-md border bg-transparent px-3 py-2.5 pr-9 text-sm outline-none focus:border-[var(--color-system-action)] disabled:cursor-not-allowed disabled:opacity-70 ${k.borde}`}
                   >
-                    <option value="Pendiente de revisión" className="text-[#202124]">Pendiente de revisión</option>
-                    <option value="En revisión" className="text-[#202124]">En revisión</option>
-                    <option value="Conforme" className="text-[#202124]">Conforme</option>
-                    <option value="Observado" className="text-[#202124]">Observado</option>
+                    <option value="Pendiente de revisión">Pendiente de revisión</option>
+                    <option value="En revisión">En revisión</option>
+                    <option value="Conforme">Conforme</option>
+                    <option value="Observado">Observado</option>
                   </select>
                   <ChevronDown size={16} className={`pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 ${k.suave}`} />
                 </div>
@@ -2251,7 +2350,7 @@ export default function DetalleRevisionEstudiante({
                     disabled={moduloYaCalificado}
                     checked={verificadoDocenteActual}
                     onChange={() => setsetterSafe(setVerificadoPorModulo, !verificadoDocenteActual)}
-                    className="mt-0.5 h-4 w-4 accent-[#188038]"
+                    className="mt-0.5 h-4 w-4 accent-[var(--color-system-action)]"
                   />
                   <span className="text-sm">
                     Verificado por el docente
@@ -2281,7 +2380,7 @@ export default function DetalleRevisionEstudiante({
                           }}
                           className={`flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition ${p.ir ? k.hover : "cursor-default"}`}
                         >
-                          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${p.ok ? "bg-[#188038] text-white" : `${k.relleno} ${k.suave}`}`}>
+                          <span className={`grid h-6 w-6 shrink-0 place-items-center rounded-full ${p.ok ? "bg-[var(--color-system-action)] text-white" : `${k.relleno} ${k.suave}`}`}>
                             {p.ok ? <Check size={14} /> : <Ico size={13} />}
                           </span>
                           <span className="min-w-0 text-sm">
@@ -2308,7 +2407,7 @@ export default function DetalleRevisionEstudiante({
                 onClick={() => setModalEvidencia(true)}
                 className={`inline-flex h-12 items-center gap-3 rounded-full border px-6 text-sm font-medium shadow-sm transition hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50 ${k.tarjeta}`}
               >
-                <Plus size={22} className="text-[#1a73e8]" />
+                <Plus size={22} className="text-[var(--color-system-action-text)]" />
                 Nueva evidencia
               </button>
 
@@ -2371,14 +2470,14 @@ export default function DetalleRevisionEstudiante({
                   <button
                     type="button"
                     onClick={() => setModalEvidencia(true)}
-                    className="mt-5 rounded-full bg-[#188038] px-5 py-2 text-sm font-medium text-white transition hover:bg-[#137333]"
+                    className="mt-5 rounded-full bg-[var(--color-system-action)] px-5 py-2 text-sm font-medium text-white transition hover:bg-[var(--color-system-action-hover)]"
                   >
                     Crear evidencia
                   </button>
                 )}
               </div>
             ) : (
-              <ul className={`divide-y overflow-visible rounded-lg border ${k.tarjeta} ${darkMode ? "divide-[#3c4043]" : "divide-[#dadce0]"}`}>
+              <ul className={`divide-y overflow-visible rounded-lg border ${k.tarjeta} ${darkMode ? "divide-[var(--tema-borde)]" : "divide-slate-200"}`}>
                 {evidenciasVisibles.map((evidencia, index) => {
                   const elegida = evidencia.seleccionada !== false;
                   const dias = diasPara(evidencia.fechaLimite);
@@ -2417,9 +2516,9 @@ export default function DetalleRevisionEstudiante({
                           onClick={(e) => e.stopPropagation()}
                           title={elegida ? "Elegida para adjuntar al expediente" : "Elegir para adjuntar al expediente"}
                           aria-label={`Elegir ${evidencia.titulo}`}
-                          className="h-4 w-4 shrink-0 accent-[#188038]"
+                          className="h-4 w-4 shrink-0 accent-[var(--color-system-action)]"
                         />
-                        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-white ${elegida ? "bg-[#1a73e8]" : "bg-[#80868b]"}`}>
+                        <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-white ${elegida ? "bg-[var(--color-system-action)]" : "bg-slate-500"}`}>
                           {tieneFoto ? <ImageIcon size={18} /> : <FileText size={18} />}
                         </span>
                         <div className="min-w-0 flex-1">
@@ -2506,7 +2605,12 @@ export default function DetalleRevisionEstudiante({
                                 type="file"
                                 multiple
                                 disabled={subiendoEvidencia}
-                                accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                                accept={
+                                  canonTexto(evidencia.titulo).includes("actividades con foto") ||
+                                  canonTexto(evidencia.titulo).includes("informe final")
+                                    ? ".jpg,.jpeg,.png,.webp,.gif"
+                                    : ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                                }
                                 onChange={(e) => {
                                   adjuntarArchivosAEvidencia(evidencia.id, e.target.files);
                                   e.target.value = "";
@@ -2837,7 +2941,7 @@ export default function DetalleRevisionEstudiante({
                       >
                         {esActivo && <span className={`absolute inset-y-0 left-0 w-1 ${k.barra}`} />}
                         <div className="flex items-center gap-3 p-4">
-                          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-medium ${m.adjuntado ? "bg-[#188038] text-white" : "bg-[#e8f0fe] text-[#1a73e8]"}`}>
+                          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full text-sm font-medium ${m.adjuntado ? "bg-[var(--color-system-action)] text-white" : "bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]"}`}>
                             {m.adjuntado ? <Check size={18} /> : ROMANOS[num - 1] || num}
                           </span>
                           <span className="min-w-0 text-sm">
@@ -2889,7 +2993,7 @@ export default function DetalleRevisionEstudiante({
                 <div className="mt-4 grid grid-cols-1 items-center gap-6 md:grid-cols-[260px_1fr]">
                   <RadarCriterios valores={valoresRadar} />
                   <div className="flex items-center justify-center gap-6">
-                    <AnilloNota nota={notaMostrada} aprobado={notaAprobatoria} size={150} />
+                    <AnilloNota nota={notaMostrada} aprobado={notaAprobatoria} size={150} darkMode={darkMode} />
                   </div>
                 </div>
 
@@ -2918,7 +3022,7 @@ export default function DetalleRevisionEstudiante({
                   <h3 className="text-base font-medium">Estado de constancia</h3>
                 </div>
 
-                <div className={`mt-4 rounded-md p-4 text-center ${listoParaConstancia ? "bg-[#e6f4ea] text-[#137333]" : `${k.relleno}`}`}>
+                <div className={`mt-4 rounded-md p-4 text-center ${listoParaConstancia ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-[var(--tema-exito)]" : `${k.relleno}`}`}>
                   <p className="text-base font-medium">{listoParaConstancia ? "Listo para constancia" : "Aún no listo"}</p>
                   <p className={`mt-1 text-xs ${listoParaConstancia ? "" : k.suave}`}>
                     Requiere nota ≥ 13, evidencia, portafolio conforme y verificación docente.
@@ -3027,7 +3131,7 @@ export default function DetalleRevisionEstudiante({
                 </button>
                 <button
                   type="submit"
-                  className="inline-flex items-center gap-2 rounded-full bg-[#188038] px-6 py-2.5 text-sm font-medium text-white transition hover:bg-[#137333] hover:shadow-md"
+                  className="inline-flex items-center gap-2 rounded-full bg-[var(--color-system-action)] px-6 py-2.5 text-sm font-medium text-white transition hover:bg-[var(--color-system-action-hover)] hover:shadow-md"
                 >
                   <Plus size={16} />
                   Crear y asignar

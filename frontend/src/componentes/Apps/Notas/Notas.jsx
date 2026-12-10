@@ -622,7 +622,7 @@ const PLANTILLAS = [
     banda: "bg-violet-500 text-white", suave: "bg-violet-100", relleno: "bg-violet-500",
     crear: () => ({
       titulo: "Documentos por entregar", tipo: "lista", contenido: "",
-      items: tareas("Ficha de datos del estudiante", "Carta de presentación firmada", "Plan de actividades", "Bitácoras completas", "Informe final", "Constancia de la entidad"),
+      items: tareas("Ficha de datos del estudiante", "Carta de presentación firmada", "Plan de actividades", "Bitácoras completas", "Actividades con foto", "Constancia de la entidad"),
     }),
   },
   {

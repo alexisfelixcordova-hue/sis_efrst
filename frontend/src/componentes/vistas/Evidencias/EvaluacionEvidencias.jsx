@@ -18,7 +18,6 @@ import {
   Layers,
   FolderOpen,
   ListChecks,
-  BarChart3,
   Camera,
   X,
   Trash2,
@@ -41,24 +40,25 @@ const TIPOS = [
     ayuda: "Avance técnico y entregables a mitad del módulo EFSRT.",
   },
   {
-    id: "Informe final",
-    corto: "Final",
-    ayuda: "Cierre integral del módulo, horas y resultados obtenidos.",
+    id: "Actividades con foto",
+    corto: "Actividades",
+    ayuda: "Fotografías que muestran las actividades realizadas durante las prácticas.",
   },
 ];
 
 const PESTANAS = [
   { id: "evaluacion", label: "Evaluación", icono: ListChecks },
   { id: "evidencias", label: "Evidencias", icono: FolderOpen },
-  { id: "resultados", label: "Resultados", icono: BarChart3 },
+  { id: "resultados", label: "Actividades", icono: ClipboardCheck },
 ];
 
-const COLOR_ESTADO = {
-  "Sin registrar": "#94a3b8",
-  "Por revisar": "#2563eb",
-  Observada: "#3b82f6",
-  Conforme: "#10b981",
-};
+const colorEstadoEvidencia = (estado, oscuro) =>
+  ({
+    "Sin registrar": oscuro ? "#8b939b" : "#64748b",
+    "Por revisar": oscuro ? "#fecdd3" : "#7f1d1d",
+    Observada: oscuro ? "#fda4af" : "#9f2637",
+    Conforme: oscuro ? "#a8b8ad" : "#15803d",
+  })[estado] ?? (oscuro ? "#8b939b" : "#64748b");
 
 const CACHE_ALUMNOS_MEM = {
   clave: "",
@@ -320,7 +320,6 @@ export default function EvaluacionEvidencias({
   }, [claveSesion, storageAlumnosKey]);
 
   const [registros, setRegistros] = useState(() => cacheInicialAlumnos ?? []);
-  const [modulosCatalogo, setModulosCatalogo] = useState([]);
   const [cargandoAlumnos, setCargandoAlumnos] = useState(() => !cacheInicialAlumnos);
   const [errorAlumnos, setErrorAlumnos] = useState("");
   const [cargandoEvidenciasBD, setCargandoEvidenciasBD] = useState(false);
@@ -417,32 +416,12 @@ export default function EvaluacionEvidencias({
     });
 
     return Array.from(mapa.values()).map((est) => {
-      const modulosActuales = Array.from(est.modulosMap.values());
-      if (modulosActuales.length === 1 && modulosCatalogo.length > 0) {
-        modulosCatalogo.forEach((mc, mIdx) => {
-          const nom = limpiarModulo(mc.nombre || mc.nombre_modulo || "");
-          const mKey = canonModulo(nom);
-          if (nom && mKey && !est.modulosMap.has(mKey)) {
-            est.modulosMap.set(mKey, {
-              key: mKey,
-              id_modulo: mc.id_modulo ?? mc.id ?? mIdx + 1,
-              id_expediente: est.id_expediente,
-              nombre: nom,
-              entidad: est.entidad,
-              encargado: est.encargado,
-              proyecto: nom,
-              raw: est,
-              esCatalogoExtra: true,
-            });
-          }
-        });
-      }
       return {
         ...est,
         modulos: Array.from(est.modulosMap.values()),
       };
     });
-  }, [registros, modulosCatalogo]);
+  }, [registros]);
 
   const cargarEvidenciasAlumnoBD = useCallback(
     async (alumno, moduloSeleccionado = null) => {
@@ -476,10 +455,15 @@ export default function EvaluacionEvidencias({
               const tipoRaw = String(
                 row.tipo_evidencia ?? row.tipo ?? row.categoria ?? row.nombre_evidencia ?? ""
               ).toLowerCase();
+              const tipoNormalizado = tipoRaw.includes("informe final")
+                ? "actividades con foto"
+                : tipoRaw;
 
               const tipoMatch =
-                TIPOS.find((tObj) => tipoRaw.includes(tObj.id.toLowerCase())) ||
-                TIPOS.find((tObj) => tipoRaw.includes(tObj.id.toLowerCase().split(" ")[0])) ||
+                TIPOS.find((tObj) => tipoNormalizado.includes(tObj.id.toLowerCase())) ||
+                TIPOS.find((tObj) =>
+                  tipoNormalizado.includes(tObj.id.toLowerCase().split(" ")[0])
+                ) ||
                 TIPOS[0];
 
               const moduloFila = alumno.modulos?.find(
@@ -658,32 +642,14 @@ export default function EvaluacionEvidencias({
       setErrorAlumnos("");
 
       try {
-        const [alumnosResult, modulosResult] = await Promise.allSettled([
-          api.get("/mis-alumnos", { headers: headersAuth() }),
-          api.get("/modulos-profesionales", {
-            params: { per_page: 100 },
-          }),
-        ]);
-        if (alumnosResult.status === "rejected") {
-          throw alumnosResult.reason;
-        }
-
-        const resAlumnos = alumnosResult.value;
-        const listaMods =
-          modulosResult.status === "fulfilled"
-            ? extraerLista(modulosResult.value.data)
-            : [];
+        const resAlumnos = await api.get("/mis-alumnos", {
+          headers: headersAuth(),
+        });
         const lista = extraerLista(resAlumnos.data).map(normalizarRegistro);
         CACHE_ALUMNOS_MEM.clave = claveActual;
         CACHE_ALUMNOS_MEM.lista = lista;
         setRegistros(lista);
-        setModulosCatalogo(listaMods);
         guardarStorage(sKey, lista);
-        if (modulosResult.status === "rejected") {
-          setErrorAlumnos(
-            "Los alumnos se cargaron, pero no se pudo actualizar el catálogo de módulos."
-          );
-        }
       } catch (err) {
         console.error("Error al cargar alumnos asignados:", err);
         const respaldo = leerStorage(sKey, null);
@@ -727,17 +693,11 @@ export default function EvaluacionEvidencias({
     );
   };
 
-  const estadoEv = (aKey, modKey, tipoId) => {
-    const reg = evals[claveEv(aKey, modKey, tipoId)];
-    if (!reg) return "Sin registrar";
-    return reg.estado || "Por revisar";
-  };
-
   const nRegistradasModulo = (aKey, modKey) =>
     TIPOS.filter((tObj) => registrada(aKey, modKey, tObj.id)).length;
 
   const nRegistradasAlumno = (est) => {
-    const mods = est.modulos?.filter((m) => !m.esCatalogoExtra) || [];
+    const mods = est.modulos || [];
     const objetivoMods = mods.length ? mods : est.modulos?.slice(0, 1) || [];
     return objetivoMods.reduce(
       (acc, m) => acc + nRegistradasModulo(est.alumnoKey, m.key),
@@ -746,7 +706,7 @@ export default function EvaluacionEvidencias({
   };
 
   const maxEvidenciasAlumno = (est) => {
-    const mods = est.modulos?.filter((m) => !m.esCatalogoExtra) || [];
+    const mods = est.modulos || [];
     const countMods = mods.length ? mods.length : 1;
     return countMods * TIPOS.length;
   };
@@ -820,6 +780,7 @@ export default function EvaluacionEvidencias({
 
   const tipoActualObj = TIPOS[tipoIdx] || TIPOS[0];
   const tipoActual = tipoActualObj.id;
+  const soloFotosActividad = tipoActual === "Actividades con foto";
 
   const claveActual =
     alumnoActual && moduloActual
@@ -890,6 +851,34 @@ export default function EvaluacionEvidencias({
   }, [todasEvidenciasActuales]);
 
   const totalArchivosEvidencia = todasEvidenciasActuales.length;
+  const registrosExpediente = useMemo(() => {
+    if (!alumnoActual || !moduloActual) return [];
+
+    return TIPOS.flatMap((tipo) => {
+      const registro = evals[claveEv(alumnoActual.alumnoKey, moduloActual.key, tipo.id)];
+      if (!registro) return [];
+
+      const adjuntos = Array.isArray(registro.archivosBD) ? registro.archivosBD : [];
+      const tieneDetalle = [
+        registro.comentario,
+        registro.logros,
+        registro.mejoras,
+        registro.calificacion,
+      ].some((valor) => String(valor ?? "").trim() !== "");
+
+      if (adjuntos.length === 0 && !tieneDetalle && !registro.id_evidencia) {
+        return [];
+      }
+
+      return [{
+        tipo: tipo.id,
+        registro,
+        adjuntos,
+        estado: registro.estado || "Por revisar",
+      }];
+    });
+  }, [alumnoActual, moduloActual, evals]);
+
   const cambiosDetalle = Boolean(claveActual) &&
     (guardada
       ? bor.comentario !== (guardada.comentario || "") ||
@@ -953,15 +942,23 @@ export default function EvaluacionEvidencias({
     const entradas = nuevos.map((entrada) =>
       entrada instanceof File ? { file: entrada } : entrada
     );
+    const soloFotos = tipoActual === "Actividades con foto";
     const validos = entradas.filter(
       (entrada) =>
         entrada?.file &&
-        (esArchivoPermitido(entrada.file) ||
-          esImagen(entrada.file.name, entrada.file.type))
+        (soloFotos
+          ? esImagen(entrada.file.name, entrada.file.type)
+          : esArchivoPermitido(entrada.file) ||
+            esImagen(entrada.file.name, entrada.file.type))
     );
 
     if (validos.length !== entradas.length) {
-      setAviso({ tipo: "error", texto: "Algunos archivos tienen un formato no permitido." });
+      setAviso({
+        tipo: "error",
+        texto: soloFotos
+          ? "Para esta evidencia, selecciona únicamente fotos."
+          : "Algunos archivos tienen un formato no permitido.",
+      });
     }
 
     const MAX_MB = 15;
@@ -1604,10 +1601,10 @@ export default function EvaluacionEvidencias({
 
   const secundario = d ? "text-slate-400" : "text-slate-500";
   const campoSuave = d
-    ? "bg-slate-800/75 border-slate-700/80 text-slate-100 placeholder:text-slate-500"
+    ? "bg-slate-800 border-gray-700 text-gray-100 placeholder:text-slate-500 focus-within:border-[var(--color-system-action-border)] focus-within:ring-2 focus-within:ring-[var(--color-system-action-focus)]"
     : "bg-slate-100/80 border-slate-200/80 text-slate-800 placeholder:text-slate-400";
   const tarjetaBorde = d
-    ? "bg-slate-900/70 border-slate-800"
+    ? "bg-slate-900 border-gray-800"
     : "bg-white border-slate-200/90";
 
   const renderTarjetaEvidencia = (item) => {
@@ -1621,9 +1618,7 @@ export default function EvaluacionEvidencias({
         key={`${item.esDeBD ? "bd" : "new"}-${item.itemKey}-${item.indice}`}
         className={`rounded-xl border p-3.5 text-xs transition ${
           sel
-            ? d
-              ? "border-blue-500/50 bg-blue-950/20"
-              : "border-blue-200 bg-blue-50/40"
+            ? "border-[var(--color-system-action-border)] bg-[var(--color-system-action-soft)]"
             : `${campoSuave}`
         }`}
       >
@@ -2093,15 +2088,21 @@ export default function EvaluacionEvidencias({
                         >
                           <Upload size={15} className="text-emerald-600" />
                           <span>
-                            Arrastra fotos del portafolio o archivos aquí, o{" "}
+                            {soloFotosActividad
+                              ? "Arrastra fotos de las actividades aquí, o "
+                              : "Arrastra fotos del portafolio o archivos aquí, o "}
                             <b className="font-semibold text-emerald-700 underline dark:text-emerald-400">
-                              elige evidencias
+                              {soloFotosActividad ? "elige fotos" : "elige evidencias"}
                             </b>
                           </span>
                           <input
                             type="file"
                             multiple
-                            accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                            accept={
+                              soloFotosActividad
+                                ? ".jpg,.jpeg,.png,.webp,.gif"
+                                : ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                            }
                             onChange={adjuntarArchivos}
                             className="hidden"
                           />
@@ -2215,12 +2216,19 @@ export default function EvaluacionEvidencias({
                     >
                       <Paperclip size={16} className="shrink-0 text-emerald-600" />
                       <span>
-                        <b className="font-semibold">Adjuntar fotos o documentos</b> · JPG, PNG, WEBP, PDF, Word o Excel (máx. 15 MB)
+                        <b className="font-semibold">
+                          {soloFotosActividad ? "Adjuntar fotos de actividades" : "Adjuntar fotos o documentos"}
+                        </b>{" "}
+                        · {soloFotosActividad ? "JPG, PNG, WEBP o GIF" : "JPG, PNG, WEBP, PDF, Word o Excel"} (máx. 15 MB)
                       </span>
                       <input
                         type="file"
                         multiple
-                        accept=".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                        accept={
+                          soloFotosActividad
+                            ? ".jpg,.jpeg,.png,.webp,.gif"
+                            : ".pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,.gif"
+                        }
                         onChange={adjuntarArchivos}
                         className="hidden"
                       />
@@ -2279,52 +2287,138 @@ export default function EvaluacionEvidencias({
                 )}
 
                 {pestanaActiva === "resultados" && (
-                  <div className={`space-y-3 rounded-xl border p-4 ${tarjetaBorde}`}>
-                    <h3 className="text-sm font-bold">
-                      Resultados por evidencia · {moduloActual.nombre}
-                    </h3>
-                    {TIPOS.map((tObj) => {
-                      const key = claveEv(alumnoActual.alumnoKey, moduloActual.key, tObj.id);
-                      const regEv = evals[key];
-                      const est = estadoEv(alumnoActual.alumnoKey, moduloActual.key, tObj.id);
-                      const c = COLOR_ESTADO[est];
-                      return (
-                        <div
-                          key={tObj.id}
-                          className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-3.5 text-xs ${campoSuave}`}
-                        >
-                          <div>
-                            <p className="font-bold">{tObj.id}</p>
-                            <p className={`mt-0.5 ${secundario}`}>
-                              {regEv?.comentario || "Sin observaciones registradas."}
-                            </p>
-                            {regEv?.fecha && (
-                              <p className={`mt-1 text-[11px] ${secundario}`}>
-                                Fecha: {regEv.fecha}
-                              </p>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2.5">
-                            {regEv?.calificacion !== "" &&
-                              regEv?.calificacion !== undefined && (
-                                <span className="rounded-lg bg-emerald-600/15 px-2.5 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400">
-                                  {Number(regEv.calificacion).toFixed(2)} / 20
-                                </span>
-                              )}
-                            <span
-                              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                              style={{ background: `${c}1a`, color: c }}
+                  <div className={`space-y-4 rounded-xl border p-4 ${tarjetaBorde}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <h3 className="text-sm font-bold">
+                          Actividades y evidencias del expediente
+                        </h3>
+                        <p className={`mt-1 text-xs ${secundario}`}>
+                          Registros guardados para {alumnoActual.nombre} · {moduloActual.nombre}
+                        </p>
+                      </div>
+                      <span className={`rounded-lg px-2.5 py-1 text-[11px] font-semibold ${campoSuave}`}>
+                        {registrosExpediente.reduce((total, item) => total + item.adjuntos.length, 0)} archivos
+                      </span>
+                    </div>
+
+                    {registrosExpediente.length > 0 ? (
+                      <div className="space-y-3">
+                        {registrosExpediente.map((item) => {
+                          const color = colorEstadoEvidencia(item.estado, d);
+                          const nota = Number(item.registro.calificacion);
+                          const tieneNota =
+                            String(item.registro.calificacion ?? "").trim() !== "" &&
+                            Number.isFinite(nota);
+
+                          return (
+                            <article
+                              key={item.tipo}
+                              className={`rounded-xl border p-3.5 ${campoSuave}`}
                             >
-                              <i
-                                className="h-1.5 w-1.5 rounded-full"
-                                style={{ background: c }}
-                              />
-                              {est}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                              <div className="flex flex-wrap items-start justify-between gap-3">
+                                <div className="flex min-w-0 items-start gap-3">
+                                  <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]">
+                                    {item.tipo === "Actividades con foto" ? (
+                                      <ImageIcon size={17} />
+                                    ) : (
+                                      <ClipboardCheck size={17} />
+                                    )}
+                                  </span>
+                                  <div className="min-w-0">
+                                    <h4 className="text-xs font-bold">{item.tipo}</h4>
+                                    <p className={`mt-1 text-[11px] ${secundario}`}>
+                                      {item.registro.fecha
+                                        ? `Último registro: ${item.registro.fecha}`
+                                        : "Registro asociado al expediente del módulo."}
+                                    </p>
+                                  </div>
+                                </div>
+
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {tieneNota && (
+                                    <span className="rounded-lg bg-emerald-600/15 px-2.5 py-1 text-[11px] font-bold text-emerald-700 dark:text-emerald-400">
+                                      {nota.toFixed(2)} / 20
+                                    </span>
+                                  )}
+                                  <span
+                                    className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-semibold"
+                                    style={{ background: `${color}1a`, color }}
+                                  >
+                                    <i
+                                      className="h-1.5 w-1.5 rounded-full"
+                                      style={{ background: color }}
+                                    />
+                                    {item.estado}
+                                  </span>
+                                </div>
+                              </div>
+
+                              {item.registro.comentario && (
+                                <p className={`mt-3 whitespace-pre-wrap border-t pt-2.5 text-xs leading-5 ${t.borde} ${secundario}`}>
+                                  {item.registro.comentario}
+                                </p>
+                              )}
+
+                              {item.adjuntos.length > 0 && (
+                                <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                                  {item.adjuntos.map((archivo, indice) => (
+                                    <button
+                                      key={`${item.tipo}-${archivo.id ?? archivo.name}-${indice}`}
+                                      type="button"
+                                      onClick={() => abrirArchivo(archivo)}
+                                      className={`group flex min-w-0 cursor-pointer items-center gap-2.5 rounded-lg border p-2 text-left transition hover:border-[var(--color-system-action-border)] ${t.boton}`}
+                                      title={`Abrir ${archivo.name || "evidencia"}`}
+                                    >
+                                      <span className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-md bg-[var(--color-system-action-soft)] text-[var(--color-system-action-text)]">
+                                        {archivo.esFoto && archivo.url ? (
+                                          <img
+                                            src={archivo.url}
+                                            alt=""
+                                            className="h-full w-full object-cover"
+                                          />
+                                        ) : archivo.esFoto ? (
+                                          <ImageIcon size={16} />
+                                        ) : (
+                                          <FileText size={16} />
+                                        )}
+                                      </span>
+                                      <span className="min-w-0 flex-1">
+                                        <span className="block truncate text-[11px] font-semibold">
+                                          {archivo.name || `Archivo ${indice + 1}`}
+                                        </span>
+                                        <span className={`mt-0.5 block text-[10px] ${secundario}`}>
+                                          {archivo.esFoto ? "Foto del portafolio" : "Documento del expediente"}
+                                        </span>
+                                      </span>
+                                      <Eye size={14} className={`shrink-0 ${secundario} transition group-hover:text-[var(--color-system-action)]`} />
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </article>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className={`grid justify-items-center rounded-xl border border-dashed px-4 py-9 text-center ${t.borde}`}>
+                        <FolderOpen size={25} className={secundario} />
+                        <p className="mt-2 text-xs font-semibold">
+                          Aún no hay actividades o evidencias guardadas en este módulo.
+                        </p>
+                        <p className={`mt-1 max-w-md text-[11px] ${secundario}`}>
+                          Cuando se adjunten al expediente, aparecerán aquí con su fecha, revisión y archivos.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setPestanaActiva("evidencias")}
+                          className="mt-3 inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-[var(--color-system-action-soft)] px-3 py-2 text-[11px] font-semibold text-[var(--color-system-action-text)] transition hover:opacity-80"
+                        >
+                          <Paperclip size={13} />
+                          Ver evidencias del módulo
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
 

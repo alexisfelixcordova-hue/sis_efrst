@@ -3,7 +3,9 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\User;
 use App\Models\Proyecto;
+use App\Support\NotificadorEfsrt;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +37,24 @@ class ProyectoController extends Controller
     private function fila(int $id)
     {
         return DB::table('v_proyectos')->where('id_proyecto', $id)->first();
+    }
+
+    private function notificarProyecto(Request $request, Proyecto $proyecto, string $titulo, string $detalle): void
+    {
+        $destinatarios = User::query()->where('id_rol', self::ROL_ADMIN)->get();
+        $responsable = User::find((int) $proyecto->id_usuario);
+        if ($responsable) {
+            $destinatarios->push($responsable);
+        }
+
+        NotificadorEfsrt::enviarAUsuarios(
+            $destinatarios,
+            (int) $request->user()->getAuthIdentifier(),
+            'proyectos',
+            $titulo,
+            $detalle,
+            'Proyectos'
+        );
     }
 
     private function autorizar(Request $request, Proyecto $proyecto): void
@@ -169,6 +189,12 @@ class ProyectoController extends Controller
             ->max('orden') + 1;
 
         $proyecto = Proyecto::create($datos);
+        $this->notificarProyecto(
+            $request,
+            $proyecto,
+            'Nuevo proyecto registrado',
+            sprintf('Se registró el proyecto "%s".', $proyecto->titulo)
+        );
 
         return response()->json($this->fila($proyecto->id_proyecto), 201);
     }
@@ -188,6 +214,14 @@ class ProyectoController extends Controller
 
         $datos = $request->validate($this->reglas($request, $proyecto), $this->mensajes());
         $proyecto->update($datos);
+        if ($proyecto->wasChanged(['titulo', 'estado', 'avance', 'fecha_limite', 'id_usuario'])) {
+            $this->notificarProyecto(
+                $request,
+                $proyecto,
+                'Proyecto actualizado',
+                sprintf('El proyecto "%s" ahora está en estado %s (%d%%).', $proyecto->titulo, $proyecto->estado, $proyecto->avance)
+            );
+        }
 
         return response()->json($this->fila($proyecto->id_proyecto));
     }
@@ -196,6 +230,7 @@ class ProyectoController extends Controller
     public function moverEstado(Request $request, Proyecto $proyecto): JsonResponse
     {
         $this->autorizar($request, $proyecto);
+        $estadoAnterior = $proyecto->estado;
 
         $datos = $request->validate([
             'estado'   => ['required', Rule::in(Proyecto::ESTADOS)],
@@ -222,6 +257,15 @@ class ProyectoController extends Controller
                 Proyecto::whereKey($id)->update(['orden' => $indice]);
             }
         });
+        $proyecto->refresh();
+        if ($estadoAnterior !== $proyecto->estado) {
+            $this->notificarProyecto(
+                $request,
+                $proyecto,
+                'Etapa de proyecto actualizada',
+                sprintf('El proyecto "%s" pasó de %s a %s.', $proyecto->titulo, $estadoAnterior, $proyecto->estado)
+            );
+        }
 
         return response()->json($this->fila($proyecto->id_proyecto));
     }
@@ -230,7 +274,14 @@ class ProyectoController extends Controller
     public function destroy(Request $request, Proyecto $proyecto)
     {
         $this->autorizar($request, $proyecto);
+        $tituloProyecto = $proyecto->titulo;
         $proyecto->delete();
+        $this->notificarProyecto(
+            $request,
+            $proyecto,
+            'Proyecto eliminado',
+            sprintf('El proyecto "%s" fue eliminado.', $tituloProyecto)
+        );
 
         return response()->noContent();
     }

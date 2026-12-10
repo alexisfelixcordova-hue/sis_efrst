@@ -37,7 +37,6 @@ import {
   MapPin,
   Building2,
   Layers3,
-  ArrowRight,
 } from "lucide-react";
 import api, { getCachedData, invalidateApiCache } from "../../../api/axios";
 import ModalEstudiante from "./componentes/ModalEstudiante";
@@ -479,10 +478,262 @@ const claveRegistroPractica = (registro, indice) =>
       indice,
   );
 
+function ResumenExpedientePracticas({
+  registro,
+  darkMode,
+  onVerEstudiante,
+  cargando,
+}) {
+  const estudiante = registro.estudiante;
+  const asignaciones = Array.isArray(registro.asignaciones)
+    ? registro.asignaciones
+    : [];
+  const modulos = new Set(
+    asignaciones.map((a) => a.id_modulo ?? a.modulo_nombre).filter(Boolean),
+  );
+  const horasPorModulo = new Map();
+
+  asignaciones.forEach((asignacion, indice) => {
+    const horas = Number(asignacion.horas_acumuladas);
+    if (!Number.isFinite(horas) || horas < 0) return;
+    const clave = String(
+      asignacion.id_expediente ??
+        asignacion.id_modulo ??
+        asignacion.modulo_nombre ??
+        asignacion.id_asignacion ??
+        `${asignacion.periodo_academico ?? ""}-${indice}`,
+    );
+    horasPorModulo.set(clave, Math.max(horasPorModulo.get(clave) || 0, horas));
+  });
+
+  const horasTotales = [...horasPorModulo.values()].reduce(
+    (total, horas) => total + horas,
+    0,
+  );
+  const cantidadModulos = modulos.size || asignaciones.length;
+  const textoPrincipal = darkMode ? "text-slate-100" : "text-slate-900";
+  const panelSuave = darkMode
+    ? "border-slate-700/80 bg-slate-950/45"
+    : "border-slate-200 bg-white/80";
+  const etiqueta = darkMode
+    ? "text-slate-400"
+    : "text-slate-500";
+
+  return (
+    <div className="relative z-10 w-full space-y-4 px-1 py-1 sm:px-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className={`text-[10px] font-bold uppercase tracking-[0.14em] ${etiqueta}`}>
+            Estado de las prácticas
+          </p>
+          <p className={`mt-1 text-sm font-bold ${textoPrincipal}`}>
+            {estudiante.practica_activa
+              ? "Prácticas activas"
+              : "Sin práctica activa"}
+          </p>
+        </div>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold ${
+            estudiante.practica_activa
+              ? darkMode
+                ? "bg-emerald-400/10 text-emerald-300"
+                : "bg-emerald-50 text-emerald-700"
+              : darkMode
+                ? "bg-slate-700/70 text-slate-300"
+                : "bg-slate-100 text-slate-600"
+          }`}
+        >
+          <span
+            className={`h-1.5 w-1.5 rounded-full ${
+              estudiante.practica_activa ? "bg-emerald-500" : "bg-slate-400"
+            }`}
+          />
+          {estudiante.practica_activa ? "En seguimiento" : "Solo consulta"}
+        </span>
+      </div>
+
+      <div className="grid grid-cols-3 gap-2">
+        {[
+          { icono: Layers3, etiqueta: "Módulos", valor: cantidadModulos },
+          { icono: Clock, etiqueta: "Horas", valor: `${horasTotales} h` },
+          { icono: BookOpen, etiqueta: "Registros", valor: asignaciones.length },
+        ].map(({ icono: Icono, etiqueta: titulo, valor }) => (
+          <div
+            key={titulo}
+            className={`min-w-0 rounded-xl border px-3 py-2.5 ${panelSuave}`}
+          >
+            <div className="flex items-center gap-1.5">
+              <Icono size={13} className={darkMode ? "text-blue-300" : "text-blue-700"} />
+              <span className={`truncate text-[10px] font-medium ${etiqueta}`}>
+                {titulo}
+              </span>
+            </div>
+            <p className={`mt-1 text-base font-bold tabular-nums ${textoPrincipal}`}>
+              {valor}
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <section>
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h3 className={`text-xs font-bold ${textoPrincipal}`}>
+            Módulos y asignaciones
+          </h3>
+          <span className={`text-[10px] ${etiqueta}`}>
+            {cantidadModulos} {cantidadModulos === 1 ? "módulo" : "módulos"}
+          </span>
+        </div>
+
+        {asignaciones.length ? (
+          <div className="max-h-44 space-y-2 overflow-y-auto pr-1">
+            {asignaciones.map((asignacion, indice) => {
+              const estado = String(asignacion.estado_efsrt || "").trim();
+              const nota = asignacion.nota;
+              const estadoVisible =
+                estado ||
+                (nota !== null && nota !== undefined && String(nota).trim()
+                  ? "Nota registrada"
+                  : "En proceso");
+              const finalizada = [
+                "complet",
+                "finaliz",
+                "termin",
+                "culmin",
+                "aprob",
+              ].some((termino) => normalizar(estadoVisible).includes(termino));
+              const horasRegistradas = Number(asignacion.horas_acumuladas);
+              const horas = Number.isFinite(horasRegistradas) && horasRegistradas >= 0
+                ? horasRegistradas
+                : 0;
+              const horasRequeridas = Math.max(
+                1,
+                Number(asignacion.horas_requeridas) || 160,
+              );
+              const progresoHoras = Math.min(
+                100,
+                Math.round((horas / horasRequeridas) * 100),
+              );
+
+              return (
+                <article
+                  key={`${asignacion.id_asignacion ?? asignacion.id_expediente ?? asignacion.id_modulo ?? indice}-${asignacion.periodo_academico ?? ""}`}
+                  className={`rounded-xl border px-3.5 py-3 ${panelSuave}`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className={`truncate text-sm font-semibold ${textoPrincipal}`}>
+                        {asignacion.modulo_nombre || "Módulo EFSRT"}
+                      </p>
+                      <p className={`mt-0.5 text-[10px] ${etiqueta}`}>
+                        {asignacion.periodo_academico || "Periodo sin registrar"}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold ${
+                        finalizada
+                          ? darkMode
+                            ? "bg-emerald-400/10 text-emerald-300"
+                            : "bg-emerald-50 text-emerald-700"
+                          : darkMode
+                            ? "bg-amber-400/10 text-amber-200"
+                            : "bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {estadoVisible}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {[
+                      {
+                        icono: Building2,
+                        etiqueta: "Empresa",
+                        valor: asignacion.empresa_razon_social || "Pendiente de asignación",
+                      },
+                      {
+                        icono: GraduationCap,
+                        etiqueta: "Asesor",
+                        valor: asignacion.docente_nombre || "Pendiente de asignación",
+                      },
+                    ].map(({ icono: Icono, etiqueta: titulo, valor }) => (
+                      <div key={titulo} className="flex min-w-0 items-start gap-2">
+                        <Icono size={13} className={`mt-0.5 shrink-0 ${etiqueta}`} />
+                        <div className="min-w-0">
+                          <p className={`text-[9px] font-semibold uppercase tracking-wide ${etiqueta}`}>
+                            {titulo}
+                          </p>
+                          <p className={`truncate text-[11px] font-medium ${textoPrincipal}`}>
+                            {valor}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="mt-3">
+                    <div className="mb-1 flex items-center justify-between gap-2 text-[10px]">
+                      <span className={etiqueta}>Horas acumuladas</span>
+                      <span className={`font-semibold tabular-nums ${textoPrincipal}`}>
+                        {horas} / {horasRequeridas} h
+                      </span>
+                    </div>
+                    <div
+                      role="progressbar"
+                      aria-label={`Horas del ${asignacion.modulo_nombre || "módulo"}`}
+                      aria-valuemin={0}
+                      aria-valuemax={horasRequeridas}
+                      aria-valuenow={Math.min(horas, horasRequeridas)}
+                      className={`h-1.5 overflow-hidden rounded-full ${
+                        darkMode ? "bg-slate-700" : "bg-slate-100"
+                      }`}
+                    >
+                      <div
+                        className="h-full rounded-full bg-blue-600 transition-[width] duration-500"
+                        style={{ width: `${progresoHoras}%` }}
+                      />
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        ) : (
+          <div
+            className={`rounded-xl border border-dashed px-4 py-5 text-center ${panelSuave}`}
+            role="status"
+          >
+            <p className={`text-xs font-medium ${textoPrincipal}`}>
+              {cargando
+                ? "Cargando módulos y horas..."
+                : "Todavía no hay módulos vinculados a este expediente."}
+            </p>
+            <p className={`mt-1 text-[10px] ${etiqueta}`}>
+              Aquí aparecerán la empresa, el asesor y el avance de cada práctica.
+            </p>
+          </div>
+        )}
+      </section>
+
+      {onVerEstudiante && (
+        <button
+          type="button"
+          onClick={() => onVerEstudiante(estudiante)}
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--color-system-action)] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:brightness-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2"
+        >
+          Abrir expediente completo
+          <ChevronRight size={15} />
+        </button>
+      )}
+    </div>
+  );
+}
+
 function CarruselEstudiantesPracticas({
   registros,
   darkMode,
   onVerEstudiante,
+  cargandoPracticas,
 }) {
   const reducirMovimiento = useReducedMotion();
   const [indiceActual, setIndiceActual] = useState(0);
@@ -511,10 +762,6 @@ function CarruselEstudiantesPracticas({
         claveRegistroPractica(registros[siguienteIndice], siguienteIndice),
       );
     }
-  };
-
-  const cerrarFicha = () => {
-    setIdSeleccionado(null);
   };
 
   const manejarDeslizamiento = (accion) => (_evento, info) => {
@@ -640,7 +887,7 @@ function CarruselEstudiantesPracticas({
         </section>
 
         <section
-          className={`relative flex min-h-[340px] items-center justify-center overflow-hidden rounded-2xl border p-4 pt-20 ${
+          className={`relative flex min-h-[340px] flex-col items-stretch justify-start overflow-hidden rounded-2xl border p-4 pt-20 ${
             darkMode
               ? "border-slate-700/90 bg-gradient-to-br from-slate-900/65 via-slate-900/35 to-blue-950/20"
               : "border-slate-200 bg-gradient-to-br from-white via-white to-blue-50/50"
@@ -649,16 +896,10 @@ function CarruselEstudiantesPracticas({
         >
           <div
             aria-hidden="true"
-            className={`pointer-events-none absolute inset-3 rounded-xl border ${
-              darkMode ? "border-slate-700/70" : "border-blue-200/80"
-            }`}
-          />
-          <div
-            aria-hidden="true"
             className={`pointer-events-none absolute inset-x-4 top-[4.25rem] h-px ${
               darkMode
                 ? "bg-gradient-to-r from-transparent via-slate-700 to-transparent"
-                : "bg-gradient-to-r from-transparent via-blue-100 to-transparent"
+                : "bg-gradient-to-r from-transparent via-slate-200 to-transparent"
             }`}
           />
           <motion.div
@@ -680,12 +921,12 @@ function CarruselEstudiantesPracticas({
                 }`}
               >
                 <span className="h-1.5 w-1.5 rounded-full bg-blue-500 shadow-[0_0_10px_rgba(59,130,246,0.65)]" />
-                {seleccionado ? "Ficha abierta" : "Panel de ficha"}
+                Resumen del expediente
               </p>
               <p className={`mt-1 text-xs ${darkMode ? "text-slate-400" : "text-slate-500"}`}>
-                {seleccionado
-                  ? `Mismo estudiante del recorrido · ${indiceSeguro + 1} de ${registros.length}`
-                  : "Pulsa «Ver ficha» en el recorrido para mostrarla aquí"}
+                {estudianteActual
+                  ? `${nombreCompleto(estudianteActual.estudiante) || "Estudiante"} · ${indiceSeguro + 1} de ${registros.length}`
+                  : "No hay un estudiante para mostrar"}
               </p>
             </div>
             {seleccionado && (
@@ -696,98 +937,41 @@ function CarruselEstudiantesPracticas({
               </span>
             )}
           </div>
-          <AnimatePresence initial={false}>
-            {seleccionado ? (
-              <motion.div
-                key={`seleccionado-${claveActual}`}
-                initial={reducirMovimiento ? false : { opacity: 0, y: 12, scale: 0.97 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8 }}
-                transition={transicionTarjeta}
-                className="w-full max-w-[460px]"
-              >
-                <VagonEstudiantePractica
-                  registro={estudianteActual}
-                  darkMode={darkMode}
-                  onVerEstudiante={onVerEstudiante}
-                  textoAccion="Ver expediente"
-                />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="vista-previa-vacia"
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={reducirMovimiento ? { duration: 0.01 } : { duration: 0.2 }}
-                className={`relative z-10 flex flex-col items-center text-center text-sm ${
-                  darkMode ? "text-slate-400" : "text-slate-500"
-                }`}
-              >
+          <div className="relative z-10 w-full flex-1">
+            <AnimatePresence initial={false}>
+              {estudianteActual ? (
                 <motion.div
-                  animate={reducirMovimiento ? undefined : { y: [0, -5, 0] }}
-                  transition={
-                    reducirMovimiento
-                      ? { duration: 0.01 }
-                      : { duration: 3, repeat: Infinity, ease: "easeInOut" }
-                  }
-                  className={`mb-3 grid h-14 w-14 place-items-center rounded-2xl border shadow-sm ${
-                    darkMode
-                      ? "border-blue-400/20 bg-blue-400/10 text-blue-200"
-                      : "border-blue-200 bg-white text-blue-700"
-                  }`}
+                  key={`resumen-${claveActual}`}
+                  initial={reducirMovimiento ? false : { opacity: 0, y: 12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={reducirMovimiento ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                  transition={transicionTarjeta}
+                  className="w-full"
                 >
-                  <Layers3 size={26} />
+                  <ResumenExpedientePracticas
+                    registro={estudianteActual}
+                    darkMode={darkMode}
+                    onVerEstudiante={onVerEstudiante}
+                    cargando={cargandoPracticas}
+                  />
                 </motion.div>
-                <p
-                  className={`text-[10px] font-bold uppercase tracking-[0.18em] ${
-                    darkMode ? "text-blue-300/70" : "text-blue-700/70"
+              ) : (
+                <motion.div
+                  key="resumen-vacio"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={reducirMovimiento ? { duration: 0.01 } : { duration: 0.2 }}
+                  className={`relative z-10 flex flex-col items-center text-center text-sm ${
+                    darkMode ? "text-slate-400" : "text-slate-500"
                   }`}
                 >
-                  Carrusel listo
-                </p>
-                <p className="mt-1 font-semibold">Recorre estudiantes y abre su ficha</p>
-                <p className="mt-1 max-w-xs text-xs leading-relaxed">
-                  Usa las flechas para cambiar de estudiante. Pulsa «Ver ficha» cuando
-                  quieras abrirla aquí.
-                </p>
-                <div
-                  className={`mt-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold ${
-                    darkMode
-                      ? "border-slate-700 bg-slate-900/70 text-slate-300"
-                      : "border-slate-200 bg-white/80 text-slate-600"
-                  }`}
-                >
-                  Flechas: recorrer · Ver ficha: abrir
-                  <motion.span
-                    animate={reducirMovimiento ? undefined : { x: [0, 4, 0] }}
-                    transition={
-                      reducirMovimiento
-                        ? { duration: 0.01 }
-                        : { duration: 1.6, repeat: Infinity, ease: "easeInOut" }
-                    }
-                    className={darkMode ? "text-blue-300" : "text-blue-600"}
-                  >
-                    <ArrowRight size={14} />
-                  </motion.span>
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
-          {seleccionado && (
-            <button
-              type="button"
-              onClick={cerrarFicha}
-              className={`absolute bottom-5 left-1/2 z-10 inline-flex -translate-x-1/2 items-center gap-2 rounded-full border px-4 py-2 text-xs font-semibold shadow-sm transition hover:-translate-y-0.5 hover:shadow-md ${
-                darkMode
-                  ? "border-blue-400/25 bg-blue-500/10 text-blue-200 hover:bg-blue-500/20"
-                  : "border-blue-200 bg-white/90 text-blue-700 hover:border-blue-300 hover:bg-blue-50"
-              }`}
-            >
-              <ChevronLeft size={14} />
-              Ocultar ficha
-            </button>
-          )}
+                  <GraduationCap size={30} className="mb-3 text-slate-400" />
+                  <p className="font-semibold">No hay estudiantes en el recorrido</p>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
         </section>
       </div>
   );
@@ -1520,6 +1704,8 @@ export default function Estudiantes({
   const [recientes, setRecientes] = useState([]);
 
   const inputBusquedaRef = useRef(null);
+  const temporizadorSincronizacionRef = useRef(null);
+  const peticionEstudiantesEnCursoRef = useRef(false);
   const idsEstudiantesEnPracticas = useMemo(
     () =>
       estudiantes
@@ -1538,6 +1724,9 @@ export default function Estudiantes({
   };
 
   const obtenerEstudiantes = async ({ forzarRefresco = false } = {}) => {
+    if (!forzarRefresco && peticionEstudiantesEnCursoRef.current) return;
+    peticionEstudiantesEnCursoRef.current = true;
+
     if (forzarRefresco) {
       invalidateApiCache("/estudiantes");
       setCargando(true);
@@ -1564,6 +1753,7 @@ export default function Estudiantes({
         setEstudiantes([]);
       }
     } finally {
+      peticionEstudiantesEnCursoRef.current = false;
       setCargando(false);
     }
   };
@@ -1626,9 +1816,22 @@ export default function Estudiantes({
 
   useEffect(() => {
     obtenerEstudiantes({ forzarRefresco: false });
-    const sincronizar = () => refrescarListado();
+    const sincronizar = () => {
+      if (temporizadorSincronizacionRef.current) {
+        window.clearTimeout(temporizadorSincronizacionRef.current);
+      }
+      temporizadorSincronizacionRef.current = window.setTimeout(() => {
+        refrescarListado();
+        temporizadorSincronizacionRef.current = null;
+      }, 700);
+    };
     window.addEventListener("expediente:actualizado", sincronizar);
-    return () => window.removeEventListener("expediente:actualizado", sincronizar);
+    return () => {
+      if (temporizadorSincronizacionRef.current) {
+        window.clearTimeout(temporizadorSincronizacionRef.current);
+      }
+      window.removeEventListener("expediente:actualizado", sincronizar);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -1670,11 +1873,6 @@ export default function Estudiantes({
     for (const asignacion of asignacionesPracticas) {
       const idEstudiante = asignacion.id_estudiante;
       if (idEstudiante === null || idEstudiante === undefined) continue;
-
-      const nota = asignacion.nota;
-      if (nota !== null && nota !== undefined && String(nota).trim() !== "") {
-        continue;
-      }
 
       const id = String(idEstudiante);
       if (!idsActivos.has(id)) continue;
@@ -2194,7 +2392,7 @@ export default function Estudiantes({
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-blue-500/20 bg-blue-500/5 px-3 py-2">
               <p className={`flex items-center gap-2 text-xs ${tema.secundario}`}>
                 <AlertCircle size={14} className="shrink-0 text-blue-600" />
-                No se cargó la empresa; se muestra el programa o módulo disponible. ({errorPracticas})
+                No se pudo cargar el detalle de prácticas. ({errorPracticas})
               </p>
               <button
                 type="button"
@@ -2217,6 +2415,7 @@ export default function Estudiantes({
               registros={listaEstudiantesEnPracticas}
               darkMode={darkMode}
               onVerEstudiante={onVerEstudiante || abrirRapido}
+              cargandoPracticas={cargandoPracticas}
             />
           ) : (
             <div className="rounded-xl border border-dashed border-slate-400/40 px-4 py-10 text-center">
@@ -2778,6 +2977,7 @@ export default function Estudiantes({
         }}
         estudianteActual={estudianteSeleccionado}
         onGuardadoExitoso={handleGuardadoExitoso}
+        estudiantesExistentes={estudiantes}
         darkMode={darkMode}
       />
 
@@ -2789,6 +2989,7 @@ export default function Estudiantes({
         }}
         onImportadoExitoso={handleImportadoExitoso}
         dnisExistentes={estudiantes.map((e) => e.dni)}
+        estudiantesExistentes={estudiantes}
         darkMode={darkMode}
       />
     </main>

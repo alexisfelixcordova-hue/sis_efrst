@@ -4,8 +4,12 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\EvidenciaEfsrt;
+use App\Models\User;
+use App\Support\NotificadorEfsrt;
+use App\Support\SupabaseStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 
@@ -18,7 +22,7 @@ class EvidenciaEfsrtController extends Controller
         'Enlace Repositorio Web',
         'Bitácora semanal',
         'Informe parcial',
-        'Informe final',
+        'Actividades con foto',
     ];
 
     /**
@@ -58,10 +62,15 @@ class EvidenciaEfsrtController extends Controller
     }
 
     /**
-     * Registrar una nueva evidencia (subir archivo a carpeta temporal o guardar URL)
+     * Registrar una evidencia en Supabase Storage o guardar una URL externa.
      */
     public function store(Request $request)
     {
+        $soloFotosActividad = $request->input('tipo_evidencia') === 'Actividades con foto';
+        $reglaArchivo = $soloFotosActividad
+            ? 'file|image|mimes:jpg,jpeg,png,webp,gif|max:15360'
+            : 'file|mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg,webp,gif|max:15360';
+
         $validated = $request->validate([
             'id_expediente' => 'nullable|integer|exists:expediente_efsrt,id_expediente',
             'id_estudiante' => 'required_without:id_expediente|integer|exists:estudiantes,id_estudiante',
@@ -73,22 +82,52 @@ class EvidenciaEfsrtController extends Controller
                 Rule::in(self::TIPOS_EVIDENCIA),
             ],
             'titulo_evidencia' => 'nullable|string|max:150',
-            'archivo' => 'nullable|file|mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg,webp,gif|max:15360',
+            'archivo' => "nullable|{$reglaArchivo}",
             'archivos' => 'sometimes|array|min:1',
-            'archivos.*' => 'file|mimes:pdf,doc,docx,xls,xlsx,png,jpg,jpeg,webp,gif|max:15360',
+            'archivos.*' => $reglaArchivo,
             'ruta_archivo_o_url' => 'nullable|string|max:255',
         ]);
 
-        $idExpediente = $validated['id_expediente'] ?? DB::table('expediente_efsrt')
-            ->where('id_estudiante', $validated['id_estudiante'])
-            ->where('id_modulo', $validated['id_modulo'])
-            ->orderByDesc('id_expediente')
-            ->value('id_expediente');
+        if (
+            $soloFotosActividad
+            && !$request->hasFile('archivo')
+            && !$request->hasFile('archivos')
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Adjunta al menos una foto de las actividades realizadas.',
+            ], 422);
+        }
+
+        $idExpediente = $validated['id_expediente'] ?? null;
+        if ($idExpediente !== null) {
+            $expediente = DB::table('expediente_efsrt')
+                ->where('id_expediente', $idExpediente)
+                ->first();
+
+            if (
+                !$expediente
+                || (isset($validated['id_estudiante'])
+                    && (int) $expediente->id_estudiante !== (int) $validated['id_estudiante'])
+                || (isset($validated['id_modulo'])
+                    && (int) $expediente->id_modulo !== (int) $validated['id_modulo'])
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'El expediente no corresponde al estudiante y módulo seleccionados.',
+                ], 422);
+            }
+        } elseif (isset($validated['id_estudiante'], $validated['id_modulo'])) {
+            $idExpediente = $this->resolverOCrearExpediente(
+                (int) $validated['id_estudiante'],
+                (int) $validated['id_modulo']
+            );
+        }
 
         if (!$idExpediente) {
             return response()->json([
                 'success' => false,
-                'message' => 'No existe un expediente para el estudiante y módulo seleccionados.',
+                'message' => 'No se encontró una asignación activa para crear el expediente del estudiante y módulo seleccionados.',
             ], 422);
         }
 
@@ -107,18 +146,18 @@ class EvidenciaEfsrtController extends Controller
         }
 
         $rutasGuardadas = [];
+        $almacenamiento = app(SupabaseStorage::class);
         try {
-            $evidencias = DB::transaction(function () use ($archivos, $validated, $idExpediente, $request, &$rutasGuardadas) {
+            foreach ($archivos as $archivo) {
+                $rutasGuardadas[] = $almacenamiento->upload($archivo, 'evidencias_temp');
+            }
+
+            $evidencias = DB::transaction(function () use ($rutasGuardadas, $validated, $idExpediente, $request) {
                 $titulo = $validated['titulo_evidencia']
                     ?? $validated['tipo_evidencia'];
                 $evidencias = collect();
 
-                foreach ($archivos as $archivo) {
-                    $ruta = $archivo->store('evidencias_temp', 'public');
-                    if (!$ruta) {
-                        throw new \RuntimeException('No se pudo guardar un archivo de evidencia.');
-                    }
-                    $rutasGuardadas[] = $ruta;
+                foreach ($rutasGuardadas as $ruta) {
                     $evidencias->push(EvidenciaEfsrt::create([
                         'id_expediente' => $idExpediente,
                         'tipo_evidencia' => $validated['tipo_evidencia'],
@@ -141,8 +180,8 @@ class EvidenciaEfsrtController extends Controller
                 return $evidencias;
             });
         } catch (\Throwable $error) {
-            if ($rutasGuardadas) {
-                Storage::disk('public')->delete($rutasGuardadas);
+            foreach ($rutasGuardadas as $ruta) {
+                $almacenamiento->delete($ruta);
             }
             throw $error;
         }
@@ -158,11 +197,124 @@ class EvidenciaEfsrtController extends Controller
             ];
         })->values();
 
+        $expediente = DB::table('expediente_efsrt')
+            ->where('id_expediente', $idExpediente)
+            ->first();
+        $estudiante = $expediente
+            ? DB::table('estudiantes')->where('id_estudiante', $expediente->id_estudiante)->first()
+            : null;
+        $nombreEstudiante = trim(($estudiante->nombres ?? '') . ' ' . ($estudiante->apellidos ?? ''));
+        $destinatarios = User::query()->where('id_rol', 1)->get();
+        if (
+            $expediente
+            && Schema::hasColumn('expediente_efsrt', 'id_docente_asesor')
+            && !empty($expediente->id_docente_asesor)
+        ) {
+            $docente = User::find((int) $expediente->id_docente_asesor);
+            if ($docente) {
+                $destinatarios->push($docente);
+            }
+        }
+        NotificadorEfsrt::enviarAUsuarios(
+            $destinatarios,
+            (int) $request->user()->getAuthIdentifier(),
+            'evidencias',
+            'Nueva evidencia EFSRT',
+            sprintf(
+                '%s envió %s para %s.',
+                $nombreEstudiante ?: 'Un estudiante',
+                $validated['tipo_evidencia'],
+                $validated['titulo_evidencia'] ?? $validated['tipo_evidencia']
+            ),
+            'Evaluación de Evidencias'
+        );
+
         return response()->json([
             'success' => true,
             'message' => 'Evidencia registrada correctamente.',
             'data' => $datos->count() === 1 ? $datos->first() : $datos,
         ], 201);
+    }
+
+    private function resolverOCrearExpediente(int $idEstudiante, int $idModulo): ?int
+    {
+        if (
+            !Schema::hasTable('asignacion_asesores')
+            || !Schema::hasColumn('expediente_efsrt', 'id_estudiante')
+            || !Schema::hasColumn('expediente_efsrt', 'id_modulo')
+            || !Schema::hasColumn('expediente_efsrt', 'id_expediente')
+        ) {
+            return null;
+        }
+
+        return DB::transaction(function () use ($idEstudiante, $idModulo) {
+            $asignacionQuery = DB::table('asignacion_asesores')
+                ->where('id_estudiante', $idEstudiante)
+                ->where('id_modulo', $idModulo);
+            if (Schema::hasColumn('asignacion_asesores', 'id_asignacion')) {
+                $asignacionQuery->orderByDesc('id_asignacion');
+            }
+            $asignacion = $asignacionQuery->lockForUpdate()->first();
+
+            if (!$asignacion) {
+                return null;
+            }
+
+            $expedienteQuery = DB::table('expediente_efsrt')
+                ->where('id_estudiante', $idEstudiante)
+                ->where('id_modulo', $idModulo);
+            if (Schema::hasColumn('expediente_efsrt', 'id_expediente')) {
+                $expedienteQuery->orderByDesc('id_expediente');
+            }
+            $idExistente = $expedienteQuery->value('id_expediente');
+            if ($idExistente !== null) {
+                return (int) $idExistente;
+            }
+
+            $datos = [
+                'id_estudiante' => $idEstudiante,
+                'id_modulo' => $idModulo,
+            ];
+            $columnasExpediente = Schema::getColumnListing('expediente_efsrt');
+            $columnasAsignacion = Schema::getColumnListing('asignacion_asesores');
+
+            foreach ([
+                'id_docente_asesor' => 'id_docente',
+                'id_empresa' => 'id_empresa',
+                'id_representante_empresa' => 'id_representante_empresa',
+                'periodo_academico' => 'periodo_academico',
+                'fecha_inicio' => 'fecha_inicio',
+            ] as $columnaExpediente => $columnaAsignacion) {
+                if (
+                    in_array($columnaExpediente, $columnasExpediente, true)
+                    && in_array($columnaAsignacion, $columnasAsignacion, true)
+                    && $asignacion->{$columnaAsignacion} !== null
+                ) {
+                    $datos[$columnaExpediente] = $asignacion->{$columnaAsignacion};
+                }
+            }
+
+            if (in_array('estado_efsrt', $columnasExpediente, true)) {
+                $datos['estado_efsrt'] = 'No efectuó';
+            }
+            if (in_array('horas_acumuladas', $columnasExpediente, true)) {
+                $datos['horas_acumuladas'] = 0;
+            }
+            if (in_array('horas_requeridas', $columnasExpediente, true)) {
+                $datos['horas_requeridas'] = 160;
+            }
+            if (in_array('portafolio_fisico_revisado', $columnasExpediente, true)) {
+                $datos['portafolio_fisico_revisado'] = false;
+            }
+            if (in_array('created_at', $columnasExpediente, true)) {
+                $datos['created_at'] = now();
+            }
+            if (in_array('updated_at', $columnasExpediente, true)) {
+                $datos['updated_at'] = now();
+            }
+
+            return (int) DB::table('expediente_efsrt')->insertGetId($datos, 'id_expediente');
+        });
     }
 
     /**
@@ -199,6 +351,14 @@ class EvidenciaEfsrtController extends Controller
             ], 404);
         }
 
+        $soloFotosActividad = $request->input(
+            'tipo_evidencia',
+            $evidencia->tipo_evidencia
+        ) === 'Actividades con foto';
+        $reglaArchivo = $soloFotosActividad
+            ? 'nullable|file|image|mimes:jpg,jpeg,png,webp,gif|max:10240'
+            : 'nullable|file|mimes:pdf,doc,docx,png,jpg,jpeg|max:10240';
+
         $request->validate([
             'id_expediente' => 'sometimes|integer',
             'tipo_evidencia' => [
@@ -208,29 +368,41 @@ class EvidenciaEfsrtController extends Controller
                 Rule::in(self::TIPOS_EVIDENCIA),
             ],
             'titulo_evidencia' => 'sometimes|string|max:150',
-            'archivo' => 'nullable|file|mimes:pdf,doc,docx,png,jpg,jpeg|max:10240',
+            'archivo' => $reglaArchivo,
             'ruta_archivo_o_url' => 'nullable|string|max:255'
         ]);
 
-        $rutaFinal = $evidencia->ruta_archivo_o_url;
+        $rutaAnterior = $evidencia->ruta_archivo_o_url;
+        $rutaFinal = $rutaAnterior;
+        $rutaNueva = null;
 
-        // Si envían un nuevo archivo físico
         if ($request->hasFile('archivo')) {
-            // Eliminar el archivo anterior si era físico en storage
-            if (Storage::disk('public')->exists($evidencia->ruta_archivo_o_url)) {
-                Storage::disk('public')->delete($evidencia->ruta_archivo_o_url);
-            }
-            $rutaFinal = $request->file('archivo')->store('evidencias_temp', 'public');
+            $rutaNueva = app(SupabaseStorage::class)->upload(
+                $request->file('archivo'),
+                'evidencias_temp'
+            );
+            $rutaFinal = $rutaNueva;
         } elseif ($request->filled('ruta_archivo_o_url')) {
             $rutaFinal = $request->ruta_archivo_o_url;
         }
 
-        $evidencia->update([
-            'id_expediente' => $request->input('id_expediente', $evidencia->id_expediente),
-            'tipo_evidencia' => $request->input('tipo_evidencia', $evidencia->tipo_evidencia),
-            'titulo_evidencia' => $request->input('titulo_evidencia', $evidencia->titulo_evidencia),
-            'ruta_archivo_o_url' => $rutaFinal,
-        ]);
+        try {
+            $evidencia->update([
+                'id_expediente' => $request->input('id_expediente', $evidencia->id_expediente),
+                'tipo_evidencia' => $request->input('tipo_evidencia', $evidencia->tipo_evidencia),
+                'titulo_evidencia' => $request->input('titulo_evidencia', $evidencia->titulo_evidencia),
+                'ruta_archivo_o_url' => $rutaFinal,
+            ]);
+        } catch (\Throwable $error) {
+            if ($rutaNueva) {
+                app(SupabaseStorage::class)->delete($rutaNueva);
+            }
+            throw $error;
+        }
+
+        if ($rutaAnterior !== $rutaFinal) {
+            $this->eliminarArchivoAlmacenado($rutaAnterior);
+        }
 
         return response()->json([
             'success' => true,
@@ -253,10 +425,7 @@ class EvidenciaEfsrtController extends Controller
             ], 404);
         }
 
-        // Eliminar archivo físico de storage si existe y no es una URL externa
-        if (Storage::disk('public')->exists($evidencia->ruta_archivo_o_url)) {
-            Storage::disk('public')->delete($evidencia->ruta_archivo_o_url);
-        }
+        $this->eliminarArchivoAlmacenado($evidencia->ruta_archivo_o_url);
 
         $evidencia->delete();
 
@@ -264,5 +433,25 @@ class EvidenciaEfsrtController extends Controller
             'success' => true,
             'message' => 'Evidencia eliminada correctamente'
         ], 200);
+    }
+
+    private function eliminarArchivoAlmacenado(?string $ruta): void
+    {
+        if (!$ruta || app(SupabaseStorage::class)->delete($ruta)) {
+            return;
+        }
+
+        if (filter_var($ruta, FILTER_VALIDATE_URL)) {
+            return;
+        }
+
+        $rutaLocal = ltrim($ruta, '/');
+        if (str_starts_with($rutaLocal, 'storage/')) {
+            $rutaLocal = substr($rutaLocal, strlen('storage/'));
+        }
+
+        if (Storage::disk('public')->exists($rutaLocal)) {
+            Storage::disk('public')->delete($rutaLocal);
+        }
     }
 }

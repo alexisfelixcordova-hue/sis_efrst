@@ -5,8 +5,8 @@ namespace Tests\Feature;
 use App\Models\User;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Schema;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\DB;
 use Laravel\Sanctum\Sanctum;
@@ -47,7 +47,12 @@ class UsuarioFotoTest extends TestCase
             $table->timestamps();
         });
 
-        Storage::fake('public');
+        config([
+            'services.supabase.url' => 'https://supabase.test',
+            'services.supabase.bucket' => 'efsrt-test',
+            'services.supabase.service_role_key' => 'test-service-role-key',
+        ]);
+        Http::fake(['*' => Http::response([], 200)]);
         $this->schemaPreparado = true;
     }
 
@@ -56,7 +61,6 @@ class UsuarioFotoTest extends TestCase
         if ($this->schemaPreparado) {
             Schema::dropIfExists('usuarios');
             Schema::dropIfExists('roles');
-            Storage::disk('public')->deleteDirectory('perfiles');
         }
 
         parent::tearDown();
@@ -86,9 +90,12 @@ class UsuarioFotoTest extends TestCase
         ])->assertCreated();
 
         $foto = $response->json('data.foto_perfil');
-        $this->assertStringStartsWith('/storage/perfiles/', $foto);
-        Storage::disk('public')->assertExists(substr($foto, strlen('/storage/')));
+        $this->assertStringStartsWith(
+            'https://supabase.test/storage/v1/object/public/efsrt-test/perfiles/',
+            $foto
+        );
         $this->assertSame($foto, \Illuminate\Support\Facades\DB::table('usuarios')->value('foto_perfil'));
+        Http::assertSentCount(1);
     }
 
     public function test_create_rejects_invalid_dni_phone_and_names_with_spanish_errors(): void

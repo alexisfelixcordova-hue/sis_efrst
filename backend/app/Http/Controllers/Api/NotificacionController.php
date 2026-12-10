@@ -14,6 +14,9 @@ class NotificacionController extends Controller
         'revisiones' => true,
         'sistema' => false,
         'asignaciones' => true,
+        'estudiantes' => true,
+        'evidencias' => true,
+        'proyectos' => true,
     ];
 
     public function index(Request $request)
@@ -72,13 +75,16 @@ class NotificacionController extends Controller
     public function actualizarPreferencias(Request $request)
     {
         $validacion = $request->validate([
-            'preferencias' => 'required|array:login,clave,constancias,revisiones,sistema,asignaciones',
+            'preferencias' => 'required|array:login,clave,constancias,revisiones,sistema,asignaciones,estudiantes,evidencias,proyectos',
             'preferencias.login' => 'sometimes|boolean',
             'preferencias.clave' => 'sometimes|boolean',
             'preferencias.constancias' => 'sometimes|boolean',
             'preferencias.revisiones' => 'sometimes|boolean',
             'preferencias.sistema' => 'sometimes|boolean',
             'preferencias.asignaciones' => 'sometimes|boolean',
+            'preferencias.estudiantes' => 'sometimes|boolean',
+            'preferencias.evidencias' => 'sometimes|boolean',
+            'preferencias.proyectos' => 'sometimes|boolean',
         ]);
 
         $preferencias = array_merge(

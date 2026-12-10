@@ -1,7 +1,11 @@
 import axios from 'axios';
 
+const apiBaseUrl =
+    import.meta.env.VITE_API_URL?.trim() ||
+    (import.meta.env.DEV ? 'http://127.0.0.1:8000/api' : '/api');
+
 const api = axios.create({
-    baseURL: (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000/api').replace(/\/+$/, ''),
+    baseURL: apiBaseUrl.replace(/\/+$/, ''),
     timeout: 20000,
     headers: {
         'Content-Type': 'application/json',
@@ -15,6 +19,11 @@ const peticionesEnCurso = new Map();
 
 const TTL_POR_RUTA = [
     ['/dashboard/resumen', 30 * 1000],
+    ['/apps/notas', 10 * 60 * 1000],
+    ['/apps/archivos', 10 * 60 * 1000],
+    ['/apps/contactos', 10 * 60 * 1000],
+    ['/proyectos', 10 * 60 * 1000],
+    ['/calendario', 5 * 60 * 1000],
     ['/modulos-profesionales', 30 * 60 * 1000],
     ['/estudiantes', 10 * 60 * 1000],
     ['/docentes', 10 * 60 * 1000],
@@ -110,17 +119,19 @@ export function clearApiCache() {
 }
 
 const RUTAS_RELACIONADAS = {
-    estudiantes: ['/estudiantes', '/expedientes', '/constancias', '/reportes', '/mis-alumnos', '/dashboard/resumen'],
+    apps: ['/apps/notas', '/apps/archivos', '/apps/contactos'],
+    proyectos: ['/proyectos'],
+    estudiantes: ['/estudiantes', '/expedientes', '/constancias', '/constancias-efsrt', '/reportes', '/mis-alumnos', '/dashboard/resumen'],
     docentes: ['/docentes', '/estudiantes', '/expedientes', '/mis-alumnos', '/reportes', '/dashboard/resumen'],
     empresas: ['/empresas'],
     'modulos-profesionales': ['/modulos-profesionales', '/expedientes', '/reportes', '/dashboard/resumen'],
     expedientes: ['/expedientes', '/constancias', '/constancias-efsrt', '/reportes', '/mis-alumnos', '/dashboard/resumen'],
     evidencias: ['/evidencias', '/expedientes', '/constancias', '/reportes', '/dashboard/resumen'],
-    'evidencias-efsrt': ['/evidencias-efsrt', '/evidencias', '/expedientes', '/constancias', '/reportes', '/dashboard/resumen'],
-    efsrt: ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],
-    'calificaciones-efsrt': ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],
-    calificaciones: ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],
-    'evaluaciones-efsrt': ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/mis-alumnos', '/dashboard/resumen'],
+    'evidencias-efsrt': ['/evidencias-efsrt', '/evidencias', '/expedientes', '/constancias', '/constancias-efsrt', '/reportes', '/dashboard/resumen'],
+    efsrt: ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/constancias-efsrt', '/mis-alumnos', '/dashboard/resumen'],
+    'calificaciones-efsrt': ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/constancias-efsrt', '/mis-alumnos', '/dashboard/resumen'],
+    calificaciones: ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/constancias-efsrt', '/mis-alumnos', '/dashboard/resumen'],
+    'evaluaciones-efsrt': ['/efsrt', '/calificaciones-efsrt', '/calificaciones', '/evaluaciones-efsrt', '/estudiantes', '/expedientes', '/constancias-efsrt', '/mis-alumnos', '/dashboard/resumen'],
     constancias: ['/constancias', '/expedientes', '/reportes', '/dashboard/resumen'],
     'constancias-efsrt': ['/constancias', '/expedientes', '/reportes', '/dashboard/resumen'],
     'asignaciones-asesores': ['/asignaciones-asesores', '/docentes', '/mis-alumnos', '/expedientes', '/reportes', '/dashboard/resumen'],
@@ -225,16 +236,24 @@ const esAdministrador = (usuario) =>
 
 export async function precargarDatosBase(usuario) {
     const administrador = esAdministrador(usuario);
+    const appsCriticas = [
+        ['/proyectos', () => api.get('/proyectos')],
+        ['/apps/notas', () => api.get('/apps/notas')],
+        ['/apps/archivos', () => api.get('/apps/archivos')],
+        ['/apps/contactos', () => api.get('/apps/contactos')],
+        ['/calendario', () => api.get('/calendario')],
+    ];
     const criticas = administrador
         ? [
             ['/reportes/estadisticas', () => api.get('/reportes/estadisticas', { params: { periodo: 'Sem' } })],
             ['/docentes', () => api.get('/docentes', { params: { all: true } })],
             ['/estudiantes', () => api.get('/estudiantes', { params: { all: true } })],
             ['/constancias-efsrt', () => api.get('/constancias-efsrt')],
+            ...appsCriticas,
         ]
         : [
             ['/mis-alumnos', () => api.get('/mis-alumnos')],
-            ['/proyectos', () => api.get('/proyectos')],
+            ...appsCriticas,
         ];
     const secundarias = administrador
         ? [

@@ -104,7 +104,7 @@ function ItemMenu({
   );
 
   return (
-    <li className="relative">
+    <li className="sidebar-menu-item relative">
       {tieneSubmenu ? (
         <div className={claseFila}>
           <button
@@ -315,7 +315,6 @@ function Sidebar({
     { nombre: "Evaluación de Evidencias", icono: ClipboardCheck },
     { nombre: "Calificar Estudiante", icono: CheckCircle2 },
     { nombre: "Empresas Asignadas", icono: Building2 },
-    { nombre: "Reportes", icono: BarChart3 },
   ];
 
   // Selección estricta del menú según la BD
@@ -392,40 +391,55 @@ function Sidebar({
       <aside
         aria-label="Menú principal"
         data-colapsado={colapsado ? "true" : "false"}
-        className={`fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] shrink-0 flex-col -translate-x-full transition-[width,transform,margin] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] lg:relative lg:z-auto lg:my-2 lg:ml-2 lg:mr-2 lg:h-[calc(100dvh-1rem)] lg:min-h-0 lg:translate-x-0 lg:rounded-2xl lg:shadow-xl lg:shadow-slate-900/5 ${
+        className={`sidebar-shell fixed inset-y-0 left-0 z-50 flex w-[min(18rem,88vw)] shrink-0 flex-col -translate-x-full transition-[width,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] lg:relative lg:z-auto lg:h-dvh lg:min-h-0 lg:translate-x-0 ${
           colapsado ? "lg:w-[4.75rem] lg:px-2.5" : "lg:w-64"
         } ${mobileOpen ? "translate-x-0" : ""} ${
           darkMode
-            ? "bg-[#1e293b] border-gray-700/80 text-gray-300"
-            : "bg-white border-gray-200/70 text-gray-600"
-        } border-r p-4 select-none lg:border motion-reduce:transition-none`}
+            ? "bg-[#0b1b3a] border-[#1e335c] text-gray-300"
+            : "bg-white border-slate-200 text-gray-600"
+        } border-r px-4 pb-4 pt-0 select-none motion-reduce:transition-none`}
       >
-        {/* Botón para contraer / expandir (solo escritorio) */}
-        <button
-          type="button"
-          onClick={alternarColapsado}
-          aria-label={colapsado ? "Expandir menú" : "Contraer menú"}
-          aria-expanded={!colapsado}
-          title={`${colapsado ? "Expandir" : "Contraer"} menú (Ctrl + B)`}
-          className={`absolute -right-2 top-16 z-10 hidden h-10 w-6 cursor-pointer place-items-center rounded-r-xl rounded-l-lg border shadow-md transition-all duration-300 hover:w-7 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9f2637]/50 lg:grid motion-reduce:transition-none ${
-            darkMode
-              ? "border-gray-600 bg-slate-800 text-gray-300 hover:bg-slate-700 hover:text-white"
-              : "border-gray-200 bg-white text-gray-500 hover:bg-rose-50 hover:text-[#7f1d1d]"
-          }`}
-        >
-          <ChevronRight
-            className={`h-3.5 w-3.5 transition-transform duration-300 ${colapsado ? "" : "rotate-180"}`}
-          />
-        </button>
-
+        <style>{`
+          @keyframes sidebar-soft-in {
+            from { opacity: .84; }
+            to { opacity: 1; }
+          }
+          @keyframes sidebar-item-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+          }
+          @keyframes sidebar-toggle-in {
+            from { opacity: .5; }
+            to { opacity: 1; }
+          }
+          .sidebar-shell { animation: sidebar-soft-in .32s ease-out both; }
+          .sidebar-shell[data-colapsado="false"] .sidebar-menu-item {
+            animation: sidebar-item-in .32s ease-out both;
+          }
+          .sidebar-shell .sidebar-collapse-toggle {
+            animation: sidebar-toggle-in .35s cubic-bezier(.22,1,.36,1) both;
+          }
+          .sidebar-shell .sidebar-collapse-toggle:hover {
+            transform: scale(1.08);
+          }
+          .sidebar-shell .sidebar-collapse-toggle:active {
+            transform: scale(.92);
+          }
+          @media (prefers-reduced-motion: reduce) {
+            .sidebar-shell, .sidebar-shell .sidebar-menu-item, .sidebar-shell .sidebar-collapse-toggle {
+              animation: none !important;
+              transition: none !important;
+            }
+          }
+        `}</style>
         {/* BRAND / LOGO */}
         <div
-          className={`flex items-center justify-between pb-1.5 pt-0.5 px-1 border-b border-gray-200/50 dark:border-gray-700/50 mb-1.5 ${
+          className={`mb-1.5 flex items-center justify-between border-b border-gray-200/50 px-1 pb-1.5 pt-0.5 dark:border-gray-700/50 ${
             colapsado ? "lg:justify-center lg:px-0" : ""
           }`}
         >
           <div className="flex items-center gap-2">
-            <div className="group relative grid w-11 h-11 shrink-0 place-items-center">
+            <div className="group relative grid h-11 w-11 shrink-0 place-items-center">
               <span
                 aria-hidden="true"
                 className="absolute inset-0 rounded-full border border-[#7f1d1d]/20 transition-all duration-500 group-hover:rotate-45 group-hover:scale-125 group-hover:border-[#7f1d1d]/40 motion-reduce:transition-none"
@@ -436,11 +450,28 @@ function Sidebar({
                 className="relative h-full w-full object-contain transition-transform duration-500 group-hover:scale-110 motion-reduce:transition-none"
               />
             </div>
-            <span className={`font-extrabold tracking-tight text-base truncate ${colapsado ? "lg:hidden" : ""}`}>
+            <span className={`truncate text-base font-extrabold tracking-tight ${colapsado ? "lg:hidden" : ""}`}>
               <span className={darkMode ? "text-slate-200" : "text-[#0b1b3a]"}>ANDRES</span>
               <span className={darkMode ? "text-slate-300" : "text-[#7f1d1d]"}>ACD</span>
             </span>
           </div>
+          {/* Botón para contraer / expandir (solo escritorio) */}
+          <button
+            type="button"
+            onClick={alternarColapsado}
+            aria-label={colapsado ? "Expandir menú" : "Contraer menú"}
+            aria-expanded={!colapsado}
+            title={`${colapsado ? "Expandir" : "Contraer"} menú (Ctrl + B)`}
+            className={`sidebar-collapse-toggle absolute -right-2 top-16 z-10 hidden h-10 w-6 cursor-pointer place-items-center rounded-r-xl rounded-l-lg border shadow-md transition-all duration-300 hover:w-7 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#9f2637]/50 lg:grid motion-reduce:transition-none ${
+              darkMode
+                ? "border-gray-600 bg-slate-800 text-gray-300 hover:bg-slate-700 hover:text-white"
+                : "border-gray-200 bg-white text-gray-500 hover:bg-rose-50 hover:text-[#7f1d1d]"
+            }`}
+          >
+            <ChevronRight
+              className={`h-3.5 w-3.5 transition-transform duration-300 ${colapsado ? "" : "rotate-180"}`}
+            />
+          </button>
           <button
             type="button"
             onClick={onClose}

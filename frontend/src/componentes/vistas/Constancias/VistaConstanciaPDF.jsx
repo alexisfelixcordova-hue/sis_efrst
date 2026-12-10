@@ -126,11 +126,10 @@ export default function VistaConstanciaPDF({
 }) {
   const idEstudiante = estudiante?.id_estudiante;
   const idModulo = estudiante?.id_modulo;
-  const numeroModulo = Number(
-    estudiante?.numero_modulo ?? estudiante?.id_modulo ?? 1
-  );
-  const requiereContinuacion = numeroModulo === 1 || numeroModulo === 2;
-  const claveDetalle = idEstudiante && idModulo ? `${idEstudiante}:${idModulo}` : '';
+  const idExpediente = estudiante?.id_expediente;
+  const claveDetalle = idEstudiante && idModulo
+    ? `${idEstudiante}:${idModulo}:${idExpediente ?? ''}`
+    : '';
   const [detalleCargado, setDetalleCargado] = useState({ clave: '', data: null, error: '' });
   const detalle = detalleCargado.clave === claveDetalle ? detalleCargado.data : null;
   const cargandoDetalle = Boolean(claveDetalle) && detalleCargado.clave !== claveDetalle;
@@ -158,7 +157,10 @@ export default function VistaConstanciaPDF({
 
     let activo = true;
     api
-      .get(`/constancias-efsrt/detalle/${encodeURIComponent(idEstudiante)}/${encodeURIComponent(idModulo)}`)
+      .get(
+        `/constancias-efsrt/detalle/${encodeURIComponent(idEstudiante)}/${encodeURIComponent(idModulo)}`,
+        { params: idExpediente ? { id_expediente: idExpediente } : {} }
+      )
       .then(({ data }) => {
         if (!activo) return;
         if (!data?.data?.id_estudiante || !data?.data?.id_expediente) {
@@ -185,7 +187,7 @@ export default function VistaConstanciaPDF({
     return () => {
       activo = false;
     };
-  }, [idEstudiante, idModulo, claveDetalle]);
+  }, [idEstudiante, idModulo, idExpediente, claveDetalle]);
 
   useEffect(() => {
     if (
@@ -669,8 +671,8 @@ export default function VistaConstanciaPDF({
                   <td className="az2">INDICADORES DE LOGRO</td>
                 </tr>
                 <tr className="h-comp">
-                  <td className="sin-b" style={{ borderBottomStyle: 'hidden' }}>{d.competencia}</td>
-                  <td style={{ borderBottomStyle: 'hidden', fontWeight: 400 }}>
+                  <td className="sin-b">{d.competencia}</td>
+                  <td style={{ fontWeight: 400 }}>
                     {indicadores.map((txt, i) => (
                       <div className="vi" key={i}>
                         <span className="vi-b">▪</span>
@@ -705,56 +707,7 @@ export default function VistaConstanciaPDF({
                   <td>HORAS:</td><td className="c">{d.horas}</td>
                   <td className="lbl">CRÉDITOS:</td><td className="c">{d.creditos}</td>
                 </tr>
-                {!requiereContinuacion && (
-                  <>
-                    <tr>
-                      <td>NOTA:</td><td className="c">{d.nota}</td>
-                      <td className="lbl" style={{ fontSize: '7pt', lineHeight: '8.55pt', verticalAlign: 'middle' }}>FECHA DE INFORME DE NOTA.</td>
-                      <td className="c">{formatearCorta(d.fechaNota)}</td>
-                    </tr>
-                    <tr>
-                      <td style={{ fontSize: '10pt', lineHeight: '12.2pt' }}>DOCENTE SUPERVISOR:</td>
-                      <td className="c" colSpan={3}>{d.supervisor}</td>
-                    </tr>
-                  </>
-                )}
-              </tbody>
-            </table>
-
-            {!requiereContinuacion && (
-              <>
-                <div className="vacio" />
-                <p style={{ textAlign: 'right' }}>San Agustín, {formatearFecha(d.fecha)}</p>
-                <div className="vacio" />
-                <table className="firmas">
-                  <colgroup>
-                    <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
-                    <col style={{ width: '116.05pt' }} /><col style={{ width: '34.05pt' }} />
-                    <col style={{ width: '125.05pt' }} />
-                  </colgroup>
-                  <tbody>
-                    <tr>
-                      <td className="l">Jefe de Unidad Académica</td>
-                      <td />
-                      <td className="l">Docente Supervisor</td>
-                      <td />
-                      <td className="l">Coordinador del Programa de Estudios</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </>
-            )}
-            </div>
-          )}
-
-          {requiereContinuacion && renderPagina(
-            <div className="cuerpo cuerpo-continuacion">
-              <table>
-                <colgroup>
-                  <col style={{ width: '109.15pt' }} /><col style={{ width: '104.3pt' }} />
-                  <col style={{ width: '107.2pt' }} /><col style={{ width: '118.55pt' }} />
-                </colgroup>
-                <tbody>
+                <>
                   <tr>
                     <td>NOTA:</td><td className="c">{d.nota}</td>
                     <td className="lbl" style={{ fontSize: '7pt', lineHeight: '8.55pt', verticalAlign: 'middle' }}>FECHA DE INFORME DE NOTA.</td>
@@ -764,27 +717,29 @@ export default function VistaConstanciaPDF({
                     <td style={{ fontSize: '10pt', lineHeight: '12.2pt' }}>DOCENTE SUPERVISOR:</td>
                     <td className="c" colSpan={3}>{d.supervisor}</td>
                   </tr>
-                </tbody>
-              </table>
-              <div className="vacio" />
-              <p style={{ textAlign: 'right' }}>San Agustín, {formatearFecha(d.fecha)}</p>
-              <div className="vacio" />
-              <table className="firmas">
-                <colgroup>
-                  <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
-                  <col style={{ width: '116.05pt' }} /><col style={{ width: '34.05pt' }} />
-                  <col style={{ width: '125.05pt' }} />
-                </colgroup>
-                <tbody>
-                  <tr>
-                    <td className="l">Jefe de Unidad Académica</td>
-                    <td />
-                    <td className="l">Docente Supervisor</td>
-                    <td />
-                    <td className="l">Coordinador del Programa de Estudios</td>
-                  </tr>
-                </tbody>
-              </table>
+                </>
+              </tbody>
+            </table>
+
+            <div className="vacio" />
+            <p style={{ textAlign: 'right' }}>San Agustín, {formatearFecha(d.fecha)}</p>
+            <div className="vacio" />
+            <table className="firmas">
+              <colgroup>
+                <col style={{ width: '115.95pt' }} /><col style={{ width: '34.1pt' }} />
+                <col style={{ width: '116.05pt' }} /><col style={{ width: '34.05pt' }} />
+                <col style={{ width: '125.05pt' }} />
+              </colgroup>
+              <tbody>
+                <tr>
+                  <td className="l">Jefe de Unidad Académica</td>
+                  <td />
+                  <td className="l">Docente Supervisor</td>
+                  <td />
+                  <td className="l">Coordinador del Programa de Estudios</td>
+                </tr>
+              </tbody>
+            </table>
             </div>
           )}
         </div>

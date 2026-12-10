@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Support\SupabaseStorage;
 use App\Support\NotificadorEfsrt;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -146,6 +147,24 @@ class ExpedienteController extends Controller
             }
         }
 
+        if (
+            Schema::hasColumn('expediente_efsrt', 'id_docente_asesor')
+            && Schema::hasTable('usuarios')
+            && Schema::hasColumn('usuarios', 'id_usuario')
+        ) {
+            $query->leftJoin(
+                'usuarios as docente_asesor',
+                'docente_asesor.id_usuario',
+                '=',
+                'exp.id_docente_asesor'
+            );
+            foreach (['nombres', 'apellidos'] as $campo) {
+                if (Schema::hasColumn('usuarios', $campo)) {
+                    $columnas[] = "docente_asesor.$campo as docente_asesor_$campo";
+                }
+            }
+        }
+
         $query->select($columnas);
         if (Schema::hasColumn('expediente_efsrt', 'id_modulo')) {
             $query->orderBy('exp.id_modulo');
@@ -228,6 +247,7 @@ class ExpedienteController extends Controller
             'estado_efsrt'  => 'nullable|string|max:50',
             'horas_acumuladas' => 'nullable|numeric|min:0',
             'detalle_evaluacion' => 'nullable|array',
+            'adjuntar_expediente' => 'sometimes|boolean',
             'evidencia'     => 'nullable',
             'portafolio_fisico_revisado' => 'sometimes|boolean',
         ]);
@@ -237,6 +257,16 @@ class ExpedienteController extends Controller
         $idModulo     = $validated['id_modulo'] ?? null;
 
         $notaValor = $validated['nota'] ?? $validated['calificacion'] ?? null;
+        if (
+            $request->boolean('adjuntar_expediente')
+            && (is_null($notaValor) || empty($validated['detalle_evaluacion']))
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Para adjuntar la evaluación debe enviar la nota final y el detalle de la rúbrica.',
+            ], 422);
+        }
+
         $columnaNota = collect(['nota', 'calificacion'])
             ->first(fn ($columna) => Schema::hasColumn('expediente_efsrt', $columna));
 
@@ -288,7 +318,7 @@ class ExpedienteController extends Controller
         }
 
         if (
-            array_key_exists('detalle_evaluacion', $validated)
+            (array_key_exists('detalle_evaluacion', $validated) || $request->boolean('adjuntar_expediente'))
             && !Schema::hasColumn('expediente_efsrt', 'detalle_evaluacion')
         ) {
             return response()->json([
@@ -322,7 +352,8 @@ class ExpedienteController extends Controller
             $datosActualizar[$columnaObservacion] = $observacion;
         }
 
-        if (array_key_exists('detalle_evaluacion', $validated)) {
+        $adjuntarExpediente = $request->boolean('adjuntar_expediente');
+        if (array_key_exists('detalle_evaluacion', $validated) || $adjuntarExpediente) {
             $detalleActual = $expediente->detalle_evaluacion ?? [];
             if (is_string($detalleActual)) {
                 $detalleActual = json_decode($detalleActual, true);
@@ -333,17 +364,22 @@ class ExpedienteController extends Controller
                 $detalleActual = [];
             }
 
-            $detalleEntrada = $validated['detalle_evaluacion'];
-            $tipoEvidencia = trim((string) ($detalleEntrada['tipo_evidencia'] ?? 'general'));
-            $tipoEvidencia = $tipoEvidencia !== '' ? $tipoEvidencia : 'general';
-            $porTipo = is_array($detalleActual['por_tipo'] ?? null)
-                ? $detalleActual['por_tipo']
-                : [];
-            $detalleTipoExistente = is_array($porTipo[$tipoEvidencia] ?? null)
-                ? $porTipo[$tipoEvidencia]
-                : [];
-            $porTipo[$tipoEvidencia] = array_merge($detalleTipoExistente, $detalleEntrada);
-            $detalleActual['por_tipo'] = $porTipo;
+            $detalleEntrada = $validated['detalle_evaluacion'] ?? [];
+            if ($adjuntarExpediente) {
+                $detalleActual['evaluacion_final'] = $detalleEntrada;
+                $detalleActual['adjuntado_expediente'] = true;
+            } elseif (array_key_exists('detalle_evaluacion', $validated)) {
+                $tipoEvidencia = trim((string) ($detalleEntrada['tipo_evidencia'] ?? 'general'));
+                $tipoEvidencia = $tipoEvidencia !== '' ? $tipoEvidencia : 'general';
+                $porTipo = is_array($detalleActual['por_tipo'] ?? null)
+                    ? $detalleActual['por_tipo']
+                    : [];
+                $detalleTipoExistente = is_array($porTipo[$tipoEvidencia] ?? null)
+                    ? $porTipo[$tipoEvidencia]
+                    : [];
+                $porTipo[$tipoEvidencia] = array_merge($detalleTipoExistente, $detalleEntrada);
+                $detalleActual['por_tipo'] = $porTipo;
+            }
 
             $datosActualizar['detalle_evaluacion'] = json_encode(
                 $detalleActual,
@@ -367,19 +403,26 @@ class ExpedienteController extends Controller
                 (bool) $validated['portafolio_fisico_revisado'];
         }
 
-        // Manejo de evidencia (archivo o texto/URL)
+        $colEvidencia = collect(['evidencia', 'archivo_evidencia', 'evidencia_url', 'ruta_evidencia'])
+            ->first(fn ($columna) => Schema::hasColumn('expediente_efsrt', $columna));
+        $evidenciaAnterior = $colEvidencia
+            ? ($expediente->{$colEvidencia} ?? null)
+            : null;
+        $rutaEvidenciaNueva = null;
+
         if ($request->hasFile('evidencia')) {
-            $rutaArchivo = $request->file('evidencia')->store('evidencias_efsrt', 'public');
-            $colEvidencia = collect(['evidencia', 'archivo_evidencia', 'evidencia_url', 'ruta_evidencia'])
-                ->first(fn ($c) => Schema::hasColumn('expediente_efsrt', $c));
-
-            if ($colEvidencia) {
-                $datosActualizar[$colEvidencia] = Storage::url($rutaArchivo);
+            if (!$colEvidencia) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'La base de datos no tiene una columna para guardar la evidencia del expediente.',
+                ], 503);
             }
+            $rutaEvidenciaNueva = app(SupabaseStorage::class)->upload(
+                $request->file('evidencia'),
+                'evidencias_efsrt'
+            );
+            $datosActualizar[$colEvidencia] = $rutaEvidenciaNueva;
         } elseif ($request->filled('evidencia')) {
-            $colEvidencia = collect(['evidencia', 'archivo_evidencia', 'evidencia_url', 'ruta_evidencia'])
-                ->first(fn ($c) => Schema::hasColumn('expediente_efsrt', $c));
-
             if ($colEvidencia) {
                 $datosActualizar[$colEvidencia] = $request->input('evidencia');
             }
@@ -389,17 +432,32 @@ class ExpedienteController extends Controller
             $datosActualizar['updated_at'] = now();
         }
 
-        if (!empty($datosActualizar)) {
-            $actualizador = DB::table('expediente_efsrt');
-            if ($idExpediente && $pkCol) {
-                $actualizador->where($pkCol, (int) $idExpediente);
-            } else {
-                $actualizador->where('id_estudiante', (int) $idEstudiante);
-                if ($idModulo && Schema::hasColumn('expediente_efsrt', 'id_modulo')) {
-                    $actualizador->where('id_modulo', (int) $idModulo);
+        try {
+            if (!empty($datosActualizar)) {
+                $actualizador = DB::table('expediente_efsrt');
+                if ($idExpediente && $pkCol) {
+                    $actualizador->where($pkCol, (int) $idExpediente);
+                } else {
+                    $actualizador->where('id_estudiante', (int) $idEstudiante);
+                    if ($idModulo && Schema::hasColumn('expediente_efsrt', 'id_modulo')) {
+                        $actualizador->where('id_modulo', (int) $idModulo);
+                    }
                 }
+                $actualizador->update($datosActualizar);
             }
-            $actualizador->update($datosActualizar);
+        } catch (\Throwable $error) {
+            if ($rutaEvidenciaNueva) {
+                app(SupabaseStorage::class)->delete($rutaEvidenciaNueva);
+            }
+            throw $error;
+        }
+
+        if (
+            $rutaEvidenciaNueva
+            && $evidenciaAnterior
+            && $evidenciaAnterior !== $rutaEvidenciaNueva
+        ) {
+            $this->eliminarEvidenciaAnterior((string) $evidenciaAnterior);
         }
 
         $expedienteActualizado = $query->first();
@@ -441,5 +499,25 @@ class ExpedienteController extends Controller
             'message' => 'Nota y evidencia registradas correctamente en el expediente del módulo.',
             'data'    => $expedienteActualizado,
         ], 200);
+    }
+
+    private function eliminarEvidenciaAnterior(string $ubicacion): void
+    {
+        if (app(SupabaseStorage::class)->delete($ubicacion)) {
+            return;
+        }
+
+        if (filter_var($ubicacion, FILTER_VALIDATE_URL)) {
+            return;
+        }
+
+        $ruta = parse_url($ubicacion, PHP_URL_PATH) ?: $ubicacion;
+        if (str_starts_with($ruta, '/storage/')) {
+            $ruta = substr($ruta, strlen('/storage/'));
+        }
+
+        if (Storage::disk('public')->exists($ruta)) {
+            Storage::disk('public')->delete($ruta);
+        }
     }
 }

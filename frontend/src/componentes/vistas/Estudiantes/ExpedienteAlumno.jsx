@@ -505,6 +505,10 @@ const normalizarModulo = (mod, indice = 0) => {
     ),
 
     docente: primerTexto(
+      mod?.docente_asesor_nombre,
+      [mod?.docente_asesor_nombres, mod?.docente_asesor_apellidos]
+        .filter(Boolean)
+        .join(" "),
       mod?.docente_responsable,
       mod?.docente_nombre,
       mod?.nombre_docente,
@@ -820,16 +824,12 @@ export default function ExpedienteAlumno({
         resModulos,
         resEv,
         resConstancias,
-        resCatalogoMod,
-        resEmpresas,
-        resDocentes,
       ] = await Promise.all([
         api.get(`/estudiantes/${idEstudiante}`).catch(() => null),
         api.get(`/estudiantes/${idEstudiante}/expediente-modulos`).catch(() => null),
         api
           .get("/evidencias-efsrt", {
             params: { id_estudiante: idEstudiante },
-            sinCache: true,
           })
           .catch((error) => {
             setAviso(
@@ -840,18 +840,19 @@ export default function ExpedienteAlumno({
             );
             return null;
           }),
-        api.get("/constancias-efsrt", { sinCache: true }).catch((error) => {
-          setAviso(
-            (actual) =>
-              actual ||
-              error?.response?.data?.message ||
-              "No se pudo consultar el estado de la constancia."
-          );
-          return null;
-        }),
-        api.get("/modulos_profesionales", { sinCache: true }).catch(() => null),
-        api.get("/empresas", { params: { per_page: 500, todos: 1 } }).catch(() => null),
-        api.get("/docentes", { params: { per_page: 500, todos: 1 } }).catch(() => null),
+        api
+          .get("/constancias-efsrt", {
+            params: { id_estudiante: idEstudiante },
+          })
+          .catch((error) => {
+            setAviso(
+              (actual) =>
+                actual ||
+                error?.response?.data?.message ||
+                "No se pudo consultar el estado de la constancia."
+            );
+            return null;
+          }),
       ]);
 
       let alumnoBackend = null;
@@ -864,30 +865,7 @@ export default function ExpedienteAlumno({
         setDetalle(alumnoBackend);
       }
 
-      let catalogoBD = MODULOS_CATALOGO;
-      if (resCatalogoMod) {
-        const rawCat = leerLista(resCatalogoMod);
-        if (rawCat.length > 0) {
-          catalogoBD = rawCat;
-        }
-      }
-
-      const [empresasBD, docentesBD] = [
-        leerLista(resEmpresas),
-        leerLista(resDocentes),
-      ];
-      const empresaPorId = new Map(
-        empresasBD.map((e) => [String(e.id_empresa ?? e.id), e])
-      );
-      const docentePorUsuario = new Map();
-      const docentePorOtro = new Map();
-      docentesBD.forEach((d) => {
-        if (d.id_usuario != null) docentePorUsuario.set(String(d.id_usuario), d);
-        [d.id_docente, d.id].forEach((v) => {
-          if (v != null && !docentePorOtro.has(String(v)))
-            docentePorOtro.set(String(v), d);
-        });
-      });
+      const catalogoBD = MODULOS_CATALOGO;
 
       let evidenciasAPI = [];
       if (resEv) {
@@ -1162,42 +1140,8 @@ export default function ExpedienteAlumno({
           revGuardada?.observaciones
         );
 
-        const empBD = empresaPorId.get(
-          String(
-            mod.id_empresa ??
-              asigLocal?.id_empresa ??
-              asigAnidada?.id_empresa ??
-              ""
-          )
-        );
-        const representanteBD = empBD?.representantes?.find(
-          (contacto) =>
-            String(contacto.id_representante_empresa) ===
-            String(mod.id_representante_empresa)
-        );
-        const docBD =
-          docentePorUsuario.get(
-            String(
-              mod.id_docente_asesor ??
-                asigLocal?.id_docente_asesor ??
-                asigAnidada?.id_docente_asesor ??
-                ""
-            )
-          ) ??
-          docentePorOtro.get(
-            String(
-              mod.id_docente_asesor ??
-                asigLocal?.id_docente_asesor ??
-                asigAnidada?.id_docente_asesor ??
-                ""
-            )
-          );
-
         const empresaFinal = primerTexto(
           mod.empresa_entidad,
-          empBD?.razon_social,
-          empBD?.nombre_comercial,
-          empBD?.nombre,
           asigLocal?.empresa_institucion,
           asigLocal?.empresa_nombre,
           asigLocal?.empresa,
@@ -1214,9 +1158,6 @@ export default function ExpedienteAlumno({
 
         const docenteFinal = primerTexto(
           mod.docente,
-          docBD
-            ? `${docBD.nombres || docBD.nombre || ""} ${docBD.apellidos || ""}`.trim()
-            : "",
           asigLocal?.docente_responsable,
           asigLocal?.docente_nombre,
           asigLocal?.asesor,
@@ -1242,6 +1183,7 @@ export default function ExpedienteAlumno({
           baseAlumno?.responsable,
           baseAlumno?.supervisor,
           baseAlumno?.jefe_inmediato,
+          mod.representante_empresa_nombre,
           empAnidada?.representante,
           empAnidada?.supervisor
         );
@@ -1275,8 +1217,7 @@ export default function ExpedienteAlumno({
 
         const ubicacionFinal = primerTexto(
           mod.lugar,
-          empBD?.direccion,
-          empBD?.ubicacion,
+          mod.empresa_direccion,
           asigLocal?.ubicacion,
           asigLocal?.lugar,
           expAnidado?.ubicacion,
@@ -1363,20 +1304,16 @@ export default function ExpedienteAlumno({
           docente: docenteFinal,
           responsable: supervisorFinal,
           representante_empresa_nombre: primerTexto(
-            mod.representante_empresa_nombre,
-            representanteBD?.nombre
+            mod.representante_empresa_nombre
           ),
           representante_empresa_cargo: primerTexto(
-            mod.representante_empresa_cargo,
-            representanteBD?.cargo
+            mod.representante_empresa_cargo
           ),
           representante_empresa_telefono: primerTexto(
-            mod.representante_empresa_telefono,
-            representanteBD?.telefono
+            mod.representante_empresa_telefono
           ),
           representante_empresa_correo: primerTexto(
-            mod.representante_empresa_correo,
-            representanteBD?.correo
+            mod.representante_empresa_correo
           ),
           fecha_inicio: fechaInicioFinal,
           fecha_fin: fechaFinFinal,
@@ -1867,6 +1804,20 @@ export default function ExpedienteAlumno({
                     Math.round((mod.horas_acumuladas / metaHoras) * 100)
                   )
                 : 0;
+              const horasFaltantes = Math.max(0, metaHoras - mod.horas_acumuladas);
+              const requisitosPendientes = [];
+              if (horasFaltantes > 0) {
+                requisitosPendientes.push(`${horasFaltantes} horas por completar`);
+              }
+              if (!mod.portafolio) {
+                requisitosPendientes.push("portafolio pendiente de revisión");
+              }
+              const resumenRequisitos = mod.constancia_emitida
+                ? "Módulo y constancia completados"
+                : requisitosPendientes.length > 0
+                  ? `Falta: ${requisitosPendientes.join(" · ")}`
+                  : "Requisitos cumplidos · constancia pendiente de emisión";
+              const requisitoCompleto = Boolean(mod.constancia_emitida);
 
               return (
                 <button
@@ -1948,6 +1899,20 @@ export default function ExpedienteAlumno({
                         {mod.evidencias.length} evidencias
                       </span>
                     </div>
+                    <span
+                      className={`flex items-start gap-1.5 rounded-xl px-2.5 py-2 text-[10px] leading-relaxed ${
+                        requisitoCompleto
+                          ? darkMode
+                            ? "bg-emerald-500/10 text-emerald-300"
+                            : "bg-emerald-50 text-emerald-700"
+                          : darkMode
+                            ? "bg-amber-500/10 text-amber-200"
+                            : "bg-amber-50 text-amber-800"
+                      }`}
+                    >
+                      {requisitoCompleto ? <CheckCircle2 size={13} className="mt-0.5 shrink-0" /> : <Info size={13} className="mt-0.5 shrink-0" />}
+                      <span>{resumenRequisitos}</span>
+                    </span>
                   </div>
                 </button>
               );

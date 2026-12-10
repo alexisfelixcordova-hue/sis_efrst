@@ -225,6 +225,9 @@ class AsignacionAsesorController extends Controller
             } elseif ($this->existeColumna('expediente_efsrt', 'calificacion')) {
                 $columnas[] = DB::raw('exp.calificacion as nota');
             }
+            if ($this->existeColumna('expediente_efsrt', 'detalle_evaluacion')) {
+                $columnas[] = 'exp.detalle_evaluacion';
+            }
         }
 
         $tieneEmpresaExpediente = $this->existeTabla('expediente_efsrt')
@@ -246,9 +249,6 @@ class AsignacionAsesorController extends Controller
             foreach ([
                 'ruc',
                 'estado_convenio',
-                'telefono',
-                'correo_electronico',
-                'direccion',
                 'supervisor_empresa_nombre',
                 'supervisor_empresa_cargo',
             ] as $columnaEmpresa) {
@@ -256,7 +256,16 @@ class AsignacionAsesorController extends Controller
                     $columnas[] = "emp.$columnaEmpresa";
                 }
             }
-            foreach (['telefono', 'correo_electronico', 'direccion'] as $columnaEmpresa) {
+            foreach ([
+                'telefono',
+                'correo_electronico',
+                'direccion',
+                'departamento',
+                'provincia',
+                'distrito',
+                'tipo_contribuyente',
+                'estado_convenio',
+            ] as $columnaEmpresa) {
                 if ($this->existeColumna('empresas_convenio', $columnaEmpresa)) {
                     $columnas[] = DB::raw(
                         "emp.$columnaEmpresa as empresa_$columnaEmpresa"
@@ -333,6 +342,32 @@ class AsignacionAsesorController extends Controller
                 ]);
             })
             ->values();
+
+        foreach ($alumnos as $alumno) {
+            $detalleEvaluacion = $alumno->detalle_evaluacion ?? null;
+            if (is_string($detalleEvaluacion)) {
+                $detalleEvaluacion = json_decode($detalleEvaluacion, true);
+            } elseif (is_object($detalleEvaluacion)) {
+                $detalleEvaluacion = (array) $detalleEvaluacion;
+            }
+
+            $detalleGeneral = is_array($detalleEvaluacion)
+                ? ($detalleEvaluacion['por_tipo']['general'] ?? [])
+                : [];
+            $rubricaAnteriorAdjuntada = is_array($detalleGeneral)
+                && collect($detalleGeneral)->contains(function ($criterio) {
+                    return is_array($criterio)
+                        && array_key_exists('criterio_id', $criterio)
+                        && array_key_exists('nivel', $criterio);
+                });
+
+            $alumno->adjuntado_expediente = (bool) ($alumno->adjuntado_expediente ?? false)
+                || (bool) (is_array($detalleEvaluacion)
+                    ? ($detalleEvaluacion['adjuntado_expediente'] ?? false)
+                    : false)
+                || $rubricaAnteriorAdjuntada;
+            unset($alumno->detalle_evaluacion);
+        }
 
         return response()->json([
             'success' => true,

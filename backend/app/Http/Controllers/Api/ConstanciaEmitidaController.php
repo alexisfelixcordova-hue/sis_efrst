@@ -15,6 +15,10 @@ class ConstanciaEmitidaController extends Controller
 {
     public function detalle(Request $request, $idEstudiante, $idModulo)
     {
+        $filters = $request->validate([
+            'id_expediente' => 'sometimes|integer|min:1',
+        ]);
+
         $estudiante = DB::table('estudiantes')
             ->where('id_estudiante', (int) $idEstudiante)
             ->first();
@@ -26,25 +30,41 @@ class ConstanciaEmitidaController extends Controller
             ], 404);
         }
 
-        $constancia = DB::table('constancias_emitidas')
-            ->where('id_estudiante', (int) $idEstudiante)
-            ->where('id_modulo', (int) $idModulo)
-            ->orderByDesc('id_constancia')
-            ->first();
-
         $expedienteQuery = DB::table('expediente_efsrt')
             ->where('id_estudiante', (int) $idEstudiante)
             ->where('id_modulo', (int) $idModulo);
-        if (
-            $constancia
-            && Schema::hasColumn('constancias_emitidas', 'id_expediente')
-            && $constancia->id_expediente
-        ) {
-            $expedienteQuery->where('id_expediente', $constancia->id_expediente);
+        if (isset($filters['id_expediente'])) {
+            $expedienteQuery->where('id_expediente', $filters['id_expediente']);
         }
         $expediente = $expedienteQuery
             ->orderByDesc('id_expediente')
             ->first();
+
+        $constancia = null;
+        if (
+            $expediente
+            && Schema::hasColumn('constancias_emitidas', 'id_expediente')
+        ) {
+            $constancia = DB::table('constancias_emitidas')
+                ->where('id_estudiante', (int) $idEstudiante)
+                ->where('id_expediente', $expediente->id_expediente)
+                ->orderByDesc('id_constancia')
+                ->first();
+        }
+        if (!$constancia) {
+            $constanciaQuery = DB::table('constancias_emitidas')
+                ->where('id_estudiante', (int) $idEstudiante)
+                ->where('id_modulo', (int) $idModulo);
+            if (
+                isset($filters['id_expediente'])
+                && Schema::hasColumn('constancias_emitidas', 'id_expediente')
+            ) {
+                $constanciaQuery->whereNull('id_expediente');
+            }
+            $constancia = $constanciaQuery
+                ->orderByDesc('id_constancia')
+                ->first();
+        }
 
         $modulo = null;
         if (Schema::hasTable('modulos_profesionales')) {
@@ -152,20 +172,72 @@ class ConstanciaEmitidaController extends Controller
 
     public function index(Request $request)
     {
+        $filters = $request->validate([
+            'id_estudiante' => 'sometimes|integer|min:1',
+            'id_modulo' => 'sometimes|integer|min:1',
+            'completados' => 'sometimes|boolean',
+        ]);
+
+        $tieneVinculoExpediente = Schema::hasColumn('constancias_emitidas', 'id_expediente')
+            && Schema::hasColumn('expediente_efsrt', 'id_expediente');
+        $tieneModuloConstancia = Schema::hasColumn('constancias_emitidas', 'id_modulo')
+            && Schema::hasColumn('expediente_efsrt', 'id_modulo');
+
         $query = DB::table('estudiantes as e')
             ->leftJoin('expediente_efsrt as exp', function ($join) {
                 $join->on('e.id_estudiante', '=', 'exp.id_estudiante');
             })
-            ->leftJoin('constancias_emitidas as c', function ($join) {
-                $join->on('e.id_estudiante', '=', 'c.id_estudiante')
-                    ->when(
-                        Schema::hasColumn('constancias_emitidas', 'id_modulo') &&
-                        Schema::hasColumn('expediente_efsrt', 'id_modulo'),
-                        function ($q) {
-                            $q->on('c.id_modulo', '=', 'exp.id_modulo');
+            ->leftJoin('constancias_emitidas as c', function ($join) use ($tieneVinculoExpediente, $tieneModuloConstancia) {
+                $join->on('e.id_estudiante', '=', 'c.id_estudiante');
+
+                if ($tieneVinculoExpediente) {
+                    $join->where(function ($relacion) use ($tieneModuloConstancia) {
+                        $relacion->whereColumn('c.id_expediente', 'exp.id_expediente');
+                        if ($tieneModuloConstancia) {
+                            $relacion->orWhere(function ($legada) {
+                                $legada->whereNull('c.id_expediente')
+                                    ->whereColumn('c.id_modulo', 'exp.id_modulo');
+                            });
                         }
-                    );
+                    });
+                } elseif ($tieneModuloConstancia) {
+                    $join->on('c.id_modulo', '=', 'exp.id_modulo');
+                }
             });
+
+        if (isset($filters['id_estudiante'])) {
+            $query->where('e.id_estudiante', $filters['id_estudiante']);
+        }
+        if (
+            isset($filters['id_modulo'])
+            && Schema::hasColumn('expediente_efsrt', 'id_modulo')
+        ) {
+            $query->where('exp.id_modulo', $filters['id_modulo']);
+        }
+        if ($filters['completados'] ?? false) {
+            $tieneHoras = Schema::hasColumn('expediente_efsrt', 'horas_acumuladas');
+            $tieneHorasRequeridas = Schema::hasColumn('expediente_efsrt', 'horas_requeridas');
+            $query->where(function ($completados) use ($tieneHoras, $tieneHorasRequeridas) {
+                $completados
+                    ->whereNotNull('c.id_constancia')
+                    ->orWhere(function ($emitida) {
+                        $emitida
+                            ->whereNotNull('c.codigo_documento')
+                            ->where('c.codigo_documento', '<>', '');
+                    });
+
+                if (!$tieneHoras) {
+                    return;
+                }
+                if ($tieneHorasRequeridas) {
+                    $completados->orWhereRaw(
+                        'COALESCE(exp.horas_acumuladas, 0) >= CASE WHEN COALESCE(exp.horas_requeridas, 160) < 160 THEN 160 ELSE COALESCE(exp.horas_requeridas, 160) END'
+                    );
+                } else {
+                    $completados->orWhere('exp.horas_acumuladas', '>=', 160);
+                }
+            });
+        }
 
         $select = [
             'e.id_estudiante',
@@ -370,7 +442,7 @@ class ConstanciaEmitidaController extends Controller
             ], 503);
         }
 
-        $codigoDocumento = 'CONST-EFSRT-2026-' . strtoupper(Str::random(4));
+        $codigoDocumento = 'CONST-EFSRT-' . now()->year . '-' . strtoupper(Str::random(4));
         $rutaPdf = 'storage/constancias/constancia_' . $codigoDocumento . '.pdf';
 
         $payload = [

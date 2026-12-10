@@ -37,12 +37,13 @@ import Notificaciones from "./componentes/Notificaciones";
 import HistorialActividad from "./componentes/HistorialActividad";
 
 /* ───────────── Constantes ───────────── */
+const ANIO_ACTUAL = new Date().getFullYear();
 
 const TABS = [
   { id: "info", label: "Información personal", icon: User },
   { id: "seg", label: "Seguridad y acceso", icon: Lock },
   { id: "roles", label: "Roles y permisos", icon: ShieldCheck },
-  { id: "notif", label: "Notificaciones", icon: Bell, badge: 4 },
+  { id: "notif", label: "Notificaciones", icon: Bell },
   { id: "hist", label: "Historial", icon: History },
 ];
 
@@ -93,16 +94,19 @@ const COLORES_GRUPO = {
   violet: "bg-slate-100 text-slate-700",
 };
 
-const TODOS_LOS_CAMPOS = GRUPOS.flatMap((grupo) => grupo.campos);
-const CAMPOS_EDITABLES = TODOS_LOS_CAMPOS
-  .filter((campo) => !campo.fijo)
-  .map((campo) => campo.k);
-
 /* ───────────── Utilidades ───────────── */
 
 const desempaquetarUsuario = (fuente) => {
   if (!fuente || typeof fuente !== "object") return {};
   return fuente.user || fuente.data || fuente;
+};
+
+const leerUsuarioLocal = () => {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "{}");
+  } catch {
+    return {};
+  }
 };
 
 const obtenerCargoPorRol = (idRol, fallback = "Coordinador EFSRT") => {
@@ -151,7 +155,7 @@ function Kbd({ children }) {
   );
 }
 
-function IndicadorPerfil({ porcentaje }) {
+function IndicadorPerfil({ porcentaje, darkMode }) {
   const radio = 46;
   const circunferencia = 2 * Math.PI * radio;
   const progreso = (porcentaje / 100) * circunferencia;
@@ -163,13 +167,20 @@ function IndicadorPerfil({ porcentaje }) {
         className="h-full w-full -rotate-90"
         aria-label={`Perfil completado al ${porcentaje}%`}
       >
-        <circle cx="60" cy="60" r={radio} fill="none" stroke="#e2e8f0" strokeWidth="9" />
         <circle
           cx="60"
           cy="60"
           r={radio}
           fill="none"
-          stroke="#2563eb"
+          stroke={darkMode ? "#334155" : "#e2e8f0"}
+          strokeWidth="9"
+        />
+        <circle
+          cx="60"
+          cy="60"
+          r={radio}
+          fill="none"
+          stroke="var(--color-system-action, #7a1734)"
           strokeWidth="9"
           strokeLinecap="round"
           strokeDasharray={`${progreso} ${circunferencia}`}
@@ -205,11 +216,24 @@ function DatoCopiable({ icon: Icon, children, onCopiar }) {
 
 /* ───────────── Componente principal ───────────── */
 
-export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
-  const storageData = JSON.parse(localStorage.getItem("user") || "{}");
+export default function Perfil({ foto = perfilDefault, usuario, onGuardar, darkMode = false }) {
+  const storageData = leerUsuarioLocal();
   const userActive = desempaquetarUsuario(usuario || storageData);
   const inputFotoRef = useRef(null);
   const accionesRef = useRef({});
+  const temporizadorEstadoRef = useRef(null);
+  const idRolActual = Number(userActive?.id_rol ?? userActive?.rol_id);
+  const esDocentePerfil = idRolActual === 2;
+  const gruposPerfil = esDocentePerfil
+    ? GRUPOS
+    : GRUPOS.map((grupo) => ({
+        ...grupo,
+        campos: grupo.campos.filter((campo) => campo.k !== "sede"),
+      }));
+  const todosLosCampos = gruposPerfil.flatMap((grupo) => grupo.campos);
+  const camposEditables = todosLosCampos
+    .filter((campo) => !campo.fijo)
+    .map((campo) => campo.k);
 
   const [idUsuarioActual, setIdUsuarioActual] = useState(
     userActive?.id_usuario ?? userActive?.id ?? null
@@ -223,7 +247,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
     correo: userActive?.correo || userActive?.email || "",
     correoPersonal: userActive?.correoPersonal || userActive?.correo_personal || "",
     telefono: userActive?.telefono || "",
-    sede: userActive?.sede || SEDES[0],
+    sede: userActive?.sede || "",
   };
 
   const [datos, setDatos] = useState(datosIniciales);
@@ -240,11 +264,22 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
   const [estado, setEstado] = useState("");
   const [perfilCargando, setPerfilCargando] = useState(true);
   const [errorPerfil, setErrorPerfil] = useState("");
+  const [guardandoPerfil, setGuardandoPerfil] = useState(false);
 
   const mostrarEstado = (mensaje, tiempo = 4000) => {
     setEstado(mensaje);
-    if (tiempo) setTimeout(() => setEstado(""), tiempo);
+    if (temporizadorEstadoRef.current) clearTimeout(temporizadorEstadoRef.current);
+    temporizadorEstadoRef.current = tiempo
+      ? setTimeout(() => setEstado(""), tiempo)
+      : null;
   };
+
+  useEffect(
+    () => () => {
+      if (temporizadorEstadoRef.current) clearTimeout(temporizadorEstadoRef.current);
+    },
+    []
+  );
 
   const aplicarDatosPerfil = useCallback(
     (payload) => {
@@ -327,6 +362,10 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
   const cambiar = (campo) => (event) => {
     setDatos((actual) => ({ ...actual, [campo]: event.target.value }));
   };
+
+  const modificados = camposEditables.filter(
+    (campo) => datos[campo] !== guardado[campo]
+  );
 
   const cancelarEdicion = () => {
     setDatos(guardado);
@@ -418,19 +457,39 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
   };
 
   const guardar = async () => {
+    if (guardandoPerfil) return;
+    if (modificados.length === 0) {
+      setEditando(false);
+      return;
+    }
+
+    if (modificados.includes("dni") && !/^\d{8}$/.test(datos.dni)) {
+      mostrarEstado("El DNI debe contener exactamente 8 dígitos");
+      return;
+    }
+    if (modificados.includes("telefono") && datos.telefono && !/^\d{9}$/.test(datos.telefono)) {
+      mostrarEstado("El teléfono debe contener exactamente 9 dígitos");
+      return;
+    }
+    if (
+      modificados.includes("correoPersonal") &&
+      datos.correoPersonal &&
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(datos.correoPersonal)
+    ) {
+      mostrarEstado("Ingresa un correo personal válido");
+      return;
+    }
+
+    setGuardandoPerfil(true);
     mostrarEstado("Guardando cambios...", 0);
 
     try {
-      const cuerpo = {
-        nombres: datos.nombres,
-        apellidos: datos.apellidos,
-        dni: datos.dni,
-        correo: datos.correo,
-        correoPersonal: datos.correoPersonal,
-        telefono: datos.telefono,
-        sede: datos.sede,
-        ...(esRutaFotoPersistente(fotoPerfil) ? { foto_perfil: fotoPerfil } : {}),
-      };
+      const cuerpo = Object.fromEntries(
+        modificados.map((campo) => [
+          campo === "correoPersonal" ? "correo_personal" : campo,
+          datos[campo],
+        ])
+      );
 
       const { data } = await api.put("/perfil", cuerpo);
       const usuarioNuevo = desempaquetarUsuario(data);
@@ -451,7 +510,11 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
         nombres: usuarioNuevo.nombres ?? datos.nombres,
         apellidos: usuarioNuevo.apellidos ?? datos.apellidos,
         correo: usuarioNuevo.correo ?? datos.correo,
+        ...(modificados.includes("correoPersonal")
+          ? { correo_personal: datos.correoPersonal }
+          : {}),
         telefono: usuarioNuevo.telefono ?? datos.telefono,
+        ...(esDocentePerfil && modificados.includes("sede") ? { sede: datos.sede } : {}),
         ...(fotoFinal ? { foto_perfil: fotoFinal, foto: fotoFinal } : {}),
       });
 
@@ -465,10 +528,13 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
       mostrarEstado("Cambios guardados correctamente");
     } catch (error) {
       mostrarEstado(
-        error?.response?.data?.message ||
+        Object.values(error?.response?.data?.errors || {}).flat()[0] ||
+          error?.response?.data?.message ||
           error.message ||
           "No se pudieron guardar los cambios"
       );
+    } finally {
+      setGuardandoPerfil(false);
     }
   };
 
@@ -493,10 +559,6 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
 
   /* ── Derivados ── */
 
-  const modificados = CAMPOS_EDITABLES.filter(
-    (campo) => datos[campo] !== guardado[campo]
-  );
-
   const inicialesAvatar = `${datos.nombres?.charAt(0) || ""}${
     datos.apellidos?.charAt(0) || ""
   }`.toUpperCase();
@@ -504,22 +566,23 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
   const srcAvatar = !sinFoto ? resolverUrlFoto(fotoPerfil) || perfilDefault : "";
   const tieneFoto = !sinFoto && esRutaFotoPersistente(fotoPerfil);
 
-  const camposCompletos = TODOS_LOS_CAMPOS.filter(
+  const camposCompletos = todosLosCampos.filter(
     ({ k }) => String(datos[k] ?? "").trim() !== ""
   ).length;
 
   const porcentaje = Math.round(
-    ((camposCompletos + (tieneFoto ? 1 : 0)) / (TODOS_LOS_CAMPOS.length + 1)) * 100
+    ((camposCompletos + (tieneFoto ? 1 : 0)) / (todosLosCampos.length + 1)) * 100
   );
 
   const faltan = [
-    ...TODOS_LOS_CAMPOS.filter(({ k }) => String(datos[k] ?? "").trim() === "").map(
+    ...todosLosCampos.filter(({ k }) => String(datos[k] ?? "").trim() === "").map(
       (campo) => campo.label
     ),
     ...(!tieneFoto ? ["Fotografía de perfil"] : []),
   ];
 
-  const idVisible = idUsuarioActual ? `ADM-2026-${idUsuarioActual}` : "ADM-2026-001";
+  const prefijoId = esDocentePerfil ? "DOC" : "ADM";
+  const idVisible = idUsuarioActual ? `${prefijoId}-${ANIO_ACTUAL}-${idUsuarioActual}` : "ID no disponible";
 
   const hora = new Date().getHours();
   const saludo = hora < 12 ? "Buenos días" : hora < 19 ? "Buenas tardes" : "Buenas noches";
@@ -533,11 +596,20 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
           ? "Buen progreso"
           : "Perfil pendiente";
 
-  const esError = /no se pudo|no se pudieron|error|debe|selecciona|superar/i.test(estado);
+  const esError = /no se pudo|no se pudieron|no existe|error|debe|selecciona|superar|ingresa|válid|contener|solo se puede|incorrect/i.test(estado);
+
+  const navegarTabs = (event, indice) => {
+    const direccion = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!direccion) return;
+    event.preventDefault();
+    const siguiente = (indice + direccion + TABS.length) % TABS.length;
+    setTab(TABS[siguiente].id);
+    document.getElementById(`perfil-tab-${TABS[siguiente].id}`)?.focus();
+  };
 
   const renderCampo = ({ k, label, icon: Icon, select, fijo }) => {
     const cambiado = modificados.includes(k);
-    const editable = editando && !fijo;
+    const editable = editando && !fijo && !guardandoPerfil;
 
     const inputClases =
       "h-11 w-full rounded-xl border bg-white px-3 text-sm font-semibold text-slate-800 outline-none transition focus:border-blue-500 focus:ring-4 focus:ring-blue-500/10";
@@ -571,7 +643,8 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
               onChange={cambiar(k)}
               className={`${inputClases} ${cambiado ? "border-slate-900" : "border-slate-200"}`}
             >
-              {SEDES.map((sede) => (
+              <option value="">Selecciona una sede</option>
+              {Array.from(new Set([...(datos[k] ? [datos[k]] : []), ...SEDES])).map((sede) => (
                 <option key={sede} value={sede}>
                   {sede}
                 </option>
@@ -580,8 +653,21 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
           ) : (
             <input
               id={`perfil-${k}`}
+              type={k === "correo" || k === "correoPersonal" ? "email" : "text"}
+              inputMode={k === "dni" || k === "telefono" ? "numeric" : undefined}
+              maxLength={k === "dni" ? 8 : k === "telefono" ? 9 : undefined}
               value={datos[k]}
-              onChange={cambiar(k)}
+              onChange={
+                k === "dni" || k === "telefono"
+                  ? (event) => {
+                      const limite = k === "dni" ? 8 : 9;
+                      setDatos((actual) => ({
+                        ...actual,
+                        [k]: event.target.value.replace(/\D/g, "").slice(0, limite),
+                      }));
+                    }
+                  : cambiar(k)
+              }
               className={`${inputClases} ${cambiado ? "border-slate-900" : "border-slate-200"}`}
             />
           )
@@ -631,7 +717,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
   }
 
   return (
-    <div className="min-h-full w-full min-w-0 overflow-x-hidden bg-[#f8f9fc] px-3 pb-28 pt-4 font-['Plus_Jakarta_Sans',Inter,system-ui,sans-serif] text-slate-800 sm:px-5 sm:pt-6 lg:px-7 lg:pb-8">
+    <div className="perfil-pagina min-h-full w-full min-w-0 overflow-x-hidden bg-[#f8f9fc] px-3 pb-28 pt-4 font-['Plus_Jakarta_Sans',Inter,system-ui,sans-serif] text-slate-800 sm:px-5 sm:pt-6 lg:px-7 lg:pb-8">
       {errorPerfil && (
         <div
           role="alert"
@@ -680,18 +766,20 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
             <span className="block text-[9px] font-bold uppercase tracking-wider text-slate-400">
               Estado de cuenta
             </span>
-            <span className="block text-xs font-bold text-slate-900">Cuenta activa</span>
+            <span className="block text-xs font-bold text-slate-900">Cuenta autenticada</span>
           </span>
         </div>
       </header>
 
       {/* ───── Tarjeta de identidad (clara) ───── */}
-      <section className="overflow-hidden rounded-2xl border border-[#e5e9f0] bg-white shadow-sm">
+      <section className="perfil-identidad overflow-hidden rounded-2xl border border-[#e5e9f0] bg-white shadow-sm">
         <div
           className="relative h-28 sm:h-32"
           style={{
             backgroundImage:
-              "radial-gradient(rgba(15,23,42,.10) 1px, transparent 1.2px), linear-gradient(to right, #f1f5f9, #eef1f6, #f8f9fc)",
+              darkMode
+                ? "radial-gradient(rgba(226,232,240,.12) 1px, transparent 1.2px), linear-gradient(to right, #22262a, #292d32, #22262a)"
+                : "radial-gradient(rgba(15,23,42,.10) 1px, transparent 1.2px), linear-gradient(to right, #f1f5f9, #eef1f6, #f8f9fc)",
             backgroundSize: "14px 14px, 100% 100%",
           }}
         >
@@ -777,11 +865,17 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
         </div>
 
         {/* Navegación clara, con línea inferior */}
-        <nav className="flex max-w-full gap-2 overflow-x-auto border-t border-slate-100 px-3 sm:gap-4 sm:px-5">
-          {TABS.map(({ id, label, icon: Icon, badge }) => (
+        <nav role="tablist" aria-label="Secciones del perfil" className="flex max-w-full gap-2 overflow-x-auto border-t border-slate-100 px-3 sm:gap-4 sm:px-5">
+          {TABS.map(({ id, label, icon: Icon }, indice) => (
             <button
               key={id}
               type="button"
+              id={`perfil-tab-${id}`}
+              role="tab"
+              aria-selected={tab === id}
+              aria-controls={`perfil-panel-${id}`}
+              tabIndex={tab === id ? 0 : -1}
+              onKeyDown={(event) => navegarTabs(event, indice)}
               onClick={() => setTab(id)}
               className={`flex min-h-12 shrink-0 items-center gap-1.5 whitespace-nowrap border-b-2 px-2 text-xs ${
                 tab === id
@@ -791,18 +885,20 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
             >
               <Icon size={14} className={tab === id ? "text-slate-900" : "text-slate-400"} />
               {label}
-              {badge && (
-                <em className="grid h-4 min-w-4 place-items-center rounded-full bg-slate-900 px-1 text-[10px] font-semibold not-italic text-white">
-                  {badge}
-                </em>
-              )}
             </button>
           ))}
         </nav>
       </section>
 
       {/* ───── Contenido ───── */}
-      <div className="mt-5">
+      <div
+        key={tab}
+        id={`perfil-panel-${tab}`}
+        role="tabpanel"
+        tabIndex={0}
+        aria-labelledby={`perfil-tab-${tab}`}
+        className="perfil-panel-entrada mt-5 outline-none"
+      >
         {tab === "info" ? (
           <div className="grid min-w-0 grid-cols-1 items-start gap-5 xl:grid-cols-[310px_minmax(0,1fr)]">
             {/* Columna izquierda */}
@@ -823,7 +919,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
                 </div>
 
                 <div className="px-5 py-5">
-                  <IndicadorPerfil porcentaje={porcentaje} />
+                  <IndicadorPerfil porcentaje={porcentaje} darkMode={darkMode} />
 
                   <div className="mt-3 text-center">
                     <p className="text-sm font-extrabold text-slate-800">{tituloPerfil}</p>
@@ -858,7 +954,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
                 </div>
 
                 <div className="space-y-3">
-                  {GRUPOS.map((grupo) => {
+                  {gruposPerfil.map((grupo) => {
                     const Icon = grupo.icon;
                     const total = grupo.campos.length;
                     const completados = grupo.campos.filter(
@@ -970,6 +1066,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
 
                     <button
                       type="button"
+                      disabled={guardandoPerfil}
                       onClick={() => (editando ? cancelarEdicion() : setEditando(true))}
                       className={`flex h-10 items-center gap-2 rounded-xl px-4 text-xs font-bold transition ${
                         editando
@@ -991,7 +1088,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
                 )}
 
                 <div>
-                  {GRUPOS.map((grupo, indice) => {
+                  {gruposPerfil.map((grupo, indice) => {
                     const IconGrupo = grupo.icon;
 
                     return (
@@ -1031,6 +1128,7 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        disabled={guardandoPerfil}
                         onClick={cancelarEdicion}
                         className="h-10 rounded-xl border border-slate-200 bg-white px-4 text-xs font-bold text-slate-600 transition hover:bg-slate-100"
                       >
@@ -1040,10 +1138,11 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
                       <button
                         type="button"
                         onClick={guardar}
-                        className="flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700"
+                        disabled={guardandoPerfil || modificados.length === 0}
+                        className="flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-5 text-xs font-bold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <Save size={14} />
-                        Guardar cambios
+                        {guardandoPerfil ? "Guardando..." : "Guardar cambios"}
                       </button>
                     </div>
                   </div>
@@ -1075,15 +1174,15 @@ export default function Perfil({ foto = perfilDefault, usuario, onGuardar }) {
           </div>
         ) : (
           <div className="min-w-0">
-            {tab === "seg" && <SeguridadAcceso />}
+            {tab === "seg" && <SeguridadAcceso darkMode={darkMode} />}
 
             {tab === "roles" && (
-              <RolesPermiso usuario={{ rol: datos.cargo, nivel: "Sistema EFSRT" }} />
+              <RolesPermiso usuario={{ rol: datos.cargo, nivel: "Sistema EFSRT" }} darkMode={darkMode} />
             )}
 
-            {tab === "notif" && <Notificaciones />}
+            {tab === "notif" && <Notificaciones darkMode={darkMode} />}
 
-            {tab === "hist" && <HistorialActividad />}
+            {tab === "hist" && <HistorialActividad darkMode={darkMode} />}
           </div>
         )}
       </div>

@@ -19,16 +19,88 @@ const normalizarDatosAsignacion = (est) => {
   const estObj = est.estudiante && typeof est.estudiante === "object" ? est.estudiante : {};
   const expObj = est.expediente && typeof est.expediente === "object" ? est.expediente : {};
   const asigObj = est.asignacion && typeof est.asignacion === "object" ? est.asignacion : {};
+  const empresaObj = [
+    asigObj.empresa,
+    asigObj.empresa_info,
+    expObj.empresa,
+    expObj.empresa_info,
+    estObj.empresa,
+    estObj.empresa_info,
+    est.empresa,
+    est.empresa_info,
+  ].find((empresa) => empresa && typeof empresa === "object") || {};
 
   const empresaReal =
-    asigObj.empresa ||
+    empresaObj.razon_social ||
     asigObj.empresa_nombre ||
-    expObj.empresa ||
+    asigObj.empresa_razon_social ||
     expObj.empresa_nombre ||
-    estObj.empresa ||
-    est.empresa ||
+    expObj.empresa_razon_social ||
     est.empresa_nombre ||
+    est.empresa_razon_social ||
+    (typeof asigObj.empresa === "string" ? asigObj.empresa : "") ||
+    (typeof expObj.empresa === "string" ? expObj.empresa : "") ||
+    (typeof estObj.empresa === "string" ? estObj.empresa : "") ||
+    (typeof est.empresa === "string" ? est.empresa : "") ||
     "";
+  const empresaInfo = {
+    id_empresa:
+      est.id_empresa ??
+      estObj.id_empresa ??
+      expObj.id_empresa ??
+      asigObj.id_empresa ??
+      empresaObj.id_empresa ??
+      null,
+    razon_social: empresaReal,
+    ruc:
+      est.empresa_ruc ||
+      est.ruc ||
+      expObj.empresa_ruc ||
+      empresaObj.ruc ||
+      empresaObj.ruc ||
+      "",
+    telefono:
+      est.empresa_telefono ||
+      expObj.empresa_telefono ||
+      asigObj.empresa_telefono ||
+      empresaObj.telefono ||
+      "",
+    correo_electronico:
+      est.empresa_correo_electronico ||
+      expObj.empresa_correo_electronico ||
+      asigObj.empresa_correo_electronico ||
+      empresaObj.correo_electronico ||
+      "",
+    direccion:
+      est.empresa_direccion ||
+      expObj.empresa_direccion ||
+      asigObj.empresa_direccion ||
+      empresaObj.direccion ||
+      "",
+    departamento:
+      est.empresa_departamento ||
+      expObj.empresa_departamento ||
+      empresaObj.departamento ||
+      "",
+    provincia:
+      est.empresa_provincia ||
+      expObj.empresa_provincia ||
+      empresaObj.provincia ||
+      "",
+    distrito:
+      est.empresa_distrito ||
+      expObj.empresa_distrito ||
+      empresaObj.distrito ||
+      "",
+    estado_convenio:
+      est.estado_convenio ||
+      est.empresa_estado_convenio ||
+      expObj.estado_convenio ||
+      asigObj.estado_convenio ||
+      empresaObj.estado_convenio ||
+      empresaObj.estado_convenio ||
+      "",
+  };
 
   const ubicacionReal =
     asigObj.ubicacion ||
@@ -51,14 +123,22 @@ const normalizarDatosAsignacion = (est) => {
   const representanteNombre =
     asigObj.representante_empresa_nombre ||
     expObj.representante_empresa_nombre ||
+    asigObj.supervisor_empresa_nombre ||
+    expObj.supervisor_empresa_nombre ||
     estObj.representante_empresa_nombre ||
+    estObj.supervisor_empresa_nombre ||
     est.representante_empresa_nombre ||
+    est.supervisor_empresa_nombre ||
     "";
   const representanteCargo =
     asigObj.representante_empresa_cargo ||
     expObj.representante_empresa_cargo ||
+    asigObj.supervisor_empresa_cargo ||
+    expObj.supervisor_empresa_cargo ||
     estObj.representante_empresa_cargo ||
+    estObj.supervisor_empresa_cargo ||
     est.representante_empresa_cargo ||
+    est.supervisor_empresa_cargo ||
     "";
   const representanteTelefono =
     asigObj.representante_empresa_telefono ||
@@ -102,6 +182,12 @@ const normalizarDatosAsignacion = (est) => {
               id_expediente: est.id_expediente ?? expObj.id_expediente ?? null,
               docente_asignado: asesorReal || "Docente no asignado",
               empresa: empresaReal || "Empresa no registrada",
+              id_empresa: empresaInfo.id_empresa,
+              empresa_info: empresaInfo,
+              empresa_ruc: empresaInfo.ruc,
+              empresa_telefono: empresaInfo.telefono,
+              empresa_correo_electronico: empresaInfo.correo_electronico,
+              empresa_direccion: empresaInfo.direccion,
               representante_empresa_nombre: representanteNombre,
               representante_empresa_cargo: representanteCargo,
               representante_empresa_telefono: representanteTelefono,
@@ -124,6 +210,12 @@ const normalizarDatosAsignacion = (est) => {
     id_modulo: idModulo,
     modulos,
     empresa: empresaReal,
+    empresa_info: empresaInfo,
+    id_empresa: empresaInfo.id_empresa,
+    empresa_ruc: empresaInfo.ruc,
+    empresa_telefono: empresaInfo.telefono,
+    empresa_correo_electronico: empresaInfo.correo_electronico,
+    empresa_direccion: empresaInfo.direccion,
     representante_empresa_nombre: representanteNombre,
     representante_empresa_cargo: representanteCargo,
     representante_empresa_telefono: representanteTelefono,
@@ -141,6 +233,7 @@ export function CalificarEstudiante({
   estudianteInicial = null,
   usuario = null,
   darkMode = false,
+  onAbrirExpediente,
 }) {
   const [estudiantes, setEstudiantes] = useState([]);
   const [seleccionadoId, setSeleccionadoId] = useState(() =>
@@ -224,6 +317,7 @@ export function CalificarEstudiante({
         usuario={usuario}
         darkMode={darkMode}
         avisoExterno={avisoGlobal}
+        onAbrirExpediente={onAbrirExpediente}
       />
     );
   }
@@ -263,6 +357,7 @@ export function CalificarEstudiante({
       }}
       usuario={usuario}
       darkMode={darkMode}
+      onAbrirExpediente={onAbrirExpediente}
     />
   );
 }

@@ -4,12 +4,15 @@ import api from "../../../../api/axios.js";
 const STORAGE_KEY = "preferencias_notificaciones";
 
 const iniciales = [
-  { id: "login", titulo: "Inicios de sesión nuevos", texto: "Avisar cuando se acceda desde otro dispositivo", activo: true },
-  { id: "clave", titulo: "Cambios de contraseña", texto: "Confirmación por correo al cambiar tu clave", activo: true },
-  { id: "constancias", titulo: "Solicitudes de constancias", texto: "Avisar de nuevas solicitudes pendientes", activo: true },
-  { id: "revisiones", titulo: "Revisiones pendientes", texto: "Recordatorio de expedientes por revisar", activo: false },
+  { id: "login", titulo: "Inicios de sesión", texto: "Avisar cada vez que se inicie sesión en tu cuenta", activo: true },
+  { id: "clave", titulo: "Cambios de contraseña", texto: "Confirmación en la plataforma cuando cambie tu contraseña", activo: true },
+  { id: "constancias", titulo: "Constancias EFSRT", texto: "Avisar cuando se emita una constancia", activo: true },
+  { id: "revisiones", titulo: "Evaluaciones EFSRT", texto: "Avisar cuando se registre una calificación final", activo: true },
   { id: "sistema", titulo: "Avisos del sistema", texto: "Mantenimiento y novedades de la plataforma", activo: false },
   { id: "asignaciones", titulo: "Nuevas asignaciones", texto: "Avisar cuando se asignen alumnos a tu cuenta", activo: true },
+  { id: "estudiantes", titulo: "Estudiantes", texto: "Altas y cambios importantes en el registro estudiantil", activo: true },
+  { id: "evidencias", titulo: "Evidencias EFSRT", texto: "Avisar cuando se envíen evidencias para revisar", activo: true },
+  { id: "proyectos", titulo: "Proyectos", texto: "Cambios de etapa y avance de proyectos", activo: true },
 ];
 
 const leerPreferenciasLocales = () => {

@@ -8,6 +8,7 @@ import {
 import api, { getCachedData, invalidateApiCache } from '../../../api/axios';
 import VistaConstanciaPDF from './VistaConstanciaPDF';
 import AvatarEstudiante from '../../AvatarEstudiante.jsx';
+import { obtenerPeriodoAcademicoActual } from '../../../utils/periodoAcademico.js';
 
 const ESTILOS = `
 @keyframes cs-up { from { opacity:0; transform:translateY(14px);} to { opacity:1; transform:translateY(0);} }
@@ -100,7 +101,6 @@ const TABS = [
   ['todos', 'Todos'],
   ['Apto para Constancia', 'Aptos'],
   ['Constancia Emitida', 'Emitidas'],
-  ['Horas Incompletas', 'En proceso'],
 ];
 
 const HORAS_META = 160;
@@ -1220,45 +1220,16 @@ function VistaImpresionWord({
 }
 
 export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }) {
-  const cachedConstancias = getCachedData('/constancias-efsrt');
-  const cachedEstudiantes = getCachedData('/estudiantes?all=true') || getCachedData('/estudiantes');
-  const cachedExpedientes = getCachedData('/constancias-efsrt');
+  const cachedConstancias = getCachedData('/constancias-efsrt', { completados: true });
 
-  const construirListaUnificada = useCallback((rawConstancias, rawEstudiantes, rawExpedientes) => {
-    const estudiantesMap = new Map();
-    rawEstudiantes.forEach((est) => {
-      const idKey = String(est.id_estudiante ?? est.id ?? '');
-      if (idKey) estudiantesMap.set(idKey, est);
-      if (est.dni) estudiantesMap.set(String(est.dni).trim(), est);
-    });
-
-    const expedientesMap = new Map();
-    rawExpedientes.forEach((exp) => {
-      const idKey = String(exp.id_estudiante ?? exp.estudiante_id ?? '');
-      if (idKey) expedientesMap.set(idKey, exp);
-      if (exp.dni) expedientesMap.set(String(exp.dni).trim(), exp);
-    });
-
-    const fuente =
-      rawConstancias.length > 0
-        ? rawConstancias
-        : rawExpedientes.length > 0
-        ? rawExpedientes
-        : rawEstudiantes;
-
-    return fuente.map((item, idx) =>
-      normalizarRegistro(item, idx, expedientesMap, estudiantesMap)
-    );
-  }, []);
+  const construirListaUnificada = useCallback((rawConstancias) =>
+    rawConstancias
+      .map((item, idx) => normalizarRegistro(item, idx))
+      .filter((item) => calcular(item).completas), []);
 
   const initialRegistros = useMemo(
-    () =>
-      construirListaUnificada(
-        extraerArreglo(cachedConstancias),
-        extraerArreglo(cachedEstudiantes),
-        extraerArreglo(cachedExpedientes)
-      ),
-    [cachedConstancias, cachedEstudiantes, cachedExpedientes, construirListaUnificada]
+    () => construirListaUnificada(extraerArreglo(cachedConstancias)),
+    [cachedConstancias, construirListaUnificada]
   );
 
   const [vista, setVista] = useState('tarjetas');
@@ -1369,7 +1340,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
         estudiante.codigo_documento ||
         vigente.codigo_documento ||
         vigente.exp ||
-        `CONST-EFSRT-2026-${String(vigente.id_estudiante).padStart(4, '0')}`,
+        `CONST-EFSRT-${new Date().getFullYear()}-${String(vigente.id_estudiante).padStart(4, '0')}`,
       fecha_emision:
         estudiante.fecha_emision ||
         vigente.fecha_emision ||
@@ -1466,20 +1437,10 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
     }
 
     try {
-      const [resConstancias, resEstudiantes, resExpedientes] = await Promise.allSettled([
-        api.get('/constancias-efsrt'),
-        api.get('/estudiantes?all=true'),
-        api.get('/constancias-efsrt'),
-      ]);
-
-      const rawConstancias =
-        resConstancias.status === 'fulfilled' ? extraerArreglo(resConstancias.value?.data) : [];
-      const rawEstudiantes =
-        resEstudiantes.status === 'fulfilled' ? extraerArreglo(resEstudiantes.value?.data) : [];
-      const rawExpedientes =
-        resExpedientes.status === 'fulfilled' ? extraerArreglo(resExpedientes.value?.data) : [];
-
-      setExpedientes(construirListaUnificada(rawConstancias, rawEstudiantes, rawExpedientes));
+      const { data } = await api.get('/constancias-efsrt', {
+        params: { completados: true },
+      });
+      setExpedientes(construirListaUnificada(extraerArreglo(data)));
     } catch (err) {
       console.error('Error al cargar constancias:', err);
       if (expedientes.length === 0) {
@@ -1607,6 +1568,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
     const q = busqueda.trim().toLowerCase();
     return expedientes.filter(
       (e) =>
+        calcular(e).completas &&
         (modulo === 'todos' || e.moduloKey === modulo) &&
         (!q || [e.nombre, e.dni, e.exp, e.modulo, e.empresa].some((t) => (t || '').toLowerCase().includes(q))) &&
         dentroDeRango(e, desde, hasta)
@@ -1614,7 +1576,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
   }, [expedientes, busqueda, modulo, desde, hasta]);
 
   const conteos = useMemo(() => {
-    const c = { todos: base.length, 'Apto para Constancia': 0, 'Constancia Emitida': 0, 'Horas Incompletas': 0 };
+    const c = { todos: base.length, 'Apto para Constancia': 0, 'Constancia Emitida': 0 };
     base.forEach((e) => { c[calcular(e).estadoVisual] += 1; });
     return c;
   }, [base]);
@@ -1721,11 +1683,11 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
               </p>
               <h1 className="mt-1 text-[26px] font-extrabold leading-tight tracking-tight">Constancias EFSRT</h1>
               <p className="mt-1 max-w-2xl text-[12px] text-slate-500">
-                Todos los estudiantes en Módulo I, Módulo II y Módulo III, incluidos quienes aún no completan las horas.
+                Solo módulos que alcanzaron las horas requeridas o ya tienen una constancia emitida.
               </p>
             </div>
             <div className="flex items-center gap-2.5">
-              <span className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[12px] font-bold text-slate-600">Periodo 2026-I</span>
+              <span className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-[12px] font-bold text-slate-600">Periodo {obtenerPeriodoAcademicoActual()}</span>
               <button
                 type="button"
                 onClick={() => cargar({ forzarRefresco: true })}
@@ -1738,7 +1700,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
           </header>
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            <Kpi delay={0.04} icon={FiFileText} valor={expedientes.length} label="Registros de estudiantes" detalle="Incluye módulos incompletos" color="text-blue-600" />
+            <Kpi delay={0.04} icon={FiFileText} valor={expedientes.length} label="Módulos completados" detalle="Horas cumplidas o constancia emitida" color="text-blue-600" />
             <Kpi delay={0.08} icon={FiAward} valor={emitidas} label="Constancias emitidas" detalle="Culminadas y registradas" anillo={pctEmitidas} color="text-emerald-600" />
             <Kpi delay={0.12} icon={FiCheckCircle} valor={aptos} label="Aptos para emitir" detalle="Listos para constancia" color="text-blue-600" />
           </div>
@@ -1778,7 +1740,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
               </Modulo>
 
               <Modulo icon={FiCheckCircle} titulo="Estado" className="border-t border-slate-200 lg:col-span-7 lg:border-l lg:border-t-0">
-                <div role="tablist" aria-label="Estado" className="relative grid grid-cols-2 border-b border-slate-200 sm:grid-cols-4">
+                <div role="tablist" aria-label="Estado" className="relative grid grid-cols-3 border-b border-slate-200">
                   {TABS.map(([k, label]) => {
                     const activa = estado === k;
                     return (
@@ -1797,7 +1759,7 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
                   })}
                   <span
                     aria-hidden="true"
-                    className="absolute -bottom-px left-0 h-0.5 w-1/4 rounded-full bg-blue-600 transition-transform duration-300 ease-out"
+                    className="absolute -bottom-px left-0 h-0.5 w-1/3 rounded-full bg-blue-600 transition-transform duration-300 ease-out"
                     style={{ transform: `translateX(${idxTab * 100}%)` }}
                   />
                 </div>
@@ -1891,7 +1853,11 @@ export default function Constancias({ onSeleccionarEstudiante, onVerConstancia }
             <div className={`${card} cs-pop py-16 text-center`}>
               <span className="mx-auto grid h-14 w-14 place-items-center rounded-full border border-slate-200 text-blue-600"><FiSearch className="h-6 w-6" /></span>
               <p className="mt-3 text-[14px] font-bold">No hay estudiantes para mostrar</p>
-              <p className="text-[12px] text-slate-400">No se encontraron estudiantes que coincidan con los filtros seleccionados.</p>
+              <p className="text-[12px] text-slate-400">
+                {hayFiltros
+                  ? 'No se encontraron módulos completados que coincidan con los filtros seleccionados.'
+                  : 'Aún no hay módulos que cumplan las horas requeridas o tengan constancia emitida.'}
+              </p>
               {hayFiltros && (
                 <button type="button" onClick={limpiar} className={`cs-press ${fv} mt-4 cursor-pointer rounded-lg bg-blue-600 px-4 py-2 text-[12px] font-bold text-white hover:bg-blue-700`}>
                   Limpiar filtros

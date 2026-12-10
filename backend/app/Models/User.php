@@ -23,6 +23,7 @@ class User extends Authenticatable
         'nombres',
         'apellidos',
         'correo',
+        'correo_personal',
         'telefono',
         'foto_perfil',
         'contrasena_hash',
